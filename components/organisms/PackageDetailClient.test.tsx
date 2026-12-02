@@ -30,6 +30,7 @@ const routerMocks = vi.hoisted(() => ({
   back: vi.fn(),
   push: vi.fn(),
 }));
+const nav = vi.hoisted(() => ({ search: "" }));
 
 vi.mock("next/link", () => ({
   default: ({
@@ -50,7 +51,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => routerMocks,
   usePathname: () => "/nm-state/package/pkg-nms-level-a/",
   useParams: () => ({ slug: "nm-state" }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.search),
 }));
 
 vi.mock("@/components/organisms/InteractiveSeatmap", async () => {
@@ -139,6 +140,8 @@ async function renderPackage(
 
 describe("Package detail (PackageDetailClient)", () => {
   beforeEach(() => {
+    nav.search = "";
+    sessionStorage.clear();
     mockedGetPackage.mockReset();
     mockedPlacePackage.mockReset();
     routerMocks.back.mockReset();
@@ -196,6 +199,29 @@ describe("Package detail (PackageDetailClient)", () => {
     expect(document.querySelector("[data-bt-platform-loader]")).toBeNull();
     expect(screen.queryByText(/loading package/i)).not.toBeInTheDocument();
     expect(screen.queryByAltText(/blocktickets/i)).not.toBeInTheDocument();
+  });
+
+  it("stores a tracking code from the package link", async () => {
+    nav.search = "code=1234";
+    const pkg = demoSeasonPackage();
+    await renderPackage(pkg);
+
+    expect(
+      await screen.findByRole("heading", { name: pkg.name }),
+    ).toBeInTheDocument();
+    expect(mockedGetPackage).toHaveBeenCalledWith(pkg.uuid, "1234");
+    expect(sessionStorage.getItem(`trackingLink:${pkg.uuid}`)).toBe("1234");
+  });
+
+  it("loads a package without storing a tracking code when the link has none", async () => {
+    const pkg = demoSeasonPackage();
+    await renderPackage(pkg);
+
+    expect(
+      await screen.findByRole("heading", { name: pkg.name }),
+    ).toBeInTheDocument();
+    expect(mockedGetPackage).toHaveBeenCalledWith(pkg.uuid, null);
+    expect(sessionStorage.getItem(`trackingLink:${pkg.uuid}`)).toBeNull();
   });
 
   it("renders the branded package overview with included games and a seat CTA", async () => {

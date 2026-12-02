@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import InAppBackLink from "@/components/molecules/InAppBackLink";
 import RouteLoader from "@/components/molecules/RouteLoader";
 import Modal from "@/components/molecules/Modal";
@@ -35,6 +35,7 @@ import { beginRouteTransition } from "@/lib/routeTransition";
 import { hideIntercomLauncher } from "@/lib/intercom";
 import { cacheOrgBranding } from "@/lib/orgBrandingCache";
 import { packageTabTitle } from "@/lib/seo";
+import { rememberTrackingCode } from "@/lib/trackingLink";
 import {
   formatPackageFromPrice,
   packageFeesIncludedInPrice,
@@ -187,6 +188,8 @@ export default function PackageDetailClient({
   const heroRef = useRef<HTMLDivElement | null>(null);
   const checkingOutRef = useRef(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const trackingCode = searchParams.get("code");
 
   const setEvent = useFiltersStore((s) => s.setEvent);
   const setEventTicketLimit = useFiltersStore((s) => s.setEventTicketLimit);
@@ -252,7 +255,7 @@ export default function PackageDetailClient({
     inventoryRef.current = null;
     setLoading(true);
 
-    getPackageFE(packageId)
+    getPackageFE(packageId, trackingCode)
       .then((res) => {
         if (cancelled) return;
         const data = res.data as {
@@ -270,6 +273,7 @@ export default function PackageDetailClient({
           setPkg(null);
           return;
         }
+        rememberTrackingCode(full.uuid, trackingCode);
 
         inventoryRef.current = {
           package_tickets: full.package_tickets,
@@ -290,7 +294,7 @@ export default function PackageDetailClient({
     return () => {
       cancelled = true;
     };
-  }, [packageId]);
+  }, [packageId, trackingCode]);
 
   useEffect(() => {
     if (!pkg) return;

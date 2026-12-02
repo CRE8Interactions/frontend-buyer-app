@@ -671,32 +671,40 @@ const packageFeCache = new Map<
 >();
 const PACKAGE_FE_CACHE_MS = 60_000;
 
-export const getPackageFE = (uuid: string): Promise<AxiosResponse> => {
-  const cached = packageFeCache.get(uuid);
+export const getPackageFE = (
+  uuid: string,
+  code?: string | null,
+): Promise<AxiosResponse> => {
+  const trackingCode = String(code ?? "").trim();
+  const cacheKey = trackingCode ? `${uuid}::${trackingCode}` : uuid;
+  const cached = packageFeCache.get(cacheKey);
   if (cached && cached.expires > Date.now()) {
     return Promise.resolve(cached.response);
   }
 
-  const existing = packageFeInflight.get(uuid);
+  const existing = packageFeInflight.get(cacheKey);
   if (existing) return existing;
 
+  const params = new URLSearchParams({ uuid });
+  if (trackingCode) params.set("code", trackingCode);
+
   const request = instance
-    .get(`/packages/get-package-fe?uuid=${uuid}`, {
+    .get(`/packages/get-package-fe?${params.toString()}`, {
       // Large stadium packages ship seatmap + tens of thousands of tickets.
       timeout: 120000,
     })
     .then((response) => {
-      packageFeCache.set(uuid, {
+      packageFeCache.set(cacheKey, {
         expires: Date.now() + PACKAGE_FE_CACHE_MS,
         response,
       });
       return response;
     })
     .finally(() => {
-      packageFeInflight.delete(uuid);
+      packageFeInflight.delete(cacheKey);
     });
 
-  packageFeInflight.set(uuid, request);
+  packageFeInflight.set(cacheKey, request);
   return request;
 };
 
