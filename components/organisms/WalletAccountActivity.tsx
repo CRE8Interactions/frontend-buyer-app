@@ -66,7 +66,13 @@ type Invoice = {
   package_tickets?: Array<{ id?: string | number }>;
   users_permissions_user?: InvoiceBuyer | null;
   paymentStatus?: string;
-  details?: { voided?: unknown } | null;
+  details?:
+    | string
+    | {
+        lastPartialRefundAt?: string;
+        voided?: { at?: string };
+      }
+    | null;
 };
 
 type InvoiceTicket = {
@@ -420,7 +426,13 @@ let activityGeneration = 0;
 let activityAbort: AbortController | null = null;
 let activitySubscribers = 0;
 /** Profile visit that already loaded. Inner profile pages reuse it. */
-let loadedProfileVisit = 0;
+const profileVisit = { loaded: 0 };
+
+function claimProfileVisit(reloadKey: number) {
+  const nextForce = reloadKey > profileVisit.loaded;
+  if (nextForce) profileVisit.loaded = reloadKey;
+  return nextForce;
+}
 const activityListeners = new Set<(snapshot: ActivitySnapshot) => void>();
 
 export function __resetActivitySnapshotForTests() {
@@ -430,7 +442,7 @@ export function __resetActivitySnapshotForTests() {
   activitySnapshot = null;
   activityRequest = null;
   activityGeneration += 1;
-  loadedProfileVisit = 0;
+  profileVisit.loaded = 0;
   activityListeners.clear();
 }
 
@@ -518,9 +530,7 @@ function useActivityData(options?: { reloadKey?: number; refreshOnMount?: boolea
   const refreshOnMount = options?.refreshOnMount !== false;
   const visitRef = useRef<{ key: number; force: boolean } | null>(null);
   if (!visitRef.current || visitRef.current.key !== reloadKey) {
-    const nextForce = reloadKey > loadedProfileVisit;
-    if (nextForce) loadedProfileVisit = reloadKey;
-    visitRef.current = { key: reloadKey, force: nextForce };
+    visitRef.current = { key: reloadKey, force: claimProfileVisit(reloadKey) };
   }
   const force = visitRef.current.force;
   const cached = force ? null : activitySnapshot;

@@ -202,15 +202,17 @@ export function parseAskingPrice(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : NaN;
 }
 
-export function eventResaleMinimumPercent(event?: EventLike | null): number | null {
+type ResaleMinimumEvent = EventLike & {
+  resaleEnableMinimum?: unknown;
+  resaleMinimumPercentage?: unknown;
+  minResalePercent?: unknown;
+};
+
+export function eventResaleMinimumPercent(
+  event?: ResaleMinimumEvent | null,
+): number | null {
   if (!event) return null;
-  const record = event as EventLike & {
-    resaleEnableMinimum?: unknown;
-    resaleMinimum?: unknown;
-    resaleMinimumPercent?: unknown;
-    resaleMinimumPercentage?: unknown;
-    minResalePercent?: unknown;
-  };
+  const record = event;
   // Legacy only applies the floor when the event turns it on. A missing flag
   // still honors an explicit percent used by older payloads.
   if (
@@ -230,15 +232,16 @@ export function eventResaleMinimumPercent(event?: EventLike | null): number | nu
   return value;
 }
 
-export function eventSellerFeeRate(event?: EventLike | null): number {
-  if (!event) return 0;
-  const record = event as EventLike & {
-    secondaryServiceFeeSeller?: unknown;
+type SellerFeeEvent = EventLike & {
+  fee_structure?: { secondaryServiceFeeSeller?: unknown } | null;
+  organization?: {
     fee_structure?: { secondaryServiceFeeSeller?: unknown } | null;
-    organization?: {
-      fee_structure?: { secondaryServiceFeeSeller?: unknown } | null;
-    } | null;
-  };
+  } | null;
+};
+
+export function eventSellerFeeRate(event?: SellerFeeEvent | null): number {
+  if (!event) return 0;
+  const record = event;
   // Legacy divides the fee-structure percent by 100. 20 is a 20% seller fee.
   const structure =
     record.fee_structure?.secondaryServiceFeeSeller ??
@@ -402,7 +405,7 @@ function resaleSplitFee(askingPrice: number, rules: ResaleFeeRule[]) {
 export function resaleSellerFeeAmount(
   askingPrice: number,
   rules: ResaleFeeRule[] | null | undefined,
-  event?: EventLike | null,
+  event?: SellerFeeEvent | null,
 ): number {
   const list = rules || [];
   if (list.some((rule) => resaleSplitCategory(rule))) {

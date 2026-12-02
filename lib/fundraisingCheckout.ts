@@ -25,7 +25,7 @@ type CartLike = {
   package?: Record<string, unknown> | null;
   access_pass_template?: Record<string, unknown> | null;
   event?: Record<string, unknown> | null;
-  eventUUID?: string;
+  eventUUID?: string | null;
 };
 
 type CampaignLike = {
@@ -95,7 +95,8 @@ export const getCartFundraisingContext = (cart: CartLike) => {
       (cart?.access_pass_template?.organization as { uuid?: string } | undefined)
         ?.uuid ||
       (cart?.access_pass_template?.organizationUUID as string | undefined),
-    eventUUID: (cart?.event?.uuid as string | undefined) || cart?.eventUUID,
+    eventUUID:
+      (cart?.event?.uuid as string | undefined) || cart?.eventUUID || undefined,
     packageUUID: cart?.package?.uuid as string | undefined,
     flexPackUUID: cart?.flex_pack?.uuid as string | undefined,
     accessPassTemplateUUID: cart?.access_pass_template?.uuid as

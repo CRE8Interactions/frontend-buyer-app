@@ -107,7 +107,11 @@ export type FlexPackQuoteInput = {
     name?: string;
     isTaxable?: unknown;
     processingFeeEnabled?: unknown;
-    setting?: { processingFeeEnabled?: unknown } | null;
+    setting?: {
+      processingFeeEnabled?: unknown;
+      printTickets?: boolean | null;
+      allowResales?: boolean | null;
+    } | null;
     taxRate?: { estimatedCombinedRate?: unknown } | null;
     tax_rate?: { estimatedCombinedRate?: unknown } | null;
     fee_structure?: {

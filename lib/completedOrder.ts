@@ -74,6 +74,8 @@ export type OrderData = {
     events?: Array<Record<string, unknown>>;
   } | null;
   access_pass?: { uuid?: string } | null;
+  uuid?: string;
+  digitalAddonPasses?: unknown;
   priceObject?:
     | Record<string, unknown>
     | Array<Record<string, unknown> | null | undefined>

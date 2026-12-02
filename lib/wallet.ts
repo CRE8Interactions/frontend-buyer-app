@@ -26,7 +26,9 @@ export type EventLike = {
   realDoorsOpen?: string;
   display_start_time?: boolean;
   image?: ApiImage;
-  venue?: VenueLike;
+  venue?: VenueLike & {
+    data?: { attributes?: VenueLike | null } | null;
+  };
   enableTransfers?: boolean;
   enableResale?: boolean;
   resaleMinimum?: number;
@@ -58,7 +60,7 @@ export type TicketLike = {
   generalAdmission?: boolean;
   eventId?: string;
   eventUUID?: string;
-  cost?: number;
+  cost?: number | string;
   on_sale_status?: string;
   [key: string]: unknown;
 };
