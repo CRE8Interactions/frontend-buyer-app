@@ -26,7 +26,9 @@ export type EventLike = {
   realDoorsOpen?: string;
   display_start_time?: boolean;
   image?: ApiImage;
-  venue?: VenueLike;
+  venue?: VenueLike & {
+    data?: { attributes?: VenueLike | null } | null;
+  };
   enableTransfers?: boolean;
   enableResale?: boolean;
   resaleMinimum?: number;
@@ -58,7 +60,7 @@ export type TicketLike = {
   generalAdmission?: boolean;
   eventId?: string;
   eventUUID?: string;
-  cost?: number;
+  cost?: number | string;
   on_sale_status?: string;
   [key: string]: unknown;
 };
@@ -915,7 +917,9 @@ export function transferSeatChip(
 }
 
 export function eventTimezone(event?: EventLike | null, fallback?: string) {
-  return event?.venue?.timezone || fallback || undefined;
+  // The transfers REST list returns venue as a Strapi relation, so timezone sits under data.attributes.
+  const nested = strapiRel<VenueLike>(event?.venue);
+  return event?.venue?.timezone || nested?.timezone || fallback || undefined;
 }
 
 export function eventWhenLabel(event?: EventLike | null, timezone?: string) {

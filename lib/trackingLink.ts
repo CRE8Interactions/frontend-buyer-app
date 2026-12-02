@@ -7,6 +7,8 @@ function storageKey(eventUUID: string) {
 type CartTrackingSource = {
   eventUUID?: string | null;
   event?: unknown;
+  package?: unknown;
+  packageUUID?: string | null;
 };
 
 function uuidFromUnknown(value: unknown): string | undefined {
@@ -41,8 +43,22 @@ export function readTrackingCode(eventUUID: string | null | undefined) {
   }
 }
 
+/** Event or season-package UUID stored when the fan landed with `?code=`. */
+export function trackingCodeStorageUUID(
+  cart: CartTrackingSource | null | undefined,
+) {
+  if (!cart) return null;
+  return (
+    cart.eventUUID ||
+    uuidFromUnknown(cart.event) ||
+    uuidFromUnknown(cart.package) ||
+    cart.packageUUID ||
+    null
+  );
+}
+
 export function readTrackingCodeForCart(
   cart: CartTrackingSource | null | undefined,
 ) {
-  return readTrackingCode(cart?.eventUUID || uuidFromUnknown(cart?.event));
+  return readTrackingCode(trackingCodeStorageUUID(cart));
 }

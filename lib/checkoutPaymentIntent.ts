@@ -11,7 +11,7 @@ type CartLike = {
   package?: Record<string, unknown> | null;
   access_pass_template?: Record<string, unknown> | null;
   event?: Record<string, unknown> | null;
-  eventUUID?: string;
+  eventUUID?: string | null;
 };
 
 export type PaymentIntentGuest = {

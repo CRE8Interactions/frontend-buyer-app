@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import InAppBackLink from "@/components/molecules/InAppBackLink";
 import RouteLoader from "@/components/molecules/RouteLoader";
 import Modal from "@/components/molecules/Modal";
@@ -35,9 +35,12 @@ import { beginRouteTransition } from "@/lib/routeTransition";
 import { hideIntercomLauncher } from "@/lib/intercom";
 import { cacheOrgBranding } from "@/lib/orgBrandingCache";
 import { packageTabTitle } from "@/lib/seo";
+import { rememberTrackingCode } from "@/lib/trackingLink";
 import {
   formatPackageFromPrice,
+  packageFeesIncludedInPrice,
   packageFromPrice,
+  type PackageWebsiteSeatFees,
 } from "@/lib/eventFromPrice";
 import {
   createPackageLookupTables,
@@ -102,6 +105,7 @@ type EventPackage = {
   incrementsOf?: number;
   limit?: number;
   pricingTiers?: { price?: number }[];
+  websiteSeatFees?: PackageWebsiteSeatFees | null;
   package_tickets?: PackageTicket[];
   seatmap?: {
     id?: string | number;
@@ -184,6 +188,8 @@ export default function PackageDetailClient({
   const heroRef = useRef<HTMLDivElement | null>(null);
   const checkingOutRef = useRef(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const trackingCode = searchParams.get("code");
 
   const setEvent = useFiltersStore((s) => s.setEvent);
   const setEventTicketLimit = useFiltersStore((s) => s.setEventTicketLimit);
@@ -209,6 +215,12 @@ export default function PackageDetailClient({
 
   const theme = brandingToTicketingTheme(null, pkg?.organization);
   const mobile = vw < 900;
+  const pricesIncludeTaxesAndFees = packageFeesIncludedInPrice(
+    pkg?.websiteSeatFees,
+  );
+  const feeCaption = pricesIncludeTaxesAndFees
+    ? "Taxes and fees included"
+    : "Taxes and fees added at checkout";
 
   useEffect(() => {
     const title = packageTabTitle(pkg?.name);
@@ -243,7 +255,7 @@ export default function PackageDetailClient({
     inventoryRef.current = null;
     setLoading(true);
 
-    getPackageFE(packageId)
+    getPackageFE(packageId, trackingCode)
       .then((res) => {
         if (cancelled) return;
         const data = res.data as {
@@ -261,6 +273,7 @@ export default function PackageDetailClient({
           setPkg(null);
           return;
         }
+        rememberTrackingCode(full.uuid, trackingCode);
 
         inventoryRef.current = {
           package_tickets: full.package_tickets,
@@ -281,7 +294,7 @@ export default function PackageDetailClient({
     return () => {
       cancelled = true;
     };
-  }, [packageId]);
+  }, [packageId, trackingCode]);
 
   useEffect(() => {
     if (!pkg) return;
@@ -303,6 +316,7 @@ export default function PackageDetailClient({
   const seasonYear = pkg ? packageSeasonYear(pkg, events, timezone) : "";
   const dateRange = packageDateRange(events, timezone);
   const gameCount = events.length;
+  const selectionPriceNote = `All ${gameCount || 1} games`;
   const sameSeatLabel =
     gameCount === 1 ? "Same seat, 1 game" : `Same seat, ${gameCount} games`;
 
@@ -841,7 +855,7 @@ export default function PackageDetailClient({
                           : "See tickets"}
                       </span>
                       <span style={{ fontSize: fluidSize(13), lineHeight: 1.5, color: MUTE }}>
-                        Fees added at checkout
+                        {feeCaption}
                       </span>
                     </div>
                     <BrandedActionButton
@@ -912,7 +926,7 @@ export default function PackageDetailClient({
                   </div>
                 )}
                 <div style={{ fontSize: fluidSize(12), lineHeight: 1.5, color: MUTE }}>
-                  Fees added at checkout
+                  {feeCaption}
                 </div>
               </div>
               <BrandedActionButton
@@ -946,7 +960,8 @@ export default function PackageDetailClient({
           onClose={closeSeatmap}
           onCheckout={checkout}
           checkoutLoading={checkingOut}
-          itemPriceNote={`All ${gameCount || 1} games`}
+          itemPriceNote={selectionPriceNote}
+          pricesIncludeFees={pricesIncludeTaxesAndFees}
           subtotalCaption={subtotalCaption}
           mapBackground={background}
           mapMapping={storeMapping}

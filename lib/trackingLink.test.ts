@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEMO_EVENTS } from "@/lib/demo/fixtures";
+import { DEMO_EVENTS, demoPackageCheckoutCart } from "@/lib/demo/fixtures";
 import {
   readTrackingCode,
   readTrackingCodeForCart,
@@ -38,5 +38,22 @@ describe("trackingLink", () => {
     ).toBe("987654");
     expect(readTrackingCodeForCart({ eventUUID: EVENT.uuid })).toBe("987654");
     expect(readTrackingCodeForCart({})).toBeNull();
+  });
+
+  it("reads a code stored for the season package", () => {
+    const cart = demoPackageCheckoutCart();
+
+    rememberTrackingCode(String(cart.package.uuid), "1234");
+
+    expect(readTrackingCodeForCart(cart)).toBe("1234");
+    expect(readTrackingCodeForCart({ packageUUID: cart.package.uuid })).toBe(
+      "1234",
+    );
+  });
+
+  it("does not use an event code for a different package cart", () => {
+    rememberTrackingCode(EVENT.uuid, "1234");
+
+    expect(readTrackingCodeForCart(demoPackageCheckoutCart())).toBeNull();
   });
 });

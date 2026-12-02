@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import RouteLoader from "@/components/molecules/RouteLoader";
 import PackageDetailClient from "@/components/organisms/PackageDetailClient";
 import { packagePageMetadata } from "@/lib/seo";
 
@@ -14,10 +16,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function OrgPackagePage({ params }: Props) {
   const { slug, id } = await params;
   return (
-    <PackageDetailClient
-      key={id}
-      packageId={id}
-      backHref={`/${slug}/`}
-    />
+    <Suspense fallback={<RouteLoader />}>
+      <PackageDetailClient
+        key={id}
+        packageId={id}
+        backHref={`/${slug}/`}
+      />
+    </Suspense>
   );
 }
