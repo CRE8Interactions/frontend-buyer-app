@@ -9,7 +9,8 @@
  */
 
 import { useEffect, useRef } from "react";
-import { ArrowsOutSimple, Backpack, CaretDown, Clock, DeviceMobile, DoorOpen, MagnifyingGlass, MapPin, PaperPlaneTilt, Tag } from "@phosphor-icons/react";
+import DirectionsButton from "@/components/organisms/WalletDirections";
+import { ArrowsOutSimple, Backpack, CaretDown, Clock, DeviceMobile, DoorOpen, MagnifyingGlass, Car, MapPin, PaperPlaneTilt, Printer, Tag } from "@phosphor-icons/react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,8 +26,30 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { cn } from "@/lib/utils";
 import { Fragment, useState } from "react";
-import { availability, orderFor, ticketsFor, type WalletEvent } from "@/lib/walletDemo";
+import { availability, orderFor, qrMatrix, ticketsFor, type WalletEvent } from "@/lib/walletDemo";
 import { glowFor } from "@/lib/walletUtils";
+import { TEAMS } from "@/app/[slug]/teams";
+import { teamVars } from "@/lib/teamProfile";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ResponsiveDialog } from "@/components/organisms/WalletParts";
+
+/** Print one or all of the tickets: a plain page per seat with its code, opened in a new window and sent to the printer. */
+function printTickets(event: WalletEvent, list: ReturnType<typeof ticketsFor>) {
+  const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  const qr = (code: string) => {
+    const { n, on } = qrMatrix(code);
+    let d = "";
+    for (let i = 0; i < on.length; i++) if (on[i]) d += `M${(i % n) + 2} ${Math.floor(i / n) + 2}h1v1h-1z`;
+    return `<svg viewBox="0 0 ${n + 4} ${n + 4}" width="300" height="300" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
+  };
+  const pages = list.map((k) => `<section><h1>${esc(event.title)}</h1><p>${esc(event.date)} · ${esc(event.time)} · doors ${esc(event.doors)}</p><p>${esc(event.venue)}, ${esc(event.city)}</p>${qr(k.code)}<h2>${esc(k.seat)}</h2><p class="c">${esc(k.code)}</p><p class="c">Demo code. Your phone is your ticket on game day.</p></section>`).join("");
+  const w = window.open("", "_blank", "width=800,height=900");
+  if (!w) return;
+  w.document.write(`<!doctype html><title>${esc(event.title)}</title><style>body{font-family:system-ui,sans-serif;margin:0}section{page-break-after:always;text-align:center;padding:48px 24px}h1{font-size:28px;margin:0 0 8px}h2{font-size:22px;margin:20px 0 4px}p{margin:4px 0;color:#444}.c{font-size:12px;letter-spacing:.06em;color:#777}svg{margin-top:28px}</style>${pages}`);
+  w.document.close();
+  w.focus();
+  w.print();
+}
 
 /** "Sec A · Row F · Seat 6" becomes labelled parts: Section A, Row F, Seat 6. */
 const seatParts = (seat: string) =>
@@ -38,6 +61,7 @@ const seatParts = (seat: string) =>
 
 /** What to know about the event itself: when, where, how to get in. Demo copy, kept generic per kind. */
 const knowBefore = (e: WalletEvent) => [
+  ...(e.season ? [{ icon: Car, text: "Season-ticket parking is included in Lot 5. Show your code at the lot entrance." }] : []),
   { icon: DeviceMobile, text: "Show the code on your phone at the gate. Screenshots work, but the live code is faster." },
   { icon: Backpack, text: e.kind === "Concert" || /Amphitheater/.test(e.venue) ? "Small bags only. Anything bigger than a tote is checked at the entrance." : "Clear or small bags only. Bigger ones are checked at the entrance." },
   { icon: Clock, text: `Gates open at ${e.doors}, about an hour before the start. Lines are shortest in the first half hour.` },
@@ -67,16 +91,58 @@ function Tile({ icon: Ic, label, onClick, href, disabled }: { icon: typeof Tag; 
   );
 }
 
+/** Print: one seat prints at once; an order with several asks which seats (one, a few or all) first. */
+function PrintTile({ event, tickets, disabled }: { event: WalletEvent; tickets: ReturnType<typeof ticketsFor>; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [sel, setSel] = useState<number[]>([]);
+  const all = sel.length === tickets.length;
+  const vars = teamVars(event.team);
+  const go = () => { printTickets(event, tickets.filter((_, i) => sel.includes(i))); setOpen(false); };
+  return (
+    <>
+      <Tile icon={Printer} label="Print" disabled={disabled} onClick={() => { if (tickets.length < 2) printTickets(event, tickets); else { setSel(tickets.map((_, i) => i)); setOpen(true); } }} />
+      <ResponsiveDialog open={open} onOpenChange={setOpen} title="Print tickets" description="Choose the seats to print, one page each."
+        footer={<div style={vars} data-team-vars={event.team ? "" : undefined} className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="tertiary" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!sel.length} onClick={go}>Print {all ? `all ${sel.length}` : sel.length === 1 ? "1 ticket" : `${sel.length} tickets`}</Button></div>}>
+        <div style={vars} data-team-vars={event.team ? "" : undefined} className="flex flex-col">
+          <label className="flex cursor-pointer items-center gap-3 border-b border-border py-3 text-[15px] font-semibold text-foreground">
+            <Checkbox checked={all ? true : sel.length ? "indeterminate" : false} onCheckedChange={() => setSel(all ? [] : tickets.map((_, i) => i))} aria-label="Select all seats" />
+            All {tickets.length} seats
+          </label>
+          {tickets.map((k, i) => (
+            <label key={k.code} className="flex cursor-pointer items-center gap-3 py-3 text-[15px] text-foreground">
+              <Checkbox checked={sel.includes(i)} onCheckedChange={() => setSel((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i].sort((a, b) => a - b)))} aria-label={k.seat} />
+              <span className="flex-1 font-medium">{k.seat}</span>
+            </label>
+          ))}
+        </div>
+      </ResponsiveDialog>
+    </>
+  );
+}
+
+/** A season game: who is home and who is visiting, with their marks. */
+function Matchup({ event }: { event: WalletEvent }) {
+  const home = event.team ? TEAMS[event.team] : undefined;
+  const opp = event.title.replace(/^.*? vs\.? /, "");
+  const side = (label: string, name: string, logo?: string) => (
+    <div className="flex min-w-0 items-center gap-3 py-2">
+      <span className="flex size-11 shrink-0 items-center justify-center">{logo && <img src={logo} alt="" className="size-10 -rotate-4 object-cover shadow-[0_0_0_2px_#fff,0_4px_10px_rgb(0_0_0/.25)]" style={{ borderRadius: 8 }} />}</span>
+      <div className="min-w-0"><div className="text-[13px] text-ink2">{label}</div><div className="truncate text-[15px] font-semibold">{name}</div></div>
+    </div>
+  );
+  return <div className="grid gap-1">{side("Home", home?.name ?? "Home", home?.crest?.replace(/\.png$/, "-card.png"))}{side("Visitor", opp, event.art ?? event.crest)}</div>;
+}
+
 /** The seat's details, event info and tips, shared by the wide and the phone layout. */
 function InfoBody({ event }: { event: WalletEvent }) {
-  const mapHref = `https://maps.google.com/?q=${encodeURIComponent(event.address)}`;
   return (
-    <div className="flex flex-col gap-5 text-foreground">
-      <dl className="grid grid-cols-2 gap-3">
+    <div className="flex flex-col gap-7 text-foreground">
+      {event.season && <Matchup event={event} />}
+      <dl className="grid grid-cols-2 gap-4">
         <div className="flex items-start gap-3"><DoorOpen weight="bold" aria-hidden className="mt-0.5 size-5 shrink-0 text-ink2" /><div><dt className="text-[13px] text-ink2">Doors</dt><dd className="text-[16px] font-semibold tabular-nums">{event.doors}</dd></div></div>
         <div className="flex items-start gap-3"><Clock weight="bold" aria-hidden className="mt-0.5 size-5 shrink-0 text-ink2" /><div><dt className="text-[13px] text-ink2">Starts</dt><dd className="text-[16px] font-semibold tabular-nums">{event.time}</dd></div></div>
       </dl>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-5">
         <div className="flex items-start gap-3">
           <MapPin weight="bold" aria-hidden className="mt-0.5 size-5 shrink-0 text-ink2" />
           <div className="min-w-0">
@@ -84,11 +150,11 @@ function InfoBody({ event }: { event: WalletEvent }) {
             <div className="text-[14px] text-ink2">{event.address}</div>
           </div>
         </div>
-        <Button variant="secondary" fullWidth asChild><a href={mapHref} target="_blank" rel="noreferrer"><MapPin weight="bold" /> Directions</a></Button>
+        <DirectionsButton address={event.address} />
       </div>
-      <ul className="flex flex-col gap-3 border-t border-border pt-4">
+      <ul className="flex flex-col gap-4 border-t border-border pt-6">
         {knowBefore(event).map(({ icon: Ic, text }) => (
-          <li key={text} className="flex items-start gap-3 text-[14px] leading-snug text-ink2"><Ic weight="bold" aria-hidden className="mt-0.5 size-5 shrink-0" />{text}</li>
+          <li key={text} className="flex items-start gap-3 text-[14px] leading-relaxed text-ink2"><Ic weight="bold" aria-hidden className="mt-0.5 size-5 shrink-0" />{text}</li>
         ))}
       </ul>
     </div>
@@ -109,8 +175,10 @@ function Folds({ event, seat, onSeat, tickets, order }: { event: WalletEvent; se
           <ul className="divide-y divide-border">
             {tickets.map((k, i) => (
               <li key={k.code} className="flex items-center gap-3 py-3 text-foreground">
-                <div className="min-w-0 flex-1 text-[15px] font-medium">{k.seat}</div>
-                {i !== seat ? <Button size="sm" variant="secondary" className="[@media(pointer:coarse)]:min-h-11" onClick={() => onSeat(i)}>Show code</Button> : <span className="text-[13px] text-ink2">Showing</span>}
+                <div className="min-w-0 flex-1">
+                  <div className="text-[16px] font-semibold leading-tight">{seatParts(k.seat).find((p) => p.label === "Seat")?.value ? `Seat ${seatParts(k.seat).find((p) => p.label === "Seat")?.value}` : k.seat}</div>
+                  <div className="mt-0.5 text-[13px] text-ink2">{seatParts(k.seat).filter((p) => p.label !== "Seat").map((p) => `${p.label === "Section" ? "Sec" : p.label} ${p.value}`).join(" · ")}</div>
+                </div>
               </li>
             ))}
           </ul>
@@ -183,10 +251,10 @@ function PhoneDetail({ event, seat, onSeat, onGate, onTransfer, onSell }: {
         <div
           ref={track}
           onScroll={onScroll}
-          className={cn("flex gap-3", many && "-mx-5 snap-x snap-mandatory overflow-x-auto overscroll-x-contain px-5 pb-1 [scroll-padding-inline:20px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
+          className={cn("flex gap-3", many && "-mx-5 snap-x snap-mandatory overflow-x-auto overscroll-x-contain px-7 pb-1 [scroll-padding-inline:28px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}
         >
           {tickets.map((k, i) => (
-            <div key={k.code} className={cn("min-w-0", many ? "basis-[92%] shrink-0 snap-center" : "w-full")}>
+            <div key={k.code} className={cn("min-w-0", many ? "basis-full shrink-0 snap-center" : "w-full")}>
               <TicketPass code={k.code} row={k.seat.includes("·") ? k.seat.replace(/ · Seat .+$/, "") : k.seat} seat={k.seat.replace(/^.*Seat /, "")} accessible={!!event.badges?.some((b) => /accessible/i.test(b))} ended={!live} count={tickets.length} label={many ? `Ticket ${i + 1} of ${tickets.length}` : "Your ticket"} onEnlarge={() => setBig(i)} />
             </div>
           ))}
@@ -196,9 +264,10 @@ function PhoneDetail({ event, seat, onSeat, onGate, onTransfer, onSell }: {
       </section>
 
       {live && <Button size="lg" fullWidth onClick={onGate}><ArrowsOutSimple weight="bold" /> Open at the gate</Button>}
-      <div className="grid grid-cols-2 gap-2.5">
-        <Tile icon={PaperPlaneTilt} label="Transfer" disabled={!live} onClick={() => onTransfer(t.no)} />
-        <Tile icon={Tag} label="Sell" disabled={!live} onClick={() => onSell(t.no)} />
+      <div className="grid grid-cols-3 gap-2.5">
+        <Tile icon={PaperPlaneTilt} label="Transfer" disabled={!live || !!event.guest} onClick={() => onTransfer(t.no)} />
+        <Tile icon={Tag} label="Sell" disabled={!live || !!event.guest} onClick={() => onSell(t.no)} />
+        <PrintTile event={event} tickets={tickets} disabled={!live} />
       </div>
       <Folds event={event} seat={seat} onSeat={onSeat} tickets={tickets} order={order} />
 
@@ -279,7 +348,7 @@ function WideDetail({
           <div className="flex flex-col items-center gap-2 text-center @2xl:items-start @2xl:text-left">
             <div className="flex flex-wrap items-center justify-center gap-2 @2xl:justify-start">
               <Status color={av.color} pulse={live && event.inDays === 0}>{av.label}</Status>
-              <Badge variant="neutral" size="sm">{event.kind}</Badge>
+              <Badge variant="neutral" size="sm">{event.season ? "Season ticket" : event.kind}</Badge>
               {event.badges?.map((b) => <Badge key={b} variant="neutral" size="sm">{b}</Badge>)}
             </div>
             <h2 className="text-balance text-[clamp(26px,4vw,36px)] font-semibold leading-[1.06] tracking-[-0.03em]">{event.title}</h2>
@@ -327,9 +396,10 @@ function WideDetail({
 
         {live && <Button size="lg" fullWidth onClick={onGate}><ArrowsOutSimple weight="bold" /> Open at the gate</Button>}
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <Tile icon={PaperPlaneTilt} label="Transfer" disabled={!live} onClick={() => onTransfer(t.no)} />
-          <Tile icon={Tag} label="Sell" disabled={!live} onClick={() => onSell(t.no)} />
+        <div className="grid grid-cols-3 gap-2.5">
+          <Tile icon={PaperPlaneTilt} label="Transfer" disabled={!live || !!event.guest} onClick={() => onTransfer(t.no)} />
+          <Tile icon={Tag} label="Sell" disabled={!live || !!event.guest} onClick={() => onSell(t.no)} />
+        <PrintTile event={event} tickets={tickets} disabled={!live} />
         </div>
         {live && <WalletBadges count={tickets.length} className="[&>div]:justify-center" />}
         {!live && <p className="px-1 text-[13px] text-ink2">{event.state === "transferred" ? "These seats were transferred, so they can’t be sent or sold again." : "This event has passed."}</p>}

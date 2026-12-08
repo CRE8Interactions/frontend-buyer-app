@@ -14,7 +14,7 @@ export type ActivityKind = "purchase" | "refund" | "resale" | "pass" | "flex";
 export type ActivityRow = { id: string; kind: ActivityKind; title: string; inDays: number; amount: number; fail?: boolean };
 
 const TITLES = [
-  "Ogden Raptors vs. Long Beach Coast", "Neon Vibes — 2026 Summer Series", "Niagara IceDogs vs. Erie Otters",
+  "Mesa Ridge Rockets vs. Long Beach Coast", "Neon Vibes — 2026 Summer Series", "Niagara IceDogs vs. Erie Otters",
   "Harvest Nights Food & Wine", "Aggie Football Season Seats", "Boise Hawks vs. Missoula PaddleHeads",
   "Summer Nights Live: The Wharf Sessions", "Aggie Pick-4 Flex Pack", "Aggie Club Access Pass", "Long Beach Coast vs. Idaho Falls",
 ];
@@ -45,3 +45,10 @@ export const GIFTS: Gift[] = [
 export const usd = (n: number) => `${n < 0 ? "−" : ""}$${Math.abs(n).toFixed(2)}`;
 export const monthOf = (inDays: number) => dayOf(inDays).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 export const shortDate = (inDays: number) => dayOf(inDays).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+/* The signed-in wallet puts the buyer's real activity, payouts and gifts where the sample ones are (the lists read these arrays). */
+const SAMPLE = { activity: [...ACTIVITY_ROWS], payouts: [...PAYOUTS], gifts: [...GIFTS] };
+export function setMoneyData(activity: ActivityRow[], payouts: Payout[], gifts: Gift[]) {
+  ACTIVITY_ROWS.splice(0, ACTIVITY_ROWS.length, ...activity); PAYOUTS.splice(0, PAYOUTS.length, ...payouts); GIFTS.splice(0, GIFTS.length, ...gifts);
+}
+export const resetMoneyData = () => setMoneyData(SAMPLE.activity, SAMPLE.payouts, SAMPLE.gifts);

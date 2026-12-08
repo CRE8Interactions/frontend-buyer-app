@@ -16,6 +16,7 @@ export function createBuyerSession({ sandbox = false } = {}) {
     buyerView: sandbox ? '3d' : '2d',
     currentSection: null,
     focusSeat: null,
+    focusIds: null,
     hoverSection: null,
     adminScope: 'section',
     adminSection: null,

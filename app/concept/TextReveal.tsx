@@ -36,8 +36,12 @@ export default function TextReveal({ pill, paras, accent }: { pill: string; para
     const frame = () => {
       raf = 0;
       let busy = false;
-      vC += (vT - vC) * 0.14;
-      if (Math.abs(vT - vC) < 0.0005) vC = vT; else busy = true;
+      // the hand-over waits until every word of the first paragraph is lit, however fast the scroll was
+      const open = shown[0] >= ws[0].length;
+      const vG = open ? vT : 0;
+      vC += (vG - vC) * 0.14;
+      if (Math.abs(vG - vC) < 0.0005) vC = vG; else busy = true;
+      if (!open && vT > 0) busy = true;
       const v = vC * vC * (3 - 2 * vC);
       put("t0", blks[0], "transform", `translate3d(0,${(-0.4 * v * vh).toFixed(1)}px,0)`);
       put("o0", blks[0], "opacity", cl(1 - 2 * v).toFixed(3)); // the first paragraph is fully gone by the halfway point of the swap
@@ -55,9 +59,12 @@ export default function TextReveal({ pill, paras, accent }: { pill: string; para
       vh = stableVh();
       const span = height - vh;
       const x = span > 0 ? cl((window.scrollY - top) / span) : 0;
-      target[0] = cl((x - 0.04) / 0.36);
-      target[1] = cl((x - 0.62) / 0.3);
-      vT = cl((x - 0.46) / 0.16); // eased in frame(), so the swap glides instead of tracking every scroll tick
+      target[0] = cl((x - 0.04) / 0.32);
+      target[1] = cl((x - 0.66) / 0.2); // done at 0.86, so the last paragraph also holds before the section lets go
+      // however fast the scroll, a paragraph is never left half lit once its part of the track is behind you
+      if (x > 0.5) cur[0] = 1;
+      if (x > 0.9) cur[1] = 1;
+      vT = cl((x - 0.52) / 0.16); // the gap between 0.36 and 0.52 is the hold: the lit paragraph stays put before it lifts away // eased in frame(), so the swap glides instead of tracking every scroll tick
       const gone = cl((vh - (top + height - window.scrollY)) / (0.2 * vh));
       goT = cl(8 * target[0]) * (1 - gone);
       if (!raf) raf = requestAnimationFrame(frame);

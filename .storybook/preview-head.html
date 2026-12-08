@@ -1,0 +1,27 @@
+<!-- Set the canvas theme before Storybook's scripts or styles load. -->
+<script>
+  (function () {
+    function readTheme(location) {
+      var globals = (new URLSearchParams(location.search).get("globals") || "").split(";");
+      if (globals.includes("theme:light")) return "light";
+      if (globals.includes("theme:dark")) return "dark";
+    }
+    var theme = readTheme(window.location);
+    if (!theme) {
+      try { theme = readTheme(window.top.location); } catch {}
+    }
+    if (theme === "light") document.documentElement.setAttribute("data-nt", "light");
+  })();
+</script>
+<style>
+  html { color-scheme: dark; background-color: var(--paper, #0b0b0c); }
+  html[data-nt="light"] { color-scheme: light; background-color: var(--paper, #fff); }
+</style>
+<!-- Geist and Geist Mono, self-hosted from brand/fonts (the same families the app loads with next/font) -->
+<style>
+  @font-face { font-family: "Geist"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("./fonts/Geist.woff2") format("woff2"); }
+  @font-face { font-family: "Geist Mono"; font-style: normal; font-weight: 400 500; font-display: swap; src: url("./fonts/GeistMono.woff2") format("woff2"); }
+  :root { --font-geist-sans: "Geist"; --font-geist-mono: "Geist Mono"; }
+  body { font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font-family: inherit; }
+</style>

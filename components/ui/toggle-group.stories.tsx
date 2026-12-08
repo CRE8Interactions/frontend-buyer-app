@@ -80,6 +80,10 @@ function ControlledDemo() {
   )
 }
 export const Controlled: Story = { render: () => <ControlledDemo /> }
+/* the combination pages use for filter chips (browse, team, venue, flex): single-select, neutral, detached, on the bare page. In light mode selected is a grey fill and the rest a fainter grey; dark is unchanged. */
+export const NeutralDetachedSingle: Story = {
+  render: () => <ToggleGroup type="single" detached tone="neutral" size="sm" disallowEmptySelection defaultValue="second" aria-label="Neutral detached">{words}</ToggleGroup>,
+}
 export const NeutralTone: Story = {
   parameters: { docs: { description: { story: "`tone=\"neutral\"` swaps the accent tint for a plain lighter pill, for page chrome such as theme switches. The default stays the accent." } } },
   render: () => <ToggleGroup type="single" tone="neutral" defaultValue="second" aria-label="Neutral">{words}</ToggleGroup>,

@@ -234,6 +234,10 @@
   ::file-selector-button {
     border-color: var(--color-border);
   }
+  /* 2026-11-29 anything you can press shows the hand, never the arrow (Tailwind 4 resets buttons to the arrow). Base layer, so a component's own cursor still wins;
+     disabled ones show the not-allowed cursor. New clickable things need nothing: use a button, a link or a role. */
+  :where(button, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"], [role="link"], a[href], summary, select, label[for], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="file"], [onclick]):not(:disabled, [aria-disabled="true"], [data-disabled]) { cursor: var(--h-cursor-interactive, pointer); }
+  :where(button, [role="button"], [role="tab"], [role="radio"], [role="option"], input, select, textarea):is(:disabled, [aria-disabled="true"], [data-disabled]) { cursor: var(--h-cursor-disabled, not-allowed); }
   /* Text selection: a faint green wash, keeps the text colour. */
   ::selection {
     background: color-mix(in oklab, var(--green) 28%, transparent);
@@ -1038,6 +1042,9 @@ body {
     --h-neutral-selected: #ffffff;
     --h-neutral-selected-hover: #ffffff;
     --h-neutral-selected-foreground: #171717;
+    /* light only: detached neutral chips (filters on a page, no track behind them) would have a white selected pill on a white page; selected is a grey, the rest a fainter grey. Dark does not define these and keeps the plain neutral values. */
+    --h-neutral-chip-selected: #e2e2e7;
+    --h-neutral-chip-off: color-mix(in oklab, var(--h-default) 40%, transparent);
     --h-neutral-track: var(--color-muted);
 
     --h-danger-soft: color-mix(in oklab, var(--h-danger) 15%, transparent);
@@ -1582,10 +1589,33 @@ html[data-lt="dark"] .bt-sk{--bl-bg:#0a0a0a;--bl-fg:#fff;--sk-1:rgba(255,255,255
 .glass-panel { background: var(--glass-fill-panel); }
 .glass-float { background: var(--glass-fill-float); }
 
-/* Theme change as a circle growing from the button (see app/concept/ThemeButton.tsx): the old page stays still underneath, the new one is clipped by the circle. */
+/* Toasts: the glass recipe (inset reflection and rim, the soft wide shadow) on a SOLID fill, so they never show the page through them and read first.
+   They are the only glass that is opaque, because they must be seen against anything, including a dialog's overlay. */
+:root, :root[data-nt="light"] { --glass-fill-solid: #fff; --toast-shadow: 0 2px 6px rgb(0 0 0 / .08), 0 18px 40px -8px rgb(0 0 0 / .22); }
+:root:not([data-nt="light"]) { --glass-fill-solid: color-mix(in oklab, var(--h-overlay) 100%, white 5%); --toast-shadow: 0 2px 8px rgb(0 0 0 / .5), 0 18px 44px -8px rgb(0 0 0 / .75); }
+[data-sonner-toaster] { z-index: 2147483647 !important; }
+[data-sonner-toaster] [data-sonner-toast].glass-solid {
+  background: var(--glass-fill-solid) !important;
+  color: var(--h-foreground) !important;
+  border: 0 !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  box-shadow: inset 0 2px 0 var(--glass-highlight), inset 0 0 0 1px color-mix(in oklab, var(--h-foreground) 14%, transparent), var(--toast-shadow) !important;
+  padding: 14px 16px; border-radius: 16px;
+}
+[data-sonner-toaster] [data-sonner-toast].glass-solid [data-title] { font-size: 14px; font-weight: 600; color: var(--h-foreground); }
+[data-sonner-toaster] [data-sonner-toast].glass-solid [data-description] { font-size: 13px; color: color-mix(in oklab, var(--h-foreground) 72%, transparent); }
+[data-sonner-toaster] [data-sonner-toast].glass-solid[data-type="success"] [data-icon] { color: var(--h-success); }
+[data-sonner-toaster] [data-sonner-toast].glass-solid[data-type="error"] [data-icon] { color: var(--h-danger); }
+[data-sonner-toaster] [data-sonner-toast].glass-solid[data-type="warning"] [data-icon] { color: var(--h-warning); }
+[data-sonner-toaster] [data-sonner-toast].glass-solid[data-type="info"] [data-icon] { color: var(--h-info); }
+
+/* Theme change as a circle growing from the button (app/concept/ThemeButton.tsx): the old page stays still underneath, the new one is clipped by the circle. The new layer starts hidden so it cannot show whole before the circle animation begins. */
 html.theme-vt::view-transition-old(root), html.theme-vt::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 html.theme-vt::view-transition-old(root) { z-index: 1; }
-html.theme-vt::view-transition-new(root) { z-index: 2; }
+html.theme-vt::view-transition-new(root) { z-index: 2; clip-path: circle(0 at 50% 50%); }
+
+/* Theme change: colours ease for 250ms (class set by app/concept/ThemeButton.tsx). Only colour properties, so layout and the WebGL canvases are untouched. */
+html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after { transition: background-color .25s ease, color .25s ease, border-color .25s ease, fill .25s ease, stroke .25s ease, box-shadow .25s ease !important; }
 
 
 /* phone baseline: no grey tap flash, no 300ms tap delay, no font inflation in landscape, no page zoom when an input takes focus */
@@ -1647,3 +1677,16 @@ button, a, [role="button"], summary, label { touch-action: manipulation; }
 @keyframes cx-beat { 0%, 100% { opacity: 1; box-shadow: 0 0 14px 1px color-mix(in oklab, var(--h-danger) 75%, transparent); } 50% { opacity: 0.55; box-shadow: 0 0 4px 0 color-mix(in oklab, var(--h-danger) 30%, transparent); } }
 .cx-beat { animation: cx-beat 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .cx-beat { animation: none; box-shadow: 0 0 10px 1px color-mix(in oklab, var(--h-danger) 55%, transparent); } }
+
+
+/* the seats of the map (SeatLayer): bare shapes, one rule for all of them */
+[data-seat-layer] rect[data-sid] { cursor: pointer; }
+@media (hover: hover) { [data-seat-layer] rect[data-sid]:hover, [data-seat-layer] rect[data-sid][data-active="true"] { filter: brightness(0.8); } }
+
+/* a team's accent text on dark: the ticket sheet is a portal, so it gets the lighter contrast-safe tone here instead of from the team frame */
+:root[data-nt="dark"] [data-team-vars]{--t-ui:oklch(from var(--t) max(l,.72) c h)}
+@media(prefers-color-scheme:dark){:root:not([data-nt="light"]) [data-team-vars]{--t-ui:oklch(from var(--t) max(l,.72) c h)}}
+
+[data-team-vars]{--t-ui:oklch(from var(--t) min(l,.55) c h)}
+:root[data-nt="dark"] [data-team-vars]{--t-ui:oklch(from var(--t) max(l,.72) c h)}
+@media(prefers-color-scheme:dark){:root:not([data-nt="light"]) [data-team-vars]{--t-ui:oklch(from var(--t) max(l,.72) c h)}}

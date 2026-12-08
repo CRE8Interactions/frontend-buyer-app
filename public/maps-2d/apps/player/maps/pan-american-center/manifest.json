@@ -1,0 +1,33 @@
+{
+  "format": "seatmap-delivery",
+  "version": 1,
+  "mapId": "34abf778-6010-4365-9f99-e6a0093950f9",
+  "slug": "pan-american-center",
+  "counts": {
+    "sections": 53,
+    "rows": 899,
+    "seats": 12244
+  },
+  "files": {
+    "json": {
+      "name": "venue-map.json",
+      "sha256": "eb65d1a4d16cb68b42151b18e8188d881183a58655cee43bf07f49cf629e8ca6"
+    },
+    "venue": {
+      "name": "venue.json",
+      "sha256": "9c850486e913b83d7ed9cbdc3c338244f8d979083028f5c2f6b71687e8c377cf"
+    },
+    "pack": {
+      "name": "venue-map.pack.json",
+      "sha256": "a549db13efbb30864cbfba901cd74a80e1d1b46946533072ec72dcc3e8d48097"
+    },
+    "artBaked": {
+      "name": "venue-art.json",
+      "sha256": "85d14c600dba9fd0d0b61ef10987b1a47b5c6ac995ce3e340f903cfa595c5ba8"
+    },
+    "artBin": {
+      "name": "venue-art.bin",
+      "sha256": "1799501404cf8e2bf51871fcbd8a4673c0174ce807ecac0b1391040e58135154"
+    }
+  }
+}

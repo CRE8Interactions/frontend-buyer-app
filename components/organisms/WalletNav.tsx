@@ -76,10 +76,12 @@ export default function WalletNav({
         )}
       </aside>
 
-      {/* Dock (phones and tablets) */}
+      {/* Dock (phones and tablets). Fixed to the bottom of the screen; the page itself scrolls (see Wallet.tsx), so it rides the browser bars' movement like a native tab bar.
+          Its gap is the safe-area inset minus 20px (at least 10px): on a phone with a home indicator that is about 14px, enough to clear the indicator and no more,
+          so with the browser bars gone the dock sits close to the edge instead of floating 45px above it. */}
       <nav
         aria-label="Wallet sections"
-        className="fixed inset-x-4 bottom-[calc(12px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[460px] items-center gap-1 rounded-full bg-popover/80 p-1.5 shadow-h-surface ring-1 ring-border backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-4 bottom-[max(10px,calc(env(safe-area-inset-bottom,0px)-20px))] z-30 mx-auto flex max-w-[460px] items-center gap-1 rounded-full bg-popover/80 p-1.5 shadow-h-surface ring-1 ring-border backdrop-blur-xl lg:hidden"
       >
         {items.map((it) => {
           const on = it.id === active;

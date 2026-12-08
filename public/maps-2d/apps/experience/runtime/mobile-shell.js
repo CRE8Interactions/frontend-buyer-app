@@ -44,7 +44,7 @@ export function mountMobileShell({onCheckout,onCloseOffers,onMinimapOpen=()=>{}}
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mobile.matches&&open){setOpen(false);returnFocus?.focus();}});
   mobile.addEventListener('change',syncViewport);observePlayerViewport(syncViewport);document.addEventListener('focusin',syncViewport);syncViewport();
   return {
-    close:()=>{setOpen(false);if(mobile.matches){setMinimap(false);const legend=document.querySelector('#availability-legend details');if(legend)legend.open=false;}},
+    close:()=>{setOpen(false);if(mobile.matches){setMinimap(false);const legend=document.querySelector('#availability-legend details');if(legend&&!document.body.classList.contains('host-mode'))legend.open=false;}}, /* a host page keeps its key open: it is a fixed row there, not a menu */
     isMobile:()=>mobile.matches,
     update({workspace:next,quantity,total,selection}){
       if(mode!==next){mode=next;setOpen(false);}cart.hidden=mode==='admin';

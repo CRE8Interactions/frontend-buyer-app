@@ -112,9 +112,21 @@ export default function Process({ steps }: { steps: { k: string; t: string; d: s
       const memo: Record<string, string> = {};
       const put = (k: string, node: HTMLElement | null, v: string, prop: "transform" = "transform") => { if (node && memo[k] !== v) { memo[k] = v; node.style[prop] = v; } };
       let top = 0, height = 0, vh = 0, D = 0, raf = 0;
+      /* snap points: the track start, each milestone arriving at the puck, and the track end, so the page can always scroll on past the timeline.
+         Snapping is firm (mandatory) only while the screen's middle line is inside the track. */
+      const html = document.documentElement;
+      const snaps = [0, 1, 2, 3, 4].map(() => { const n = document.createElement("i"); n.className = "tl-sn"; n.setAttribute("aria-hidden", "true"); el.appendChild(n); return n; });
+      const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) html.dataset.snap = "on"; else delete html.dataset.snap; }, { rootMargin: "-50% 0px -50% 0px" });
+      io.observe(el);
+      const placeSnaps = () => {
+        const span = Math.max(0, height - vh);
+        const at = [0, ...ms.map((m) => (D > 0 ? cl((m.offsetLeft - (stick?.clientWidth ?? 0) / 2) / D) : 0)).map((p) => p * 0.88 * span), height];
+        snaps.forEach((n, i) => { n.style.top = `${Math.round(at[i] ?? height)}px`; });
+      };
       const measure = () => {
         top = docTop(el); height = el.offsetHeight; vh = stableVh();
         D = ms.length && stick ? ms[ms.length - 1].offsetLeft - stick.clientWidth / 2 : 0;
+        placeSnaps();
         if (native) { el.style.setProperty("--a", `${top}px`); el.style.setProperty("--b", `${top + 0.88 * Math.max(1, height - vh)}px`); }
         update();
       };
@@ -141,7 +153,7 @@ export default function Process({ steps }: { steps: { k: string; t: string; d: s
       document.fonts?.ready.then(measure);
       window.addEventListener("scroll", onScroll, { passive: true });
       window.addEventListener("resize", measure);
-      return () => { ro.disconnect(); window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", measure); if (raf) cancelAnimationFrame(raf); };
+      return () => { io.disconnect(); delete html.dataset.snap; snaps.forEach((n) => n.remove()); ro.disconnect(); window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", measure); if (raf) cancelAnimationFrame(raf); };
     };
     let stop = mq.matches ? phone() : desk();
     const swap = () => {

@@ -10,7 +10,7 @@ import {
 } from "@stripe/react-stripe-js";
 import AppShell from "@/components/templates/AppShell";
 import Button from "@/components/atoms/Button";
-import Spinner from "@/components/atoms/Spinner";
+import { Button as LibButton } from "@/components/ui/button";
 import PageSkeleton from "@/components/molecules/PageSkeleton";
 import { cardCls } from "@/components/molecules/Card";
 import { Input, Label } from "@/components/atoms/form";
@@ -108,9 +108,9 @@ function DonationForm({
           <span>{formatCurrency(totalCharge)}</span>
         </div>
       </div>
-      <Button type="submit" className="w-full disabled:opacity-50" disabled={!stripe || submitting}>
-        {submitting ? <Spinner size={18} /> : "Complete donation"}
-      </Button>
+      <LibButton type="submit" className="w-full disabled:opacity-50" disabled={!stripe || submitting} pending={submitting}>
+        Complete donation
+      </LibButton>
     </form>
   );
 }
@@ -376,13 +376,14 @@ export function FundraisingCampaignClient({
                 />
               </div>
 
-              <Button
+              <LibButton
                 className="w-full disabled:opacity-50"
                 disabled={loadingIntent}
+                pending={loadingIntent}
                 onClick={startDonation}
               >
-                {loadingIntent ? <Spinner size={18} /> : "Continue to payment"}
-              </Button>
+                Continue to payment
+              </LibButton>
             </div>
           ) : stripePromise ? (
             <Elements

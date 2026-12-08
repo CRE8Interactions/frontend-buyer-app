@@ -372,7 +372,8 @@ export async function venuePageMetadata(slug: string): Promise<Metadata> {
     : Array.isArray(data?.data)
       ? data.data
       : [];
-  const venue = list[0];
+  const first = list[0] as (VenueSeo & { attributes?: VenueSeo }) | undefined;
+  const venue = first?.attributes ?? first; // the venues endpoint nests the fields under `attributes`
   if (!venue?.name) {
     return pageMetadata({
       title: `Venue | ${SITE_NAME}`,

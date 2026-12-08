@@ -9,13 +9,17 @@ import {
   useElements,
   useStripe,
 } from "@stripe/react-stripe-js";
-import AppShell from "@/components/templates/AppShell";
+import { Button as LibButton } from "@/components/ui/button";
+import { Loader } from "@/components/ui/loader";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/atoms/form";
 import Button from "@/components/atoms/Button";
-import Spinner from "@/components/atoms/Spinner";
-import PageLoader from "@/components/molecules/PageLoader";
-import Modal from "@/components/molecules/Modal";
-import { cardCls } from "@/components/molecules/Card";
-import { Input, Label } from "@/components/atoms/form";
+import { money, useSiteDark, type Line } from "../[slug]/Checkout";
+import { CheckoutView } from "../[slug]/CheckoutSwitch";
+import { groupSeats } from "../[slug]/SeasonSeatmap";
+import type { CardApi, CardResult } from "../[slug]/StripeCard";
+import type { TicketGroup } from "@/stores/filtersStore";
+import CheckoutStates, { brandColor } from "./CheckoutLayout";
 import {
   dropUserCart,
   getCart,
@@ -38,11 +42,12 @@ import {
 import {
   formatCurrency,
   formatEventWhen,
+  imageUrl,
   isCartExpiredResponse,
   isCartGoneResponse,
   isZeroFeeCompFlexPackCart,
 } from "@/lib/helpers";
-import { useAuth } from "@/lib/auth";
+import { setLastKnown, useAuth } from "@/lib/auth";
 import { clearStoredCart, countCartItems, getStoredCart, setStoredCart } from "@/lib/cart";
 import { hideIntercomLauncher } from "@/lib/intercom";
 import {
@@ -127,20 +132,20 @@ function isComplimentaryWebsiteCart(cart: CartData | null) {
   });
 }
 
-const stripeAppearance = {
-  theme: "night" as const,
+/* Stripe's iframe cannot read CSS variables, so the form is themed with hex values: the site's light or dark surface, and the team's colour for the accents. */
+const stripeAppearance = (dark: boolean, color: string) => ({
+  theme: dark ? ("night" as const) : ("stripe" as const),
   variables: {
-    // Stripe's iframe cannot read CSS variables, so these are the brand v0.1 dark tokens as hex.
     fontFamily: "Geist, system-ui, sans-serif",
-    fontSizeBase: "14px",
-    borderRadius: "12px",
-    colorPrimary: "#97DD62",
-    colorBackground: "#151517",
-    colorText: "#F2F2F0",
-    colorTextSecondary: "#A6A6A8",
+    fontSizeBase: "16px", // under 16px, iOS zooms the page when a Stripe field takes focus
+    borderRadius: "14px",
+    colorPrimary: color,
+    colorBackground: dark ? "#151517" : "#ffffff",
+    colorText: dark ? "#F2F2F0" : "#111114",
+    colorTextSecondary: dark ? "#A6A6A8" : "#5d5d63",
     colorDanger: "#E5645A",
   },
-};
+});
 
 /** Stripe iframes can't use next/font; load Geist from Google Fonts. */
 const stripeFonts = [
@@ -150,24 +155,61 @@ const stripeFonts = [
   },
 ];
 
+type LedgerRow = { label: string; value: string; strike?: boolean };
+
+/* what a cart costs to pay, whichever kind it is: a flex pack carries its voucher fees in the total, an access pass keeps its face value there and its platform fee on the side,
+   everything else is the total, and a donation rides on top */
+function chargeTotalOf(cart: CartData, donation = 0) {
+  const tax = Number(cart.totalTax ?? cart.salesTax ?? 0);
+  const total = Number(cart.total ?? 0);
+  if (cart.flex_pack) return total + tax + Number(cart.processingFee ?? 0) + donation;
+  if (cart.access_pass_template) return total + tax + Number(cart.serviceFee ?? 0) + Number(cart.processingFee ?? 0) + donation;
+  return total + donation;
+}
+
+/** how many of what the cart holds, for the first line of the ledger */
+function itemsOf(cart: CartData) {
+  const count = cart.access_pass_template ? 1 : cart.flex_pack ? Number(cart.flex_pack.gameTickets || 0) : cart.package ? (cart.package.events?.length || 0) : (cart.tickets?.length || 0);
+  const label = cart.access_pass_template ? (count === 1 ? "Pass" : "Passes") : cart.flex_pack ? (count === 1 ? "Voucher" : "Vouchers") : (count === 1 ? "item" : "items");
+  return { count, label };
+}
+
+/** what the total is made of: the items (struck through at their old price when a promo applies), then what the cart carries on top */
+function ledgerOf(cart: CartData, donation: number, was: number | null): LedgerRow[] {
+  const { count, label } = itemsOf(cart);
+  const rows: LedgerRow[] = [{ label: `${count} ${label}`, value: was != null ? formatCurrency(was) : "", strike: true }];
+  if (Number(cart.serviceFee || 0) > 0) rows.push({ label: "Service fee", value: formatCurrency(cart.serviceFee) });
+  if (Number(cart.processingFee || 0) > 0) rows.push({ label: "Processing fee", value: formatCurrency(cart.processingFee) });
+  if (Number(cart.salesTax || cart.totalTax || 0) > 0) rows.push({ label: "Tax", value: formatCurrency(cart.salesTax ?? cart.totalTax) });
+  if (donation > 0) rows.push({ label: "Donation", value: formatCurrency(donation) });
+  /* a row with nothing to show (the items, before a promo has a price to strike) is left out */
+  return rows.filter((r) => r.value);
+}
+
+/* The card form of the real checkout, inside Stripe's Elements. The shared scene draws the page and owns the pay gesture (the stub); this holds the payment: Stripe's form,
+   the promo code, and the pay call the scene reaches through `apiRef`. It tells the page what the total is as a promo changes it. */
 function CheckoutPaymentForm({
   intentId,
   cart,
   donationChargeTotal = 0,
   donationRequirementMet,
   isRefreshingIntent,
-  onSuccess,
-  onDeclined,
   onExpired,
+  apiRef,
+  onComplete,
+  onProgress,
+  onSummary,
 }: {
   intentId: string;
   cart: CartData;
   donationChargeTotal?: number;
   donationRequirementMet: boolean;
   isRefreshingIntent: boolean;
-  onSuccess: () => void;
-  onDeclined: (msg: string) => void;
   onExpired: () => void;
+  apiRef: React.MutableRefObject<CardApi | null>;
+  onComplete: (done: boolean) => void;
+  onProgress: (n: number) => void;
+  onSummary: (s: { total: number; rows: LedgerRow[] }) => void;
 }) {
   const stripe = useStripe();
   const elements = useElements();
@@ -175,58 +217,22 @@ function CheckoutPaymentForm({
   const [isDiscountApplied, setIsDiscountApplied] = useState(false);
   const [discountedPrice, setDiscountedPrice] = useState<number | null>(null);
   const [originalTotal, setOriginalTotal] = useState<number | null>(null);
-  const [promoDetails, setPromoDetails] = useState<Record<string, unknown> | null>(
-    null,
-  );
+  const [promoDetails, setPromoDetails] = useState<Record<string, unknown> | null>(null);
   const [codeError, setCodeError] = useState("");
   const [submittingPromo, setSubmittingPromo] = useState(false);
   const [removingPromo, setRemovingPromo] = useState(false);
-  const [purchasing, setPurchasing] = useState(false);
-  const [paymentReady, setPaymentReady] = useState(false);
   const hasTrackedPaymentInfoRef = useRef(false);
-
-  const ticketCount = cart.access_pass_template
-    ? 1
-    : cart.flex_pack
-      ? Number(cart.flex_pack.gameTickets || 0)
-      : cart.package
-        ? (cart.package.events?.length || 0)
-        : (cart.tickets?.length || 0);
-
-  const itemLabel = cart.access_pass_template
-    ? ticketCount === 1
-      ? "Pass"
-      : "Passes"
-    : cart.flex_pack
-      ? ticketCount === 1
-        ? "Voucher"
-        : "Vouchers"
-      : ticketCount === 1
-        ? "item"
-        : "items";
-
-  // Flex pack cart.total includes voucher service fees; access pass keeps face
-  // value in total and stores platform fee on serviceFee.
-  const flexPackChargeTotal =
-    Number(cart.total ?? 0) +
-    Number(cart.totalTax ?? cart.salesTax ?? 0) +
-    Number(cart.processingFee ?? 0) +
-    Number(donationChargeTotal || 0);
-
-  const accessPassChargeTotal =
-    Number(cart.total ?? 0) +
-    Number(cart.totalTax ?? cart.salesTax ?? 0) +
-    Number(cart.serviceFee ?? 0) +
-    Number(cart.processingFee ?? 0) +
-    Number(donationChargeTotal || 0);
 
   const displayTotal = isDiscountApplied
     ? Number(discountedPrice ?? cart.total ?? 0) + Number(donationChargeTotal || 0)
-    : cart.flex_pack
-      ? flexPackChargeTotal
-      : cart.access_pass_template
-        ? accessPassChargeTotal
-        : Number(cart.total ?? 0) + Number(donationChargeTotal || 0);
+    : chargeTotalOf(cart, donationChargeTotal);
+  const rows = ledgerOf(cart, donationChargeTotal, isDiscountApplied ? originalTotal : null);
+  const rowsKey = rows.map((r) => `${r.label}|${r.value}`).join(";");
+  useEffect(() => {
+    onSummary({ total: displayTotal, rows });
+    // rows is rebuilt every render; its content is what rowsKey says
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayTotal, rowsKey, onSummary]);
 
   const submitPromo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -234,19 +240,13 @@ function CheckoutPaymentForm({
     setSubmittingPromo(true);
     setCodeError("");
     try {
-      const res = await redeemPromoCode({
-        code: promoCode.trim(),
-        paymentIntentId: intentId,
-        cart,
-      });
+      const res = await redeemPromoCode({ code: promoCode.trim(), paymentIntentId: intentId, cart });
       setIsDiscountApplied(true);
       setDiscountedPrice(res.data?.promoPricingDetails?.discountedPrice);
       setOriginalTotal(res.data?.promoPricingDetails?.originalPrice);
       setPromoDetails(res.data);
     } catch (err: unknown) {
-      const msg =
-        (err as { response?: { data?: { error?: { message?: string } } } })
-          ?.response?.data?.error?.message || "Promo code could not be applied.";
+      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message || "Promo code could not be applied.";
       setCodeError(`${msg}${/[.!?]$/.test(msg.trim()) ? " " : ". "}Please try again.`);
     } finally {
       setSubmittingPromo(false);
@@ -269,52 +269,45 @@ function CheckoutPaymentForm({
     }
   };
 
-  const completePurchase = async () => {
-    if (!donationRequirementMet || isRefreshingIntent || purchasing) return;
-    if (!stripe || !elements) return;
-    setPurchasing(true);
+  /* the pay call, as the shared scene asks for it when the stub is torn: the order is processed, then Stripe confirms the payment. It answers instead of navigating, so the
+     scene can show a declined card on the page and keep a fresh stub ready. The order the success page reads is left in the session, as before. */
+  const submit = useCallback(async (): Promise<CardResult> => {
+    if (!donationRequirementMet) return { ok: false, message: "Choose a donation amount to continue." };
+    if (isRefreshingIntent) return { ok: false, message: "Updating your total. Try again in a moment." };
+    if (!stripe || !elements) return { ok: false, message: "The payment form is not ready yet. Try again in a moment." };
     try {
       await processOrder({ cart, paymentIntentId: intentId });
-      const { error } = await stripe.confirmPayment({
-        elements,
-        confirmParams: { return_url: window.location.href },
-        redirect: "if_required",
-      });
-      if (error) {
-        onDeclined(error.message || "Card declined");
-        setPurchasing(false);
-        return;
-      }
+      const { error } = await stripe.confirmPayment({ elements, confirmParams: { return_url: window.location.href }, redirect: "if_required" });
+      if (error) return { ok: false, message: error.message || "Card declined" };
       sessionStorage.setItem("order", JSON.stringify({ id: cart.id }));
-      onSuccess();
+      return { ok: true };
     } catch (err: unknown) {
-      setPurchasing(false);
       if (isCartExpiredResponse(err)) {
         onExpired();
-        return;
+        return { ok: false, message: "Your cart expired, so nothing was charged." };
       }
-      onDeclined("Unable to complete purchase. Please try again.");
+      return { ok: false, message: "Unable to complete purchase. Please try again." };
     }
-  };
+  }, [cart, donationRequirementMet, elements, intentId, isRefreshingIntent, onExpired, stripe]);
+
+  useEffect(() => {
+    apiRef.current = { touch: () => { void elements?.submit(); }, submit };
+    return () => { apiRef.current = null; };
+  }, [apiRef, elements, submit]);
 
   return (
-    <div>
+    <div className="grid gap-4">
       <PaymentElement
         onChange={(e) => {
-          setPaymentReady(Boolean(e.complete));
+          onComplete(Boolean(e.complete));
+          onProgress(e.complete ? 4 : e.empty ? 0 : 2);
           if (e.complete && !hasTrackedPaymentInfoRef.current) {
             const organization = (cart?.event?.organization ||
               cart?.package?.organization ||
               cart?.flex_pack?.organization ||
-              cart?.access_pass_template?.organization) as
-              | TrackingOrganization
-              | undefined;
+              cart?.access_pass_template?.organization) as TrackingOrganization | undefined;
             trackAddPaymentInfo({ organization, cart });
-            trackCheckoutStage(
-              "payment",
-              { payment_info_entered: true },
-              cart?.id,
-            );
+            trackCheckoutStage("payment", { payment_info_entered: true }, cart?.id);
             hasTrackedPaymentInfoRef.current = true;
           }
         }}
@@ -322,106 +315,24 @@ function CheckoutPaymentForm({
       />
 
       {!cart.flex_pack && !cart.access_pass_template ? (
-        <div className="mt-6">
+        <div className="grid gap-2">
           {isDiscountApplied ? (
-            <div className={`${cardCls} flex items-center justify-between gap-3 p-4`}>
-              <div>
-                <p className="text-[14px] font-semibold">
-                  {(promoDetails?.promoPricingDetails as { code?: string } | undefined)
-                    ?.code || "Promo"}
-                </p>
-                <p className="text-[13px] text-ink2">Promo code applied</p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={removingPromo}
-                onClick={handleRemovePromo}
-              >
-                {removingPromo ? <Spinner size={16} /> : "Remove"}
-              </Button>
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-h-surface-secondary py-3 pl-4 pr-3">
+              <span className="grid"><b className="text-sm font-semibold">{(promoDetails?.promoPricingDetails as { code?: string } | undefined)?.code || "Promo"}</b><small className="text-sm text-h-muted">Promo code applied</small></span>
+              <LibButton variant="secondary" size="sm" disabled={removingPromo} pending={removingPromo} onClick={handleRemovePromo}>Remove</LibButton>
             </div>
           ) : (
-            <form onSubmit={submitPromo} className="flex gap-2">
-              <div className="flex-1">
+            <form onSubmit={submitPromo} className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
                 <Label htmlFor="promo">Promo code</Label>
-                <Input
-                  id="promo"
-                  className="mt-2"
-                  value={promoCode}
-                  onChange={(e) => setPromoCode(e.target.value)}
-                  placeholder="Enter code"
-                />
+                <Input id="promo" size="lg" className="mt-1.5 w-full" value={promoCode} onChange={(e) => setPromoCode(e.target.value)} placeholder="Enter code" autoCapitalize="characters" autoCorrect="off" enterKeyHint="done" isInvalid={!!codeError} />
               </div>
-              <Button
-                type="submit"
-                variant="outline"
-                className="mt-7 self-end disabled:opacity-50"
-                disabled={!promoCode.trim() || submittingPromo}
-              >
-                {submittingPromo ? <Spinner size={16} /> : "Apply"}
-              </Button>
+              <LibButton type="submit" variant="secondary" size="lg" disabled={!promoCode.trim() || submittingPromo} pending={submittingPromo}>Apply</LibButton>
             </form>
           )}
-          {codeError ? (
-            <p className="mt-2 text-[13px] text-red-400">{codeError}</p>
-          ) : null}
+          {codeError ? <p role="alert" className="text-sm text-h-danger">{codeError}</p> : null}
         </div>
       ) : null}
-
-      <div className={`${cardCls} mt-6 space-y-2 p-4`}>
-        <div className="flex justify-between text-[14px] text-ink2">
-          <span>
-            {ticketCount} {itemLabel}
-          </span>
-          {isDiscountApplied && originalTotal != null ? (
-            <span className="line-through">{formatCurrency(originalTotal)}</span>
-          ) : null}
-        </div>
-        {Number(cart.serviceFee || 0) > 0 ? (
-          <div className="flex justify-between text-[14px]">
-            <span className="text-ink2">Service fee</span>
-            <span>{formatCurrency(cart.serviceFee)}</span>
-          </div>
-        ) : null}
-        {Number(cart.processingFee || cart.salesTax || cart.totalTax || 0) >
-        0 ? (
-          <>
-            {Number(cart.processingFee || 0) > 0 ? (
-              <div className="flex justify-between text-[14px]">
-                <span className="text-ink2">Processing fee</span>
-                <span>{formatCurrency(cart.processingFee)}</span>
-              </div>
-            ) : null}
-            {Number(cart.salesTax || cart.totalTax || 0) > 0 ? (
-              <div className="flex justify-between text-[14px]">
-                <span className="text-ink2">Tax</span>
-                <span>
-                  {formatCurrency(cart.salesTax ?? cart.totalTax)}
-                </span>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-        <div className="flex justify-between border-t border-white/10 pt-3 text-[18px] font-semibold">
-          <span>Total</span>
-          <span>{formatCurrency(displayTotal)}</span>
-        </div>
-      </div>
-
-      <Button
-        className="mt-5 w-full disabled:opacity-50"
-        disabled={
-          !paymentReady ||
-          !donationRequirementMet ||
-          isRefreshingIntent ||
-          purchasing ||
-          !stripe
-        }
-        onClick={completePurchase}
-      >
-        {purchasing ? <Spinner size={18} /> : `Pay ${formatCurrency(displayTotal)}`}
-      </Button>
     </div>
   );
 }
@@ -451,7 +362,8 @@ function CheckoutPage() {
   const [expiredOpen, setExpiredOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [declineMsg, setDeclineMsg] = useState("");
+  /* what the payment form says the total is (it changes when a promo applies) and what it is made of */
+  const [summary, setSummary] = useState<{ total: number; rows: LedgerRow[] } | null>(null);
   const [loadError, setLoadError] = useState("");
 
   const cartRef = useRef<CartData | null>(null);
@@ -737,252 +649,110 @@ function CheckoutPage() {
         event?.venue?.timezone,
       );
 
-  const packageEventNameByUuid = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const ev of cart?.package?.events || []) {
-      const uuid = ev?.uuid != null ? String(ev.uuid) : "";
-      const name = typeof ev?.name === "string" ? ev.name.trim() : "";
-      if (uuid && name) map.set(uuid, name);
-    }
-    return map;
-  }, [cart?.package?.events]);
-
-  const ticketEventLabel = (ticket: Record<string, unknown>) => {
-    const uuid =
-      ticket.eventUUID != null
-        ? String(ticket.eventUUID)
-        : ticket.eventId != null
-          ? String(ticket.eventId)
-          : "";
-    if (uuid && packageEventNameByUuid.has(uuid)) {
-      return packageEventNameByUuid.get(uuid) || "";
-    }
-    const nested = ticket.event as { name?: string } | undefined;
-    return typeof nested?.name === "string" ? nested.name.trim() : "";
-  };
+  /* the team behind the cart gives the page its colour and its mark */
+  const org = (cart?.event?.organization ||
+    cart?.package?.organization ||
+    cart?.flex_pack?.organization ||
+    cart?.access_pass_template?.organization) as { name?: string; image?: Parameters<typeof imageUrl>[0]; branding?: { primaryColor?: string; logo?: Parameters<typeof imageUrl>[0] } } | undefined;
+  const color = brandColor(org?.branding?.primaryColor);
+  const dark = useSiteDark();
+  const logo = imageUrl(org?.branding?.logo ?? org?.image, "/blocktickets-logo.svg");
 
   const elementsOptions = useMemo(
     () =>
       clientSecret
         ? {
             clientSecret,
-            appearance: stripeAppearance,
+            appearance: stripeAppearance(dark, color),
             fonts: stripeFonts,
             loader: "auto" as const,
           }
         : undefined,
-    [clientSecret],
+    [clientSecret, dark, color],
   );
 
+  /* the checkout is for signed-in buyers: signed out, go to login and come back here */
+  useEffect(() => {
+    if (!authReady || isAuthenticated) return;
+    const from = window.location.pathname + window.location.search;
+    setLastKnown(from);
+    window.location.href = `/login/?from=${encodeURIComponent(from)}`;
+  }, [authReady, isAuthenticated]);
+
+  /* what is being bought, as the scene draws it: seats are grouped by section and row (and get their seat-view photo from the venue), everything else is one headline each */
+  const venueSlug = ((cart?.event?.venue || (cart?.package as { venue?: unknown } | null | undefined)?.venue || cart?.access_pass_template?.venue) as { slug?: string } | undefined)?.slug;
+  const lines: Line[] = (() => {
+    if (!cart) return [];
+    if (cart.access_pass_template) return [{ key: "pass", title: cart.access_pass_template.name || "Access pass", note: [cart.access_pass_template.venue?.name, cart.access_pass_template.organization?.name].filter(Boolean).join(" · ") || "Access pass", amount: Number(cart.access_pass_template.price || cart.total || 0) }];
+    if (cart.flex_pack) return [{ key: "flex", title: cart.flex_pack.name || "Flex pack", note: `${cart.flex_pack.gameTickets ?? ""} vouchers, any game`.trim(), amount: Number(cart.total || 0) }];
+    const out: Line[] = [];
+    const seated: TicketGroup[] = [];
+    const ga = new Map<string, { n: number; amount: number }>();
+    for (const t of cart.tickets ?? []) {
+      const price = Number(t.cost || t.price || 0);
+      if (t.generalAdmission) {
+        const k = String(t.sectionName || t.offerName || "General admission");
+        const e = ga.get(k) ?? { n: 0, amount: 0 };
+        e.n += 1; e.amount += price; ga.set(k, e);
+      } else seated.push({ ...(t as object), price } as unknown as TicketGroup);
+    }
+    for (const g of groupSeats(seated)) out.push({ key: g.key, seat: { section: g.section, row: g.row, seats: g.seats, count: g.count, venueSlug }, title: `Sec ${g.section} · Row ${g.row}`, note: `${g.count} ${g.count === 1 ? "seat" : "seats"} × ${money(g.price)}`, amount: g.price * g.count });
+    for (const [k, e] of ga) out.push({ key: `ga-${k}`, title: k, note: `${e.n} ${e.n === 1 ? "ticket" : "tickets"} × ${money(e.amount / e.n)}`, amount: e.amount });
+    if (!out.length) out.push({ key: "order", title: eventTitle, note: when || "", amount: Number(cart.total || 0) });
+    return out;
+  })();
+
+  const donation = fundraisingCampaign ? (
+    <div className="grid gap-2.5 rounded-2xl bg-h-surface-secondary p-4">
+      <div className="grid gap-0.5">
+        <b className="text-sm font-semibold">{(fundraisingCampaign.title as string) || "Support the campaign"}</b>
+        <p className="text-sm text-h-muted">Optional donation added to your checkout.</p>
+      </div>
+      <Input size="lg" type="number" inputMode="decimal" min={0} step="1" value={fundraisingSelection.donationAmount || ""} onChange={(e) => handleFundraisingAmount(Number(e.target.value) || 0)} placeholder="Donation amount" aria-label="Donation amount" enterKeyHint="done" className="w-full" />
+      {donationPricing.donationAmount > 0 ? <p className="text-sm text-h-muted tabular-nums">Donation total {formatCurrency(donationPricing.totalCharge)}</p> : null}
+    </div>
+  ) : null;
+
+  const baseTotal = checkoutCart ? chargeTotalOf(checkoutCart, donationPricing.totalCharge) : 0;
+  const total = summary?.total ?? baseTotal;
+  const ledger = summary?.rows ?? (checkoutCart ? ledgerOf(checkoutCart, donationPricing.totalCharge, null) : []);
+
   return (
-    <AppShell requireAuth search={false}>
-      {loading ? (
-        <PageLoader message="Securing your tickets…" label="Loading checkout" />
-      ) : expiredOpen ? null : loadError ? (
-        <div className={`${cardCls} mx-auto max-w-lg p-8 text-center`}>
-          <h1 className="text-[22px] font-semibold">Checkout unavailable</h1>
-          <p className="mt-2 text-ink2">{loadError}</p>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <Button
-              variant="outline"
-              disabled={cancelling}
-              onClick={cancelOrder}
-            >
-              {cancelling ? <Spinner size={16} /> : "Cancel order"}
-            </Button>
-            <Button href="/">Back home</Button>
-          </div>
-        </div>
-      ) : (
-        <div className="mx-auto max-w-xl pb-16">
-          <button
-            type="button"
-            onClick={() => setLeaveOpen(true)}
-            className="text-[14px] text-ink2 hover:text-white"
-          >
-            ← Back
-          </button>
-          <h1 className="mt-4 text-[clamp(28px,4vw,36px)] font-semibold tracking-[-0.02em]">
-            You&apos;re so close!
-          </h1>
-          <p className="mt-2 text-[15px] text-ink2">
-            Select your payment method and complete your purchase.
-          </p>
-
-          <div className={`${cardCls} mt-8 p-5`}>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-ink2">
-              Buying
-            </p>
-            <p className="mt-2 text-[18px] font-semibold">{eventTitle}</p>
-            {when ? (
-              <p className="mt-1 text-[14px] text-ink2">{when}</p>
-            ) : null}
-            {cart?.access_pass_template ? (
-              <ul className="mt-4 space-y-2 border-t border-white/10 pt-4">
-                <li className="flex justify-between gap-3 text-[14px]">
-                  <span className="min-w-0 truncate">Access pass</span>
-                  <span className="shrink-0 text-ink2">
-                    {formatCurrency(
-                      Number(cart.access_pass_template.price || cart.total || 0),
-                    )}
-                  </span>
-                </li>
-              </ul>
-            ) : cart?.tickets?.length ? (
-              <ul className="mt-4 space-y-2 border-t border-white/10 pt-4">
-                {cart.tickets.map((t, i) => {
-                  const eventLabel = ticketEventLabel(t);
-                  const seatLabel = t.generalAdmission
-                    ? String(t.sectionName || t.offerName || "GA")
-                    : `Sec ${t.sectionName || t.sectionNumber} · Row ${t.rowNumber} · Seat ${t.seatNumber}`;
-                  return (
-                    <li
-                      key={i}
-                      className="flex justify-between gap-3 text-[14px]"
-                    >
-                      <span className="min-w-0">
-                        {eventLabel ? (
-                          <span className="block truncate text-[12px] text-ink2">
-                            {eventLabel}
-                          </span>
-                        ) : null}
-                        <span className="block truncate">{seatLabel}</span>
-                      </span>
-                      <span className="shrink-0 text-ink2">
-                        {formatCurrency(Number(t.cost || t.price || 0))}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-          </div>
-
-          {fundraisingCampaign ? (
-            <div className={`${cardCls} mt-4 p-5`}>
-              <p className="text-[14px] font-semibold">
-                {(fundraisingCampaign.title as string) || "Support the campaign"}
-              </p>
-              <p className="mt-1 text-[13px] text-ink2">
-                Optional donation added to your checkout.
-              </p>
-              <Input
-                className="mt-3"
-                type="number"
-                min={0}
-                step="1"
-                value={fundraisingSelection.donationAmount || ""}
-                onChange={(e) =>
-                  handleFundraisingAmount(Number(e.target.value) || 0)
-                }
-                placeholder="Donation amount"
-              />
-              {donationPricing.donationAmount > 0 ? (
-                <p className="mt-2 text-[13px] text-ink2">
-                  Donation total {formatCurrency(donationPricing.totalCharge)}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className={`${cardCls} mt-4 p-5`}>
-            <h2 className="text-[16px] font-semibold">Payment</h2>
-            <div className="mt-4">
-              {clientSecret && stripe && elementsOptions && checkoutCart ? (
-                <Elements
-                  key={clientSecret}
-                  stripe={stripe}
-                  options={elementsOptions}
-                >
-                  <CheckoutPaymentForm
-                    intentId={intentId}
-                    cart={checkoutCart}
-                    donationChargeTotal={donationPricing.totalCharge}
-                    donationRequirementMet={donationRequirementMet}
-                    isRefreshingIntent={isRefreshingIntent}
-                    onSuccess={() =>
-                      router.push(
-                        `/checkout/checkout-success/?intentId=${encodeURIComponent(intentId)}`,
-                      )
-                    }
-                    onDeclined={setDeclineMsg}
-                    onExpired={handleCartExpired}
-                  />
-                </Elements>
-              ) : (
-                <div className="flex justify-center py-8">
-                  <Spinner />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <p className="mt-6 text-center text-[12px] text-ink2">
-            By completing this purchase you agree to our purchase policy and
-            terms.
-          </p>
-        </div>
-      )}
-
-      {expiredOpen && (
-        <Modal title="Cart expired" onClose={() => router.push("/")}>
-          <p className="mt-4 text-[15px] text-ink2">
-            Your reserved tickets were released. Please select tickets again.
-          </p>
-          <Button className="mt-5 w-full" href="/">
-            Start over
-          </Button>
-        </Modal>
-      )}
-
-      {leaveOpen && (
-        <Modal title="Are you sure?" onClose={() => setLeaveOpen(false)}>
-          <p className="mt-4 text-[15px] text-ink2">
-            If you leave this page, you&apos;ll lose your chance to purchase
-            these tickets.
-          </p>
-          <div className="mt-5 flex flex-col gap-3">
-            <Button
-              variant="outline"
-              className="w-full"
-              disabled={cancelling}
-              onClick={cancelOrder}
-            >
-              {cancelling ? <Spinner size={16} /> : "Cancel order"}
-            </Button>
-            <Button
-              className="w-full"
-              disabled={cancelling}
-              onClick={() => setLeaveOpen(false)}
-            >
-              Continue with checkout
-            </Button>
-          </div>
-        </Modal>
-      )}
-
-      {declineMsg && (
-        <Modal title="Card declined" onClose={() => setDeclineMsg("")}>
-          <p className="mt-4 text-[15px] text-ink2">{declineMsg}</p>
-          <Button className="mt-5 w-full" onClick={() => setDeclineMsg("")}>
-            Try again
-          </Button>
-        </Modal>
-      )}
-    </AppShell>
+    <CheckoutStates
+      state={loading ? "loading" : loadError ? "error" : "ready"}
+      dark={dark} color={color} errorText={loadError} cancelling={cancelling} onCancel={cancelOrder}
+      expiredOpen={expiredOpen} onStartOver={() => router.push("/")} leaveOpen={leaveOpen} onLeaveOpenChange={setLeaveOpen}
+    >
+      <CheckoutView
+        onBack={() => setLeaveOpen(true)} onExpired={handleCartExpired}
+        productTitle={eventTitle} productNote={[org?.name?.trim(), when].filter(Boolean).join(" · ")} logo={logo}
+        lines={lines} total={total}
+        onPaid={() => router.push(`/checkout/checkout-success/?intentId=${encodeURIComponent(intentId)}`)}
+        real={{
+          ledger,
+          extras: donation,
+          form: ({ apiRef, onComplete, onProgress }) =>
+            clientSecret && stripe && elementsOptions && checkoutCart ? (
+              <Elements key={`${clientSecret}-${dark ? "d" : "l"}`} stripe={stripe} options={elementsOptions}>
+                <CheckoutPaymentForm
+                  intentId={intentId} cart={checkoutCart} donationChargeTotal={donationPricing.totalCharge}
+                  donationRequirementMet={donationRequirementMet} isRefreshingIntent={isRefreshingIntent} onExpired={handleCartExpired}
+                  apiRef={apiRef} onComplete={onComplete} onProgress={onProgress} onSummary={setSummary}
+                />
+              </Elements>
+            ) : (
+              <div className="flex justify-center py-8"><Loader state="connecting" size="md" label="Loading payment" /></div>
+            ),
+        }}
+      />
+    </CheckoutStates>
   );
 }
 
 
 export default function CheckoutPageRoute() {
   return (
-    <Suspense
-      fallback={
-        <AppShell requireAuth search={false}>
-          <PageLoader label="Loading checkout" />
-        </AppShell>
-      }
-    >
+    <Suspense fallback={null}>
       <CheckoutPage />
     </Suspense>
   );

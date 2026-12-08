@@ -14,7 +14,7 @@ import Story from "./Story";
 import ThemeInit from "./ThemeInit";
 
 const sans = Geist({ subsets: ["latin"], display: "swap" });
-const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], display: "swap" });
+const mono = Geist_Mono({ subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = pageMetadata({
   title: "Our Story — blocktickets",
@@ -42,13 +42,14 @@ const FOUNDERS = [
 
 /* the rest of the team, in the order they were already listed */
 const TEAM: Person[] = [
+  { name: "AJ Clark", role: "Director of Client Success", g: "ops" },
   { name: "Amia Dion Defreitas", role: "Full Stack Engineer", g: "build" },
   { name: "Andre De Moya", role: "Operations Lead", g: "ops" },
   { name: "Brent Arnold", role: "VP, Business Development", g: "grow" },
   { name: "Charles Krensky", role: "Senior Manager, Growth and Partnerships", g: "grow" },
+  { name: "Florenc Sinanaj", role: "Head of Design", g: "build" },
   { name: "Jaime Convery", role: "Front-end Developer", g: "build" },
   { name: "Mel Morris", role: "Product Manager", g: "build" },
-  { name: "Michael Van Hise", role: "Client On-Boarding and Success", g: "ops" },
   { name: "Travis W Gandy", role: "Full Stack Engineer", g: "build" },
 ];
 
@@ -102,7 +103,7 @@ export default function OurStoryPage() {
           <Reveal className="cb-copy">
             <h2>Ready to <span>build bigger?</span></h2>
             <p>Schedule a discovery call and we’ll show you the entire platform.</p>
-            <Button href="/sell" size="md">Schedule a discovery call <Arrow /></Button>
+            <Button href="/sell-with-us" size="md">Schedule a discovery call <Arrow /></Button>
           </Reveal>
         </CubesCta>
       </section>

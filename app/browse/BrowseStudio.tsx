@@ -25,7 +25,6 @@ const ROTATE_MS = 7000;
 
 const imageFor = (t: string) => {
   const s = t.toLowerCase();
-  if (s.includes("raptor")) return "/cases/raptors.jpg";
   if (s.includes("nm state") || s.includes("aggie")) return "/cases/nmstate.jpg";
   if (s.includes("icedogs") || s.includes("niagara")) return "/cases/icedogs.jpg";
   return null;
@@ -80,7 +79,8 @@ export default function BrowseStudio() {
   const [edge, setEdge] = useState({ prev: false, next: true });
   const measureRail = () => {
     const el = railRef.current; if (!el) return;
-    setEdge({ prev: el.scrollLeft > 4, next: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+    const prev = el.scrollLeft > 4, next = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setEdge((e) => (e.prev === prev && e.next === next ? e : { prev, next }));
   };
   const slideRail = (dir: number) => {
     const el = railRef.current; if (!el) return;
@@ -92,11 +92,17 @@ export default function BrowseStudio() {
     const id = requestAnimationFrame(measureRail);
     return () => cancelAnimationFrame(id);
   }, [orgTab]);
-  useEffect(() => {
+  /* the rail's own size changes (fonts, logos, a tab swap, the window) all re-measure, so the arrows never keep a stale disabled state */
+  const roRef = useRef<ResizeObserver | null>(null);
+  const attachRail = (el: HTMLUListElement | null) => {
+    roRef.current?.disconnect();
+    railRef.current = el;
+    if (!el) return;
+    roRef.current = new ResizeObserver(measureRail);
+    roRef.current.observe(el);
+    el.querySelectorAll("li").forEach((li) => roRef.current?.observe(li));
     measureRail();
-    window.addEventListener("resize", measureRail);
-    return () => window.removeEventListener("resize", measureRail);
-  }, []);
+  };
   const swipe = useRef<number | null>(null);
 
   /* house lights down: a spotlight follows the pointer, and drifts on its own when nobody is pointing (touch, idle) */
@@ -249,7 +255,7 @@ export default function BrowseStudio() {
             </div>
             {(["teams", "venues"] as const).map((k) => (
               <TabsContent key={k} value={k} className="mt-3">
-              <ul className="br-rail" ref={railRef} onScroll={measureRail} tabIndex={0} aria-labelledby="br-v" data-prev={edge.prev ? "1" : "0"} data-next={edge.next ? "1" : "0"}>
+              <ul className="br-rail" ref={attachRail} onScroll={measureRail} tabIndex={0} aria-labelledby="br-v" data-prev={edge.prev ? "1" : "0"} data-next={edge.next ? "1" : "0"}>
                 {VENUES.filter((v) => (k === "teams") === (v.kind === "team")).map((v) => {
                       return (
                   <li key={v.name} className="br-tile" style={{ ["--t" as string]: v.accent ?? "var(--h-purple)" }}>
@@ -263,7 +269,7 @@ export default function BrowseStudio() {
                     <span className="br-chip"><Badge variant="success">{`${v.fresh} new ${v.fresh === 1 ? "game" : "games"}`}</Badge></span>
                   ) : null}
                   <div className="br-tx">
-                    <small>{v.kind === "team" ? "Team" : "Venue"} · {v.count} events</small>
+                    <small>{v.kind === "team" ? "Team" : "Venue"} · {v.count} {v.count === 1 ? "event" : "events"}</small>
                     <h3><a className="br-tile-a" href={v.href ?? "/venue/aggie-memorial-stadium"}>{v.name}</a></h3>
                   </div>
                   <span className="br-go2" aria-hidden><span className={buttonVariants({ variant: "tertiary", size: "icon-sm" })}><ArrowUpRight weight="bold" /></span></span>
@@ -288,7 +294,7 @@ export default function BrowseStudio() {
               </Tabs>
             </div></div>
           <div className="br-finder">
-            <SearchField variant="secondary" size="md" className="br-search" aria-label="Search events, teams and venues" placeholder="Search events, teams, venues" value={query} onChange={(e) => setQuery(e.target.value)} shortcutKey="" shortcutLabel="" />
+            <SearchField variant="primary" size="md" className="br-search" aria-label="Search events, teams and venues" placeholder="Search events, teams, venues" value={query} onChange={(e) => setQuery(e.target.value)} shortcutKey="" shortcutLabel="" />
             <ToggleGroup type="single" detached tone="neutral" size="sm" disallowEmptySelection aria-label="Type of event" value={cat} onValueChange={(v) => setCat(v as "All" | Cat)} className="max-w-full flex-wrap">
               {CATS.map((c) => {
                 const Ic = CAT_ICON[c];

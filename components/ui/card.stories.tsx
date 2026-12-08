@@ -53,3 +53,14 @@ export const TypeScale: Story = {
     </Card>
   ),
 }
+
+export const Interactive: Story = {
+  parameters: { docs: { description: { story: "A card you can press feels like a button: the same 250ms ease, a hover wash on real pointers, a pressed wash, the focus ring, and a press to 98% (buttons press to 97%). `interactive` also adds role=button, tab focus and Enter/Space. For a custom surface (a choice row, a tile) use the exported `pressable` class so it never drifts from this." } } },
+  render: () => (
+    <div className="grid max-w-sm gap-3">
+      <Card interactive onClick={() => {}}>{body}</Card>
+      <Card interactive variant="secondary" onClick={() => {}}>{body}</Card>
+      <Card interactive variant="feature" onClick={() => {}}>{body}</Card>
+    </div>
+  ),
+}

@@ -191,7 +191,13 @@ ${TICKET_STRIP_CSS}
 /* scoped theming: inside a tile the library's accent token is the team colour, so the primary button comes out in team colours
    (text on it is --on-t; the concept sheet reads --on-green for link buttons, so that is scoped too) with no change to the component. The outline button's border and hover lean the same way.
    The ticket strip does the same through its own tk-team class (components/organisms/ticket-strip-styles.ts). */
-.tm-et{--on-green:var(--on-t,var(--on-photo));--h-accent:var(--t);--h-accent-foreground:var(--on-t,var(--on-photo));--h-accent-hover:color-mix(in oklab,var(--t) 84%,var(--on-t,var(--on-photo)) 16%);--h-border:color-mix(in srgb,var(--t2) 55%,transparent);--h-default:color-mix(in oklab,var(--t) 14%,transparent);--h-default-hover:color-mix(in oklab,var(--t) 26%,transparent)}
+.tm-et{--on-green:var(--on-t,var(--on-photo));--t-ui:oklch(from var(--t) min(l,.55) c h);--h-accent:var(--t);--h-focus:var(--t-ui);--h-accent-soft-foreground:color-mix(in oklab,var(--t-ui) 70%,var(--h-foreground) 30%);--h-accent-foreground:var(--on-t,var(--on-photo));--h-check-fg:var(--on-t,var(--on-photo));--h-accent-hover:color-mix(in oklab,var(--t) 84%,var(--on-t,var(--on-photo)) 16%);--h-border:color-mix(in srgb,var(--t2) 55%,transparent);--h-default:color-mix(in oklab,var(--t) 14%,transparent);--h-default-hover:color-mix(in oklab,var(--t) 26%,transparent)}
+:root[data-nt=dark] .tm-et{--t-ui:oklch(from var(--t) max(l,.68) c h)}
+/* the brand-green primary buttons that sit outside the themed scopes wear the team colour on every team page, storefront included: the Log in button in the top bar (the bar itself stays as it is) and the buttons on the stage. Text in --on-t; the nav sheet paints primary links with --on-green, so that is set too. */
+/* the card form on a team page: a field that is right wears the team colour (ring and check) instead of the brand green */
+.tm [data-pay-card]{--h-success:var(--t-ui,var(--t));--h-success-foreground:var(--on-t)}
+.tm .un a[href^="/login"],.tm-hero [data-slot=button][data-variant=primary]{--h-accent:var(--t);--h-accent-hover:color-mix(in srgb,var(--t) 88%,#000);--h-accent-foreground:var(--on-t);--on-green:var(--on-t)}
+/* the team colour used for icons and focus rings is pulled to a lightness that keeps 3:1 against the page (WCAG non-text contrast): a pale team colour darkens on light pages, a dark one lightens on dark pages; text on the solid colour keeps using --on-t */
 .tm-et-cta{position:relative;z-index:4;display:grid}
 /* page links inherit their text colour, which beats the button's own foreground token: use the token so the label reads on its fill in both themes */
 .tm-et-cta [data-slot=button]{color:var(--button-fg)}

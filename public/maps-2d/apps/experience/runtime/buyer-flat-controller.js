@@ -1,4 +1,4 @@
-import { createFlatNavigation } from './flat-navigation.js?v=mobile-20260922';
+import { createFlatNavigation } from './flat-navigation.js'; // 2026-11-29 one path for each module: a ?v= tag on only some imports made the browser load (and run) the file twice
 
 // buyer flat controller: session data and callbacks are injected by buyer-app.
 export function createBuyerFlatController({
@@ -47,7 +47,7 @@ export function createBuyerFlatController({
     stage.style.aspectRatio = art[2] / art[3];
     stage.style.height = 'auto';
     const ns = 'http://www.w3.org/2000/svg';
-    if (session.presentation.rink?.art && session.presentation.focus) {
+    if (session.presentation.playingSurface?.art && session.presentation.focus) {
       const image = document.createElementNS(ns, 'image'),
         f = session.presentation.focus;
       for (const [k, v] of Object.entries({
@@ -55,7 +55,7 @@ export function createBuyerFlatController({
         y: f.cy - f.height / 2,
         width: f.width,
         height: f.height,
-        href: session.presentation.rink.art,
+        href: session.presentation.playingSurface.art,
       }))
         image.setAttribute(k, v);
       mini.append(image);

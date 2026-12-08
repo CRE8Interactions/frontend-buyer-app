@@ -9,9 +9,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowsOut, CaretDown, Crosshair, House, Minus, Plus } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CaretDown, Crosshair, Minus, Plus } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
-import Spinner from "@/components/atoms/Spinner";
+import { Loader } from "@/components/ui/loader";
 import {
   createSeatLookupTables,
   createSectionLookupTable,
@@ -21,10 +21,11 @@ import useFiltersStore from "@/stores/filtersStore";
 import useSeatmapStore from "@/stores/seatmapStore";
 import type { TicketGroup } from "@/stores/filtersStore";
 import SeatmapIcons from "./SeatmapIcons";
-import SeatmapSeat from "./SeatmapSeat";
+import SeatLayer from "./SeatLayer";
 import SeatmapSections from "./SeatmapSections";
 import SeatmapTooltip, { type SeatmapTooltipTarget } from "./SeatmapTooltip";
 import SeatmapSectionTip, { type SectionTipTarget } from "./SeatmapSectionTip";
+import { useImageReady } from "@/hooks/useImageReady";
 
 const PAN_THRESHOLD_PX = 5;
 /** Softens pinch scale changes so zoom feels less jumpy on iOS. */
@@ -39,6 +40,9 @@ function calculateScalePercentage(scale: number, originalScale: number) {
   const ratio = scale / base;
   return Number(((ratio * 100 - 100) / 10).toFixed(0));
 }
+
+/** Flat map: the sections are a faint tint under the seats and the seats are always drawn, so nothing swaps as you zoom (the swap was the hitch). One switch, in case the old look is wanted back. */
+const FLAT_MAP = true;
 
 /** Legacy zoom-level % below which cover-venue seats stay hidden without a section focus. */
 const SEAT_HIDE_MAX_PERCENT = 22;
@@ -66,7 +70,7 @@ function runViewportAnimation(
   const start = performance.now();
   const tick = (now: number) => {
     const t = Math.min(1, (now - start) / durationMs);
-    const k = t * (2 - t);
+    const k = 1 - Math.pow(1 - t, 4); /* strong ease-out, shared feel with the sheet */
     onFrame({
       scale: from.scale + (to.scale - from.scale) * k,
       posX: from.posX + (to.posX - from.posX) * k,
@@ -94,10 +98,37 @@ type Props = {
   lookupsMode?: "auto" | "external";
   /** room the page keeps for its own floating controls, in px: the map is fitted into what is left, so nothing sits on it (default: none) */
   inset?: { top: number; right: number; bottom: number; left: number };
+  /** a colour (the team's) that themes the map: open sections and available seats wear it; sold out, resale, accessible and VIP keep their own meaning */
+  accent?: string;
+  /** the colour of a picked seat (default: dark with an accent) */
+  selectedColor?: string;
+  /** the seats a pick at this seat would take, lit together while the pointer is on it */
+  hoverGroup?: (seatId: string) => string[] | null;
+  /** the page owns the choices (a general-admission area, which ticket type a seat is bought as): its side sheet holds them, so no card opens over the map for them */
+  pageOwnsChoices?: boolean;
+  /** a seat that is not on offer was tapped (taken, or in a row too short for the party) */
+  onBlockedSeat?: (seatId: string) => void;
+  /** a seat was picked by tapping it on the map (not unpicked): the page can take the visitor to that seat's listing */
+  onSeatPick?: (seatId: string) => void;
+  /** the room that is free right now for zooming to a section or to seats (a sheet over the map changes height as it opens; the resting fit above keeps its own inset so it never jumps). Defaults to `inset`. */
+  focusInset?: { top: number; right: number; bottom: number; left: number };
   /** the zoom buttons as frosted glass (the site's glass recipe) instead of the plain bordered ones */
   glassChrome?: boolean;
   /** sections to mark with a wheelchair pin, a button of a fixed size that stays easy to hit at any zoom (a page's accessibility filter uses it for spaces that are small on the map) */
   pins?: string[];
+  /** a small price tag over each of these sections (the cheapest seat there, all in), so the map itself shows where the deals are; `best` marks the one worth a look first */
+  pricePins?: { sid: string; label: string; best?: boolean }[];
+  /** the section a listing or tag is pointing at right now: its tag is drawn dark */
+  activeSection?: string | null;
+  /** a tag hovered (or null when the pointer leaves it) and a tag chosen */
+  onPinHover?: (sid: string | null) => void;
+  onPinSelect?: (sid: string) => void;
+  /** the map went back to the whole venue (the reset button, Escape): the page drops the section it had narrowed to */
+  onSectionCleared?: () => void;
+  /** the picture shown on a section's hover card: given the section's name or number, its address (null when there is none) */
+  sectionPreview?: (section: string) => string | null;
+  /** the pictures at the top of a card a click opened on a seat */
+  seatPictures?: (section: string) => React.ReactNode;
 };
 
 /** the small whole-venue map in the corner (kept in the code, switched off for now) */
@@ -108,10 +139,28 @@ export default function InteractiveSeatmap({
   onUnlockOffer,
   lookupsMode = "auto",
   inset,
+  accent,
+  selectedColor,
+  hoverGroup,
+  pageOwnsChoices,
+  onBlockedSeat,
+  onSeatPick,
+  focusInset,
   glassChrome = false,
   pins,
+  pricePins,
+  activeSection,
+  onPinHover,
+  onPinSelect,
+  onSectionCleared,
+  sectionPreview,
+  seatPictures,
 }: Props) {
   const inT = inset?.top ?? 0, inR = inset?.right ?? 0, inB = inset?.bottom ?? 0, inL = inset?.left ?? 0;
+  const fi = focusInset ?? inset;
+  const fiT = fi?.top ?? 0, fiR = fi?.right ?? 0, fiB = fi?.bottom ?? 0, fiL = fi?.left ?? 0;
+  const lastSize = useRef({ w: 0, h: 0 });
+  const mountedAt = useRef(Date.now());
   const data = useSeatmapStore((s) => s.data);
   const background = useSeatmapStore((s) => s.background);
   const setScale = useSeatmapStore((s) => s.setScale);
@@ -142,7 +191,10 @@ export default function InteractiveSeatmap({
   const seatTimer = useRef<number | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  /* two drawings stacked in the map: the base one (the venue picture and the seats) and the overlay (section covers and price tags). svgRef is the overlay, where the sections' shapes are looked up. */
   const svgRef = useRef<SVGSVGElement>(null);
+  const baseSvgRef = useRef<SVGSVGElement>(null);
+  const overlayInnerRef = useRef<SVGGElement>(null);
   const zoomAnimRafRef = useRef<number | null>(null);
   const defaultViewRef = useRef<Viewport | null>(null);
   const viewportRef = useRef<Viewport>({ scale: 1, posX: 0, posY: 0 });
@@ -174,32 +226,145 @@ export default function InteractiveSeatmap({
     posY: 0,
   });
   const gRef = useRef<SVGGElement>(null);
+  /* the map is drawn once at its own size and moved by a CSS transform on this wrapper, as Ticketmaster's map is: panning and zooming then only move a ready-made picture on the graphics card instead of repainting every shape and the big background on every frame */
+  const worldRef = useRef<HTMLDivElement>(null);
+  /* Two phases, as Ticketmaster's map does them: while the view moves, the wrapper keeps the size it was last laid out at and is only moved and scaled by a transform (the graphics card scales a
+     picture it already has); a moment after the last movement the wrapper is laid out at its new size and the scale goes back to 1, so the drawing is made again, sharp, at the size it is shown. The layer
+     hint stays on all the time: turning it on and off around each gesture made the browser rebuild the whole layer every time. */
+  /* the zoom, for the few shapes that stay one size on screen (the price tags and the wheelchair pins): it is written on those groups only. Written on the drawing's root it would be inherited by every one of
+     its ten thousand shapes, and the browser would work out their styles again on every frame of a glide. */
+  const setVs = useCallback((scale: number) => {
+    svgRef.current?.querySelectorAll<SVGElement>(".price-pins, .pins").forEach((g) => g.style.setProperty("--vs", String(scale)));
+  }, []);
+  const layoutScale = useRef(0);
+  const commitTimer2 = useRef<number | null>(null);
+  const lastLayoutCommit = useRef(0);
+  const applyWorld = (v: { posX: number; posY: number; scale: number }, bw: number, bh: number) => {
+    const el = worldRef.current;
+    if (!el) return;
+    if (layoutScale.current <= 0) layoutScale.current = v.scale;
+    const k = layoutScale.current;
+    el.style.width = `${bw * k}px`;
+    el.style.height = `${bh * k}px`;
+    const r = v.scale / k;
+    el.style.transform = `translate3d(${v.posX}px, ${v.posY}px, 0) scale3d(${r}, ${r}, 1)`;
+  };
   const animating = useRef(false);
   /* a glide never goes through React: each frame writes the transform straight onto the map group (one attribute, no re-render of a thousand seats)
      and the state catches up once, when it lands. Anything that needs the live view reads viewportRef. */
-  if (!animating.current) viewportRef.current = viewport;
+  if (!animating.current) { viewportRef.current = viewport; layoutScale.current = viewport.scale; }
   useLayoutEffect(() => {
     if (animating.current) {
       const v = viewportRef.current;
-      gRef.current?.setAttribute("transform", `translate(${v.posX} ${v.posY}) scale(${v.scale})`);
+      applyWorld(v, background?.width ?? 1000, background?.height ?? 1000);
     }
   });
   /* while the map is moving the frosted pills drop their blur (a 40px backdrop blur over a map that repaints every frame is the costliest thing on screen) */
   const moving = useCallback((on: boolean) => {
     if (on) document.documentElement.dataset.seatMoving = "1";
     else delete document.documentElement.dataset.seatMoving;
+    /* a layer hint only while the map moves: left on, the browser keeps the picture at the size it first drew it and stretches it when you zoom, which is the blur */
   }, []);
   useEffect(() => () => { delete document.documentElement.dataset.seatMoving; }, []);
+  /* The venue picture is a vector file. Drawn as an SVG <image> inside the moving map it is redrawn from its drawing instructions at every new zoom (about 200ms a frame on the graphics side
+     while a trackpad pinch runs). So while the map moves a copy of it painted once onto a canvas stands in for it (the graphics card just scales that picture), and a moment after the
+     last movement the crisp vector one takes over again. */
+  const bgImageRef = useRef<SVGImageElement>(null);
+  const bgCanvasRef = useRef<HTMLCanvasElement>(null);
+  const bgRasterReady = useRef(false);
+  const bgSettleTimer = useRef<number | null>(null);
+  const bgOnRaster = useRef(false);
+  const bgSwap = useCallback((raster: boolean) => {
+    const cv = bgCanvasRef.current, im = bgImageRef.current;
+    if (!cv || !im || !bgRasterReady.current || bgOnRaster.current === raster) return;
+    bgOnRaster.current = raster;
+    if (raster) { cv.style.display = ""; im.style.display = "none"; return; }
+    im.style.display = "";
+    /* the canvas stays until the vector picture has had a moment to draw, so the background never blinks */
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!bgOnRaster.current) cv.style.display = "none"; }));
+  }, []);
+  const bgMoving = useCallback(() => {
+    bgSwap(true);
+    if (bgSettleTimer.current) window.clearTimeout(bgSettleTimer.current);
+    bgSettleTimer.current = window.setTimeout(() => { bgSettleTimer.current = null; bgSwap(false); }, 160);
+  }, [bgSwap]);
+  const flatRef = useRef(false);
+  const zoomedRef = useRef(false);
+  /* Zoomed in far enough to aim at a seat, the overlay (covers, section numbers, price tags) fades away and stops catching the pointer, and the seats underneath, which were always drawn, are there.
+     The overlay is a layer of its own, so this is the graphics card fading a picture: nothing is redrawn, nothing goes through React, and the seats (about 5,000 shapes) are never touched.
+     (Hiding seats group by group, an attribute plus a stylesheet rule, an opacity on the seat layer: each cost 60 to 700ms; this costs about 1.) */
+  /* Only what covers seats fades (the section covers, their numbers, the price tags: marked data-fades). Areas with no seats under them (general admission, lounges and the like) are the
+     map's own content and stay drawn and clickable at every zoom (2026-12-03: they vanished when zoomed in). The state is one attribute on the overlay and a rule for it below, so
+     nothing the overlay draws later (a number measured after the zoom) can miss it. */
+  const applyZoom = useCallback((z: boolean) => {
+    const ov = svgRef.current;
+    if (!ov) return;
+    if (z) ov.dataset.zoomed = "1"; else delete ov.dataset.zoomed;
+  }, []);
+  const syncZoom = useCallback((scale: number) => {
+    if (!flatRef.current) return;
+    const px = seatUnitRef.current * scale;
+    const z = zoomedRef.current ? px >= 7 : px >= 9;
+    if (z === zoomedRef.current) return;
+    zoomedRef.current = z;
+    applyZoom(z);
+  }, [applyZoom]);
   const paintView = useCallback((v: Viewport) => {
     moving(true);
     viewportRef.current = v;
-    gRef.current?.setAttribute("transform", `translate(${v.posX} ${v.posY}) scale(${v.scale})`);
-    svgRef.current?.style.setProperty("--vs", String(v.scale));
-  }, [moving]);
+    const bw = background?.width ?? 1000, bh = background?.height ?? 1000;
+    applyWorld(v, bw, bh);
+    bgMoving();
+    syncZoom(v.scale);
+    setVs(v.scale);
+    if (commitTimer2.current) window.clearTimeout(commitTimer2.current);
+    commitTimer2.current = window.setTimeout(() => { layoutScale.current = v.scale; lastLayoutCommit.current = performance.now(); applyWorld(v, bw, bh); }, 100);
+    /* While a gesture keeps going (a trackpad pinch with momentum hardly stops) the picture the graphics card is scaling goes soft the further it is stretched: so when the zoom has grown
+       past 1.5 times what was last drawn, the map is redrawn at the current size, at most about every 110ms. Zooming out needs no redraw (a shrunk picture is sharp). */
+    if (layoutScale.current > 0 && v.scale / layoutScale.current > 1.5 && performance.now() - lastLayoutCommit.current > 110) {
+      layoutScale.current = v.scale; lastLayoutCommit.current = performance.now(); applyWorld(v, bw, bh);
+    }
+  }, [moving, setVs, syncZoom, bgMoving, background?.width, background?.height]);
   const [pinAt, setPinAt] = useState<{ sid: string; x: number; y: number; box: DOMRect }[]>([]);
+  /* on a touch screen the first tap on a price tag only previews it (the page shows a small card); the second tap zooms in */
+  const [armedPin, setArmedPin] = useState<string | null>(null);
+  const armTimer = useRef<number | null>(null);
+  const tapPin = (sid: string, box: DOMRect) => {
+    const touch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+    if (touch && armedPin !== sid) {
+      setArmedPin(sid); onPinHover?.(sid);
+      if (armTimer.current) window.clearTimeout(armTimer.current);
+      armTimer.current = window.setTimeout(() => { setArmedPin(null); onPinHover?.(null); }, 7000);
+      return;
+    }
+    if (armTimer.current) window.clearTimeout(armTimer.current);
+    setArmedPin(null);
+    onPinSelect?.(sid); focusSection(sid, box);
+  };
+  /* arrow keys move from one section's price tag to the nearest one in that direction (so the map is one tab stop's worth of work, not twenty) */
+  const focusNearPin = (sid: string, key: string) => {
+    const cur = priceAt.find((q) => q.sid === sid);
+    if (!cur) return;
+    const dx = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0;
+    const dy = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+    let best: (typeof priceAt)[number] | null = null, bestScore = Infinity;
+    for (const q of priceAt) {
+      if (q.sid === sid) continue;
+      const vx = q.x - cur.x, vy = q.y - cur.y;
+      const along = vx * dx + vy * dy;
+      if (along <= 0) continue;
+      const across = Math.abs(dx ? vy : vx);
+      const score = along + across * 2;
+      if (score < bestScore) { bestScore = score; best = q; }
+    }
+    if (best) svgRef.current?.querySelector<SVGGElement>(`[data-pin="${CSS.escape(best.sid)}"]`)?.focus();
+  };
+  const [priceAt, setPriceAt] = useState<{ sid: string; x: number; y: number; box: DOMRect; label: string; best?: boolean }[]>([]);
   const glide = useCallback((from: Viewport, to: Viewport, ms: number, after?: () => void) => {
     animating.current = true;
-    runViewportAnimation(from, to, ms, paintView, () => {
+    /* with reduced motion the map jumps to where it is going instead of gliding there */
+    const quick = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    runViewportAnimation(from, to, quick ? 1 : ms, paintView, () => {
       animating.current = false;
       moving(false);
       setViewport(to);
@@ -220,12 +385,22 @@ export default function InteractiveSeatmap({
   /* drag, pinch and wheel: the same trick as a glide. Each event writes the transform straight onto the map group, and the state is brought
      up to date once, a moment after the last event (so a thousand seats are not re-processed per pointer move). Other pages keep plain state. */
   const commitTimer = useRef<number | null>(null);
+  const sectionCoversEnabledRef = useRef(false);
+  const seatUnitRef = useRef(0);
+  const revealKey = useRef("");
   const setLive = useCallback((u: Viewport | ((p: Viewport) => Viewport)) => {
     if (!polish) { setViewport(u); return; }
     const next = typeof u === "function" ? u(viewportRef.current) : u;
     if (next === viewportRef.current) return;
     animating.current = true;
     paintView(next);
+    /* the state normally catches up only after the gesture pauses, and the covers/seats swap is decided from that state: on a trackpad (a pinch with momentum hardly ever pauses) the swap
+       would arrive late, after the zoom has long passed it. So when this step crosses the swap's zoom level the state is brought up to date right now, once. */
+    if (sectionCoversEnabledRef.current && !flatRef.current && seatUnitRef.current > 0) {
+      const px = seatUnitRef.current * next.scale;
+      const on = revealKey.current === "all";
+      if (on ? px < 7 : px >= 9) setViewport(next);
+    }
     if (commitTimer.current) window.clearTimeout(commitTimer.current);
     commitTimer.current = window.setTimeout(() => {
       commitTimer.current = null;
@@ -254,6 +429,9 @@ export default function InteractiveSeatmap({
   }, [tooltip?.pinned]);
   const [focusedSectionId, setFocusedSectionId] = useState<string | null>(null);
   const [activeRowIds, setActiveRowIds] = useState<string[] | null>(null);
+  /* sections whose seats are shown because the map is zoomed in far enough (not because one was tapped): every section on screen at once */
+  const [revealIds, setRevealIds] = useState<Set<string>>(() => new Set());
+  const secBoxes = useRef<Record<string, { x: number; y: number; w: number; h: number }> | null>(null);
   const [lookupsReady, setLookupsReady] = useState(lookupsMode === "external");
 
   // Build availability lookups when ticket groups change
@@ -320,6 +498,8 @@ export default function InteractiveSeatmap({
     const fit = () => {
       const { clientWidth, clientHeight } = el;
       if (!clientWidth || !clientHeight) return;
+      const resized = lastSize.current.w !== clientWidth || lastSize.current.h !== clientHeight;
+      lastSize.current = { w: clientWidth, h: clientHeight };
       setSize({ width: clientWidth, height: clientHeight });
 
       const freeW = Math.max(clientWidth - inL - inR, 1);
@@ -329,16 +509,22 @@ export default function InteractiveSeatmap({
       const posX = inL + (freeW - box.w * scale) / 2 - box.x * scale;
       const posY = inT + (freeH - box.h * scale) / 2 - box.y * scale;
       const next = { scale, posX, posY };
+      const prev = defaultViewRef.current;
       defaultViewRef.current = next;
-      setViewport(next);
       setScale(scale);
+      /* a new resting fit (a list folding away, a panel opening) must not throw away where you are: zoomed in, the view stays; resting, it glides to the new fit; only a real resize
+         (or the first fit) puts it straight there */
+      const cur = viewportRef.current;
+      const atRest = !prev || (Math.abs(cur.scale - prev.scale) < 1e-4 && Math.abs(cur.posX - prev.posX) < 1 && Math.abs(cur.posY - prev.posY) < 1);
+      if (!prev || resized || !polish || Date.now() - mountedAt.current < 1500) setViewport(next);
+      else if (atRest) glide(cur, next, 380);
     };
 
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [background, content, setScale, inT, inR, inB, inL]);
+  }, [background, content, setScale, inT, inR, inB, inL, glide, polish]);
 
   useEffect(() => {
     setScale(viewport.scale);
@@ -386,6 +572,7 @@ export default function InteractiveSeatmap({
   const resetView = useCallback(() => {
     if (!defaultViewRef.current) return;
     setFocusedSectionId(null);
+    onSectionCleared?.();
     setActiveRowIds(null);
     if (seatTimer.current) { window.clearTimeout(seatTimer.current); seatTimer.current = null; }
     setSeatsOn(false);
@@ -398,52 +585,58 @@ export default function InteractiveSeatmap({
       undefined,
       zoomAnimRafRef,
     );
-  }, [viewport, polish, glide]);
+  }, [viewport, polish, glide, onSectionCleared]);
 
   const focusSection = useCallback(
-    (sectionId: string, bounds: DOMRect, byVisitor = true) => {
+    (sectionId: string, bounds: DOMRect, byVisitor = true, seatIds?: string[]) => {
       if (!size.width || !size.height) return;
       if (byVisitor) useSeatmapStore.getState().noteSectionTap(sectionId);
-      const freeW = size.width - inL - inR;
-      const freeH = size.height - inT - inB;
+      /* the room that is free right now (a sheet over the map changes it), not the resting fit's */
+      const freeW = size.width - fiL - fiR;
+      const freeH = size.height - fiT - fiB;
       const section = data?.sections?.[sectionId];
 
       let box = bounds;
       let rowIds: string[] | null = section?.rows ? [...section.rows] : null;
       let cap = maxScale;
       if (polish && data) {
-        /* polished: zoom to the section's own seats (the cover's outline is much bigger than where the seats sit), close enough to read them, and
-           and draw only that section's seats */
+        /* polished: zoom to where the seats are, not to the section's outline (which is much bigger). Given seats (a listing's), their box; otherwise the seats that can still be
+           bought in this section (the filtered seat table), so a section with a few open seats is not framed by the sold ones; the whole section only when nothing is open. */
         let seatW = 0;
-        const seatBox = (rows: string[]) => {
-          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-          for (const rid of rows) for (const id of data.rows?.[rid]?.seats ?? []) {
-            const st = data.seats?.[id] ?? data.seats?.[String(id)];
+        const rect = (ids: Iterable<string | number>, only?: Record<string, unknown>) => {
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, n = 0;
+          for (const id of ids) {
+            if (only && !(String(id) in only)) continue;
+            const st = data.seats?.[id as string] ?? data.seats?.[String(id)];
             if (!st) continue;
             seatW = seatW || st.w;
             x0 = Math.min(x0, st.cx - st.w / 2); y0 = Math.min(y0, st.cy - st.h / 2);
             x1 = Math.max(x1, st.cx + st.w / 2); y1 = Math.max(y1, st.cy + st.h / 2);
+            n++;
           }
-          return x1 > x0 && y1 > y0 ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : null;
+          return n && x1 > x0 && y1 > y0 ? new DOMRect(x0, y0, x1 - x0, y1 - y0) : null;
         };
-        const own = rowIds ? seatBox(rowIds) : null;
-        if (own) box = own;
-        /* a small section (a few wheelchair spaces) would zoom until each seat is a plate: a seat never grows past about 56px on screen */
-        cap = seatW > 0 ? Math.min(40, 56 / seatW) : 40;
+        const all = (rows: string[]) => rows.flatMap((rid) => data.rows?.[rid]?.seats ?? []);
+        const open = useSeatmapStore.getState().seatLookupTable as Record<string, unknown>;
+        const own = seatIds?.length ? rect(seatIds) : rowIds ? (rect(all(rowIds), open) ?? rect(all(rowIds))) : null;
+        if (own) {
+          /* room around them: a few seats' worth, so the rows beside and above are in view and it reads as a place in a section */
+          const pad = (seatW || 12) * (seatIds?.length ? 6 : 1.6);
+          box = new DOMRect(own.x - pad, own.y - pad, own.width + pad * 2, own.height + pad * 2);
+        }
+        /* a seat never grows past about 56px on screen (36 when zooming to chosen seats, so the rows around them stay in view) */
+        cap = seatW > 0 ? Math.min(40, (seatIds?.length ? 36 : 56) / seatW) : 40;
       }
-      /* polished: the section fills the space between the floating header and dock, its first and last rows nearly touching them (the fit
-         reserves a 16px breathing gap around those pills, so focusing takes most of it back) */
-      const takeBack = polish ? 12 : 0;
-      const fT = inT - takeBack, fB = inB - takeBack;
+      const fT = fiT, fB = fiB;
       const fH = size.height - fT - fB;
-      const padX = polish ? 28 : 48, padY = polish ? 4 : 48;
+      const padX = polish ? 12 : 48, padY = polish ? 8 : 48;
       const fitScale = Math.min(
         (freeW - padX * 2) / Math.max(box.width, 1),
         (fH - padY * 2) / Math.max(box.height, 1),
       );
-      /* polished: a little closer than a fit, so the seats are big enough to aim at (the outer rows slip under the glass pills) */
-      const scale = Math.min(fitScale * (polish ? 1.3 : 1), cap);
-      const posX = inL + freeW / 2 - (box.x + box.width / 2) * scale;
+      /* a fit: the seats are all in the free space, never under the header, the filters or the list */
+      const scale = Math.min(fitScale, cap);
+      const posX = fiL + freeW / 2 - (box.x + box.width / 2) * scale;
       const posY = fT + fH / 2 - (box.y + box.height / 2) * scale;
 
       reachedFocus.current = false;
@@ -460,7 +653,7 @@ export default function InteractiveSeatmap({
         }, 150);
       } else setActiveRowIds(rowIds);
 
-      if (polish) { glide(viewportRef.current, { scale, posX, posY }, 440); return; }
+      if (polish) { glide(viewportRef.current, { scale, posX, posY }, 380); return; }
       runViewportAnimation(
         viewport,
         { scale, posX, posY },
@@ -470,11 +663,11 @@ export default function InteractiveSeatmap({
         zoomAnimRafRef,
       );
     },
-    [data, maxScale, polish, glide, size.height, size.width, viewport, inT, inR, inB, inL],
+    [data, maxScale, polish, glide, size.height, size.width, viewport, fiT, fiR, fiB, fiL],
   );
 
   /* the pins sit at the middle of their sections (read from the drawn outlines), and the pin size follows the zoom through --vs */
-  useEffect(() => { svgRef.current?.style.setProperty("--vs", String(viewport.scale)); }, [viewport.scale]);
+  useEffect(() => { setVs(viewport.scale); }, [viewport.scale, setVs, priceAt.length, pinAt.length]);
   useEffect(() => {
     if (!pins || pins.length === 0 || !data) { setPinAt([]); return; }
     const svg = svgRef.current;
@@ -488,6 +681,44 @@ export default function InteractiveSeatmap({
     }
     setPinAt(next);
   }, [pins?.join("|"), data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* the price tags sit at the middle of their sections too */
+  const priceKey = (pricePins ?? []).map((p) => p.sid + p.label + (p.best ? "*" : "")).join("|");
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!pricePins || pricePins.length === 0 || !data || !svg) { setPriceAt([]); return; }
+    const next: typeof priceAt = [];
+    for (const p of pricePins) {
+      const el = svg.querySelector<SVGGraphicsElement>(`path[id="${CSS.escape(p.sid)}"]`);
+      if (!el) continue;
+      const b = el.getBBox();
+      next.push({ ...p, x: b.x + b.width / 2, y: b.y + b.height / 2, box: new DOMRect(b.x, b.y, b.width, b.height) });
+    }
+    setPriceAt(next);
+  }, [priceKey, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* tags that would sit on top of each other: the active one and the best match are kept first, then the rest in order; the others fade out until you zoom in far enough */
+  const shownPins = useMemo(() => {
+    const order = [...priceAt].sort((a, b) => Number(String(activeSection) === b.sid) - Number(String(activeSection) === a.sid) || Number(!!b.best) - Number(!!a.best));
+    const kept: { x: number; y: number; w: number }[] = [];
+    const ok = new Set<string>();
+    for (const p of order) {
+      const w = p.label.length * 9.4 + (p.best ? 34 : 24);
+      const x = p.x * viewport.scale + viewport.posX, y = p.y * viewport.scale + viewport.posY;
+      if (kept.some((k) => Math.abs(k.x - x) < (k.w + w) / 2 + 4 && Math.abs(k.y - y) < 28)) continue;
+      kept.push({ x, y, w }); ok.add(p.sid);
+    }
+    return ok;
+  }, [priceAt, viewport.scale, viewport.posX, viewport.posY, activeSection]);
+
+  // A page can ask the map to zoom to exact seats (a listing's): their section's path gives the section, the seats give the box.
+  const focusSeats = useSeatmapStore((s) => s.focusSeats);
+  useEffect(() => {
+    if (!focusSeats || !size.width) return;
+    const el = svgRef.current?.querySelector<SVGGraphicsElement>(`path[id="${CSS.escape(focusSeats.sectionId)}"]`);
+    if (el) focusSection(focusSeats.sectionId, el.getBBox() as unknown as DOMRect, false, focusSeats.seatIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request should move the view
+  }, [focusSeats]);
 
   // A page can ask the map to zoom to a section (for example to show seats it just found): the section's own path gives the bounds.
   const focusRequest = useSeatmapStore((s) => s.focusRequest);
@@ -809,8 +1040,62 @@ export default function InteractiveSeatmap({
     }
   }, [focusedSectionId, sectionCoversEnabled, viewport.scale]);
 
+
+  /* Zoom reveal, as on Ticketmaster's map: one switch for the whole map. Once a seat is big enough on screen to be worth looking at, every cover is gone and every seat shows; below it, sections only. It is decided
+     by the zoom alone, so panning costs nothing. Old note: Only the sections that are on screen (plus a margin) are drawn, the nearest dozen at most, so the number of shapes stays small however big the venue is. A little
+     hysteresis (shows at 9px a seat, goes at 7px) keeps it from flickering at the edge. Of the seats in those sections only the ones on screen (plus a margin) are drawn, as one layer of plain shapes. */
+  /* a section's seats are shown exactly when its cover is off (it is the focused section, or the zoom has opened it): the groups are switched directly, so nothing is rebuilt and a seat is never drawn over a cover */
+  useLayoutEffect(() => {
+    const root = baseSvgRef.current?.querySelector(".seats");
+    if (!root) return;
+    root.querySelectorAll<SVGGElement>("[data-sec]").forEach((g) => {
+      const sid = g.dataset.sec ?? "";
+      /* display, not visibility: visibility is inherited, so flipping it restyles every seat inside (about 120ms for 5,000 of them); display on the section group costs a few ms.
+         No fade on the layer either: an opacity on a group of thousands of seats makes the browser paint them into an offscreen surface at the zoomed size (measured: 500 to 700ms stalls). */
+      g.style.display = flatRef.current || !staticSeats || revealIds.has(sid) || focusedSectionId === sid ? "" : "none";
+    });
+  });
+
+  const staticSeats = useMemo(() => polish && sectionCoversEnabled && !!data?.seats && Object.keys(data.seats).length <= 40000, [polish, sectionCoversEnabled, data?.seats]);
+  const seatUnit = useMemo(() => { if (!data?.seats) return 0; for (const k in data.seats) return data.seats[k].w ?? 0; return 0; }, [data?.seats]);
+  seatUnitRef.current = seatUnit;
+  flatRef.current = FLAT_MAP && staticSeats;
+  const flat = flatRef.current;
+  useEffect(() => { syncZoom(viewport.scale); }, [viewport.scale, syncZoom, seatUnit, flat]);
+  /* React may have redrawn the pins or covers since: put the zoomed state back on them */
+  useLayoutEffect(() => { if (flatRef.current && zoomedRef.current) applyZoom(true); });
+  sectionCoversEnabledRef.current = polish && sectionCoversEnabled;
+  /* every zoomable section with seats: when the map is zoomed in far enough they all open at once */
+  const allSectionIds = useMemo(() => new Set(Object.entries(data?.sections ?? {}).filter(([, sec]) => sec.zoomable && (sec.rows?.length ?? 0) > 0).map(([id]) => id)), [data?.sections]);
+  useEffect(() => {
+    if (!polish || !sectionCoversEnabled || !data?.sections || flatRef.current) return;
+    const seatPx = seatUnit * viewport.scale;
+    const on = revealKey.current === "all";
+    if (seatPx < (on ? 7 : 9)) {
+      if (on) {
+        revealKey.current = "";
+        setRevealIds(new Set());
+        if (!focusedSectionId) setSeatsOn(false);
+      }
+      return;
+    }
+    if (on) return;
+    revealKey.current = "all";
+    setRevealIds(allSectionIds);
+    setSeatsOn(true);
+  }, [polish, sectionCoversEnabled, data?.sections, seatUnit, viewport.scale, focusedSectionId, allSectionIds]);
+
+  /* the part of the map on screen, in map units with a margin, for the seats of a zoom reveal */
+  const seatWindow = useMemo(() => {
+    if (staticSeats || revealIds.size === 0 || viewport.scale <= 0) return null;
+    const k = viewport.scale, mx = size.width * 0.3, my = size.height * 0.3;
+    return { x0: (-viewport.posX - mx) / k, x1: (size.width - viewport.posX + mx) / k, y0: (-viewport.posY - my) / k, y1: (size.height - viewport.posY + my) / k };
+  }, [staticSeats, revealIds, viewport.scale, viewport.posX, viewport.posY, size.width, size.height]);
+
   const rowsSource = useMemo(() => {
     if (!data?.rows) return [];
+    /* the seats are mounted once, all of them, and shown or hidden by the zoom (Ticketmaster's map does the same with about 20,000): mounting and unmounting a thousand shapes on every zoom step is what stalled the map. A venue with too many seats falls back to mounting only what is asked for. */
+    if (staticSeats) return Object.values(data.rows);
     if (sectionCoversEnabled && !activeRowIds) return [];
     if (sectionCoversEnabled && Array.isArray(activeRowIds)) {
       const seenRows = new Set<string>();
@@ -825,9 +1110,33 @@ export default function InteractiveSeatmap({
         });
     }
     return Object.values(data.rows);
-  }, [activeRowIds, data?.rows, sectionCoversEnabled]);
+  }, [activeRowIds, data?.rows, sectionCoversEnabled, staticSeats]);
 
-  const ready = Boolean(data && background?.url && lookupsReady);
+  const tipSeatId = tooltip?.kind === "seat" ? String(tooltip.seatId) : null;
+
+  /* the background picture is a separate download from the seat data, so without this the sections draw first and the picture pops in behind them: nothing is shown until both can appear together */
+  const bgReady = useImageReady(background?.url);
+  const ready = Boolean(data && background?.url && lookupsReady && bgReady);
+  /* paint the stand-in picture once the real one has loaded (a canvas shown from another host cannot be read back, and it does not need to be: it is only looked at) */
+  useEffect(() => {
+    const url = background?.url, cv = bgCanvasRef.current;
+    bgRasterReady.current = false; bgOnRaster.current = false;
+    if (!url || !cv || !bgReady || !background?.width || !background?.height) return;
+    let live = true;
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    img.decode().then(() => {
+      if (!live) return;
+      /* a bigger stand-in on a computer (about 110MB of graphics memory), a smaller one on a phone */
+      const cap = window.innerWidth >= 1024 ? 6144 : 4096;
+      const k = Math.min(cap / Math.max(background.width, background.height), 2);
+      cv.width = Math.round(background.width * k); cv.height = Math.round(background.height * k);
+      cv.getContext("2d")?.drawImage(img, 0, 0, cv.width, cv.height);
+      bgRasterReady.current = true;
+    }).catch(() => { /* no stand-in: the vector picture stays, as before */ });
+    return () => { live = false; };
+  }, [background?.url, background?.width, background?.height, bgReady]);
   const showLoading =
     !ready || (lookupsMode === "auto" && loadingTicketGroups);
 
@@ -845,6 +1154,7 @@ export default function InteractiveSeatmap({
     <div className={`relative overflow-hidden rounded-2xl border border-white/12 bg-card ${className}`}>
       <div
         ref={containerRef}
+        data-seatmap=""
         className="relative h-full min-h-[420px] w-full touch-none select-none"
         onPointerDownCapture={(e) => { settle(); downRef.current = { x: e.clientX, y: e.clientY }; }}
         onPointerDown={onPointerDown}
@@ -865,24 +1175,28 @@ export default function InteractiveSeatmap({
       >
         {showLoading ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/40">
-            <Spinner size={72} variant="branded" label="Loading seat map" />
+            <Loader state="solving" label="Loading seat map" />
           </div>
         ) : null}
 
+        <div
+          ref={worldRef}
+          className="absolute left-0 top-0 origin-top-left [will-change:transform,width,height]"
+          style={{ width: (background?.width ?? 1000) * (layoutScale.current || viewport.scale), height: (background?.height ?? 1000) * (layoutScale.current || viewport.scale), transform: `translate3d(${viewport.posX}px, ${viewport.posY}px, 0) scale3d(${viewport.scale / (layoutScale.current || viewport.scale)}, ${viewport.scale / (layoutScale.current || viewport.scale)}, 1)`, opacity: ready ? 1 : 0, transition: "opacity 380ms cubic-bezier(0.23,1,0.32,1)" }}
+        >
+        <canvas ref={bgCanvasRef} aria-hidden className="pointer-events-none absolute left-0 top-0 h-full w-full" style={{ display: "none" }} />
         <svg
-          ref={svgRef}
-          width={size.width || "100%"}
-          height={size.height || "100%"}
-          className="absolute inset-0 h-full w-full"
+          ref={baseSvgRef}
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${background?.width ?? 1000} ${background?.height ?? 1000}`}
+          className="relative block overflow-visible"
           role="img"
           aria-label="Interactive seat map"
         >
-          <g
-            ref={gRef}
-            style={polish ? { willChange: "transform" } : undefined}
-            transform={`translate(${viewport.posX} ${viewport.posY}) scale(${viewport.scale})`}
-          >
+          <g ref={gRef}>
             <image
+              ref={bgImageRef}
               href={background.url}
               x={0}
               y={0}
@@ -892,46 +1206,58 @@ export default function InteractiveSeatmap({
             />
             {data ? (
               <>
+                <g className="seats" style={polish && !flat ? { display: seatsOn ? undefined : "none" } : undefined}>
+                  <SeatmapIcons />
+                  <SeatLayer onPick={onSeatPick} accent={accent} selectedColor={selectedColor} hoverGroup={hoverGroup} pageOwnsChoices={pageOwnsChoices} onBlocked={onBlockedSeat} rows={rowsSource} seats={data.seats} window={seatWindow} focusedSectionId={focusedSectionId} unavailableFill={polish ? "#C6CBD6" : undefined} hoverGrow={polish} tipSeatId={tipSeatId} onTooltip={showTip} />
+                </g>
+              </>
+            ) : null}
+          </g>
+        </svg>
+        <svg
+          ref={svgRef}
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${background?.width ?? 1000} ${background?.height ?? 1000}`}
+          className="pointer-events-none absolute left-0 top-0 block overflow-visible [will-change:opacity]"
+        >
+          <style>{"[data-fades]{transition:opacity 180ms ease-out,visibility 0s}svg[data-zoomed] [data-fades]{opacity:0!important;visibility:hidden;pointer-events:none!important;transition:opacity 180ms ease-out,visibility 0s linear 180ms}@media (prefers-reduced-motion:reduce){[data-fades],svg[data-zoomed] [data-fades]{transition:none}}"}</style>
+          <g ref={overlayInnerRef} style={{ pointerEvents: "auto" }}>
+            {data ? (
+              <>
                 <SeatmapSections
                   data={data}
                   sectionCoversEnabled={sectionCoversEnabled}
                   showCovers={polish ? true : !focusedSectionId}
+                  onGaTap={pageOwnsChoices ? (sid) => useSeatmapStore.getState().noteSectionTap(sid) : undefined}
                   polish={polish}
+                  accent={accent}
                   onHover={setHoverSec}
                   focusedSectionId={focusedSectionId}
+                  revealIds={revealIds}
                   onZoomableSectionClick={focusSection}
                   onTooltip={showTip}
                 />
-                <g className="seats" style={polish ? { opacity: seatsOn ? 1 : 0, transition: "opacity 200ms cubic-bezier(0.2,0,0,1)" } : undefined}>
-                  <SeatmapIcons />
-                  {rowsSource.map((row) => {
-                    const seenSeats = new Set<string>();
-                    return (
-                      <g key={String(row.rowId)}>
-                        {row.seats.map((seatId) => {
-                          const sid = String(seatId);
-                          if (seenSeats.has(sid)) return null;
-                          seenSeats.add(sid);
-                          const seat = data.seats?.[seatId] ?? data.seats?.[sid];
-                          if (!seat) return null;
-                          return (
-                            <SeatmapSeat
-                              key={sid}
-                              seat={seat}
-                              onTooltip={showTip}
-                              unavailableFill={polish ? "#C6CBD6" : undefined}
-                              hoverGrow={polish}
-                              isTooltipActive={
-                                tooltip?.kind === "seat" &&
-                                String(tooltip.seatId) === sid
-                              }
-                            />
-                          );
-                        })}
-                      </g>
-                    );
-                  })}
-                </g>
+                {priceAt.length > 0 ? (
+                  <g className="price-pins" data-fades="true" style={{ opacity: focusedSectionId == null && revealIds.size === 0 ? 1 : 0, pointerEvents: focusedSectionId == null && revealIds.size === 0 ? "auto" : "none" }}>
+                    {priceAt.map((p) => {
+                      const on = activeSection != null && String(activeSection) === p.sid;
+                      const w = p.label.length * 9.4 + (p.best ? 34 : 24);
+                      return (
+                        <g key={p.sid} transform={`translate(${p.x} ${p.y})`} style={{ opacity: shownPins.has(p.sid) ? 1 : 0, pointerEvents: shownPins.has(p.sid) ? "auto" : "none" }}>
+                          <g style={{ transform: `scale(calc(${on ? 1.12 : 1} / var(--vs, 1)))`, transformOrigin: "0 0" }} className="cursor-pointer" role="button" tabIndex={0} data-pin={p.sid} aria-label={`${p.label} in section ${data?.sections?.[p.sid]?.sectionNumber ?? p.sid}, show these seats. Arrow keys move to the next section`}
+                            onPointerEnter={(e) => { if (e.pointerType === "mouse") onPinHover?.(p.sid); }} onPointerLeave={(e) => { if (e.pointerType === "mouse") onPinHover?.(null); }} onFocus={() => onPinHover?.(p.sid)} onBlur={() => onPinHover?.(null)}
+                            onClick={(e) => { e.stopPropagation(); tapPin(p.sid, p.box); }}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPinSelect?.(p.sid); focusSection(p.sid, p.box); } else if (e.key.startsWith("Arrow")) { e.preventDefault(); focusNearPin(p.sid, e.key); } }}>
+                            <rect x={-w / 2} y={-14} width={w} height={28} rx={14} fill={on ? "var(--t, #1F7A4D)" : "#ffffff"} stroke={on ? "#ffffff" : "none"} strokeWidth={2} style={{ filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 0.14)) drop-shadow(0 6px 14px rgb(0 0 0 / 0.14))", transition: "fill 180ms" }} />
+                            {p.best ? <circle cx={-w / 2 + 14} cy={0} r={4.5} fill="#2BB673" /> : null}
+                            <text x={p.best ? 7 : 0} y={5.5} textAnchor="middle" fontSize={16} fontWeight={650} fill={on ? "#ffffff" : "#0B1220"} style={{ fontVariantNumeric: "tabular-nums", transition: "fill 180ms", pointerEvents: "none", userSelect: "none" }}>{p.label}</text>
+                          </g>
+                        </g>
+                      );
+                    })}
+                  </g>
+                ) : null}
                 {pinAt.length > 0 ? (
                   <g className="pins" style={{ opacity: focusedSectionId == null ? 1 : 0, pointerEvents: focusedSectionId == null ? "auto" : "none", transition: "opacity 200ms cubic-bezier(0.2,0,0,1)" }}>
                     {pinAt.map((p) => (
@@ -952,16 +1278,17 @@ export default function InteractiveSeatmap({
             ) : null}
           </g>
         </svg>
+        </div>
 
         {/* Seat key (from the map player): a small glass disclosure that says what the colours mean. On a screen too narrow to keep it beside the page's dock (a page that
             passes an inset has one) it rides just above the dock, so the dock never covers it, on a phone too. */}
         {glassChrome ? (
-          <details className="group absolute left-4 z-10 rounded-[20px] glass glass-float text-h-foreground max-md:left-3" style={{ bottom: polish && size.width < 1000 ? inB : 16 }}>
-            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-[20px] px-3 py-2 text-xs font-medium outline-none transition-colors hover:bg-h-default focus-visible:ring-2 focus-visible:ring-h-focus group-open:hover:bg-transparent [&::-webkit-details-marker]:hidden">
+          <details className="group absolute left-4 z-10 rounded-[20px] glass glass-float [--glass-fill-float:color-mix(in_oklab,var(--h-overlay)_94%,transparent)] [:root[data-nt=light]_&]:[--glass-fill-float:rgb(255_255_255/0.94)] text-h-foreground max-md:left-3" style={{ bottom: polish && size.width < 1000 ? inB : 16 }}>
+            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-[20px] px-3 py-2 text-sm font-medium outline-none transition-colors hover:bg-h-default focus-visible:ring-2 focus-visible:ring-h-focus group-open:hover:bg-transparent [&::-webkit-details-marker]:hidden">
               <span className="flex"><i className="size-2.5 rounded-full bg-[#3E8BF7]" /><i className="-ml-1 size-2.5 rounded-full bg-[#C6CBD6]" /></span>Seat key
               <CaretDown weight="bold" className="ml-auto size-3 text-h-muted transition-transform duration-150 group-open:rotate-180" aria-hidden />
             </summary>
-            <ul className="grid gap-2 border-t border-h-separator px-3 pb-3 pt-2 text-xs text-h-muted">
+            <ul className="grid gap-2 border-t border-h-separator px-3 pb-3 pt-2 text-sm text-h-muted">
               <li className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-[#3E8BF7]" />Available</li>
               <li className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-[#C6CBD6]" />Taken or sold out</li>
               <li className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-[#7F8697]" />Sold-out section</li>
@@ -975,7 +1302,7 @@ export default function InteractiveSeatmap({
           /* one glass pill, vertical, middle right (the player's control rail): home, find my seat, full screen, zoom in, zoom out */
           (() => {
             const away = Boolean(focusedSectionId) || Boolean(defaultViewRef.current && Math.abs(viewport.scale - defaultViewRef.current.scale) > 0.01);
-            const btn = "grid size-10 place-items-center rounded-full text-foreground transition-colors hover:bg-foreground/10 active:scale-95 disabled:pointer-events-none disabled:opacity-35";
+            const btn = "grid h-10 w-11 place-items-center rounded-full text-foreground transition-colors hover:bg-foreground/10 active:scale-95 disabled:pointer-events-none disabled:opacity-35";
             const mine = [...picked].reverse().find((g) => g.sectionId != null);
             const locate = () => {
               if (!mine) return;
@@ -987,14 +1314,17 @@ export default function InteractiveSeatmap({
             const toggleFull = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.(); };
             return (
               <>
-                <div role="group" aria-label="Map controls" className={`absolute right-4 top-1/2 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full glass glass-float p-1 max-md:right-3 ${away || mine ? "" : "max-md:hidden"}`}>
-                  <button type="button" aria-label="Back to the whole map" title="Whole map" className={btn} disabled={!away} onClick={resetView}><House weight="bold" className="size-[18px]" aria-hidden /></button>
+                <div role="group" aria-label="Map controls" className={`absolute right-4 top-1/2 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full glass glass-float p-1 max-md:right-3 ${mine ? "" : "max-md:hidden"}`}>
                   <button type="button" aria-label="Find my seats" title="My seats" className={btn} disabled={!mine} onClick={locate}><Crosshair weight="bold" className="size-[18px]" aria-hidden /></button>
-                  {canFull ? <button type="button" aria-label="Full screen" title="Full screen" className={`${btn} max-md:hidden`} onClick={toggleFull}><ArrowsOut weight="bold" className="size-[18px]" aria-hidden /></button> : null}
                   <span aria-hidden className="my-0.5 h-px w-5 bg-foreground/15 max-md:hidden" />
                   <button type="button" aria-label="Zoom in" className={`${btn} max-md:hidden`} onClick={() => glideZoom(1.4)}><Plus weight="bold" className="size-[18px]" aria-hidden /></button>
                   <button type="button" aria-label="Zoom out" className={`${btn} max-md:hidden`} onClick={() => glideZoom(1 / 1.4)}><Minus weight="bold" className="size-[18px]" aria-hidden /></button>
                 </div>
+                {/* the way back to the whole map: only there while the map is zoomed or a section is open, on its own; it goes away once it has been used */}
+                <button type="button" aria-label="Back to the whole map" title="Whole map" tabIndex={away ? 0 : -1} aria-hidden={!away || undefined} onClick={resetView}
+                  className={`absolute right-4 top-[calc(50%+7.25rem)] grid size-[52px] place-items-center rounded-full glass glass-float text-foreground transition-[opacity,transform] duration-200 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] active:scale-95 max-md:right-3 max-md:top-3 ${away ? "scale-100 opacity-100" : "pointer-events-none scale-90 opacity-0"}`}>
+                  <ArrowCounterClockwise weight="bold" className="size-5" aria-hidden />
+                </button>
                 {/* the player's minimap: the whole venue in a small glass card, with where you are; click it to go there. Only once you are zoomed in. */}
                 {SHOW_MINIMAP && away && background?.url ? (
                   <button
@@ -1010,7 +1340,7 @@ export default function InteractiveSeatmap({
                       glide(v, { scale: v.scale, posX: size.width / 2 - wx * v.scale, posY: size.height / 2 - wy * v.scale }, 360);
                     }}
                   >
-                    <span className="mb-1 block px-1 text-[11px] font-medium leading-4 text-h-muted">Full venue</span>
+                    <span className="mb-1 block px-1 text-[13px] font-medium leading-4 text-h-muted">Full venue</span>
                     <svg viewBox={`0 0 ${background.width} ${background.height}`} className="block w-full rounded-[12px] bg-white" aria-hidden>
                       <image href={background.url} width={background.width} height={background.height} preserveAspectRatio="none" />
                       <rect
@@ -1043,18 +1373,19 @@ export default function InteractiveSeatmap({
           </div>
         )}
 
-        <div className={`pointer-events-none absolute right-4 top-4 rounded-full px-3 py-1.5 text-[12px] max-md:hidden ${glassChrome ? "glass glass-float text-foreground" : "border border-white/10 bg-background/80 text-ink2 backdrop-blur"}`}>
-          Pinch or scroll to zoom · drag to pan
-        </div>
       </div>
 
-      {polish && !focusedSectionId && !tooltip && !animating.current ? <SeatmapSectionTip target={hoverSec} /> : null}
+      {polish && !focusedSectionId && revealIds.size === 0 && !tooltip && !animating.current ? <SeatmapSectionTip target={hoverSec} preview={sectionPreview} /> : null}
 
       <SeatmapTooltip
         target={tooltip}
         onClose={() => setTooltip(null)}
+        onPick={onSeatPick}
         onUnlock={onUnlockOffer}
         glass={glassChrome}
+        pictures={seatPictures}
+        hoverGroup={hoverGroup}
+        viewSrc={sectionPreview}
       />
     </div>
   );

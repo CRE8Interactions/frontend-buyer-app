@@ -47,10 +47,14 @@ function DrawerOverlay({
 function DrawerContent({
   className,
   children,
+  portalContainer,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Content>) {
+}: React.ComponentProps<typeof DrawerPrimitive.Content> & {
+  /* where the drawer mounts; default is document.body. A themed page passes its own root so the drawer wears the page's colours (same as DialogContent) */
+  portalContainer?: React.ComponentProps<typeof DrawerPortal>["container"]
+}) {
   return (
-    <DrawerPortal data-slot="drawer-portal">
+    <DrawerPortal data-slot="drawer-portal" container={portalContainer}>
       <DrawerOverlay />
       <DrawerPrimitive.Content
         data-slot="drawer-content"

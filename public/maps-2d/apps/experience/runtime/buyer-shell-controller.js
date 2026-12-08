@@ -41,7 +41,14 @@ export function createBuyerShellController({
       button.innerHTML = icons[open ? 'corners-in' : 'maximize'];
       window.dispatchEvent(new Event('resize'));
     };
-    $('recenter').onclick = recenter;
+    // The map's controls match the page's own map (the event page's SVG map): find my seats, zoom in, zoom out, and a round "back to the whole map" that is only there while
+    // the map is zoomed or a section is open. In the player, "find my seats" goes to the section of the seats picked last; the old "recenter" is the other renderers'.
+    $('recenter').onclick = () => {
+      if (!document.body.classList.contains('player-only')) return recenter();
+      if (session.player?.returnToTarget?.()) return; // back to where the map was sent (the seats, or the section tapped)
+      const line = [...(session.store?.cart.values() || [])].reverse().find((l) => l.sectionId);
+      if (line) window.maps2d?.showSection?.(line.sectionId);
+    };
     $('zoom-in').onclick = () =>
       usesPlayer() ? session.player.zoomBy(0.72) : session.flatZoomBy?.(0.72);
     $('zoom-out').onclick = () =>
@@ -109,6 +116,42 @@ export function createBuyerShellController({
     dataOpen.innerHTML = 'Map & handoff ' + icons['arrow-square-out'];
     const rail = document.querySelector('.map-control-rail');
     rail.append($('zoom-in'), $('zoom-out'));
+    if (document.body.classList.contains('player-only')) {
+      const find = $('recenter'), whole = $('overview');
+      find.title = 'My seats';
+      find.setAttribute('aria-label', 'Find my seats');
+      whole.className = 'bt-whole';
+      whole.title = 'Whole map';
+      whole.setAttribute('aria-label', 'Back to the whole map');
+      whole.innerHTML = icons['arrow-counter-clockwise'];
+      $('expand').hidden = true;
+      // 2026-11-28 the controls are two small pills in one column on the right: zoom (+ and -) and view (find my seats, whole map). Each view button shows only while it
+      // would do something and the view pill goes when neither does, so no pill ever holds a greyed-out button or an empty gap. Phones pinch, so they have no zoom pill.
+      const controls = document.createElement('div'), view = document.createElement('div');
+      controls.className = 'bt-controls';
+      view.className = 'bt-view-pill';
+      view.setAttribute('role', 'group'); view.setAttribute('aria-label', 'Map view');
+      rail.setAttribute('role', 'group'); rail.setAttribute('aria-label', 'Zoom');
+      view.append(find, whole);
+      controls.append(rail, view);
+      $('map-area').append(controls);
+      // it writes to the page only when something changed: a write (even of the same value) makes the browser restyle
+      let lastBack = null, lastAway = null;
+      const look = () => {
+        const mine = !!session.store && session.store.cart.size > 0, vs = session.player?.viewState?.();
+        // "find my seats" only once the map has moved off the seats or section it was sent to; "whole map" only once it is not the whole venue as it opened
+        const back = vs ? vs.away : mine;
+        const away = vs ? !vs.atHome && !vs.moving : !!session.currentSection || !!session.focusSeat || session.player?.navigationState?.()?.view === 'section';
+        if (back === lastBack && away === lastAway) return;
+        lastBack = back; lastAway = away;
+        find.disabled = false; find.hidden = !back;
+        whole.hidden = !away; whole.classList.toggle('is-away', away);
+        view.classList.toggle('is-on', back || away);
+        rail.classList.toggle('bt-no-seats', !back);
+      };
+      setInterval(look, 200);
+      look();
+    }
     document.querySelector('.map-zoom-controls').remove();
     const deckButton = $('svg-info');
     deckButton.innerHTML = icons.info + '<span>Rise & slope</span>';

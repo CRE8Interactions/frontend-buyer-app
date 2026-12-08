@@ -30,6 +30,41 @@ const toBackground = (raw: unknown): SeatmapBackground | null => {
   return o.url ? { url: o.url, width: Number(o.width) || 1000, height: Number(o.height) || 1000 } : null;
 };
 
+/**
+ * Puts a venue's map and its seats into the shared seat store (and the tables the helpers below read), whatever they came from: an event's ticket groups or a
+ * package's tickets. This is the one place a seat source plugs into the map experience (the season page, the single-event page and the package page all end here),
+ * so a change to how seats are installed is made once.
+ */
+export function installSeats(i: {
+  map: Record<string, unknown>;
+  lookup: Record<string, TicketGroup>;
+  offers: Record<string, TicketGroup[]>;
+  sectionLookup: Parameters<ReturnType<typeof useSeatmapStore.getState>["setSectionLookupTable"]>[0];
+  event: Record<string, unknown>;
+  maxSeats: number;
+}) {
+  const st = useSeatmapStore.getState();
+  st.setData((i.map.mapping ?? null) as SeatmapMapping | null);
+  st.setBackground(toBackground(i.map.background));
+  if (i.map.id != null) st.setSeatmapId(i.map.id as number);
+  if (i.map.seat_border_radius != null) st.setSeatBorderRadius(Number(i.map.seat_border_radius));
+  if (i.map.max_scale != null) st.setMaxScale(Number(i.map.max_scale));
+  base = { lookup: i.lookup, offers: i.offers, sections: (((i.map.mapping ?? {}) as SeatmapMapping).sections ?? {}) as NonNullable<SeatmapMapping["sections"]> };
+  st.setSeatLookupTable(i.lookup);
+  st.setSeatOffersLookupTable(i.offers);
+  st.setSectionLookupTable(i.sectionLookup);
+  const f = useFiltersStore.getState();
+  f.setEvent(i.event);
+  f.setEventTicketLimit(i.maxSeats);
+}
+
+/** The price levels the map is coloured by: each real price with the seats still open at it, from the seat table the map was installed with. */
+export function levelsOf(lookup: Record<string, TicketGroup>) {
+  const by = new Map<number, number>();
+  for (const g of Object.values(lookup)) if (g.GA === false && g.price != null) by.set(g.price, (by.get(g.price) ?? 0) + (g.availableCount ?? 1));
+  return [...by.entries()].sort((x, y) => x[0] - y[0]).map(([price, seats]) => ({ price, seats }));
+}
+
 /** Loads the map and seats once `enabled` turns true (the map is about 10 MB, so the page waits until it is near). */
 export function useSeasonSeats({ event, title, venue, maxSeats, enabled }: { event: SeasonEventRef | null; title: string; venue: string; maxSeats: number; enabled: boolean }) {
   const key = event ? `${event.slug}/${event.code}` : "";
@@ -40,20 +75,8 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled }: { eve
     if (!enabled || !event) return;
     let live = true;
     const apply = (c: Loaded) => {
-      const st = useSeatmapStore.getState();
-      st.setData((c.map.mapping ?? null) as SeatmapMapping | null);
-      st.setBackground(toBackground(c.map.background));
-      if (c.map.id != null) st.setSeatmapId(c.map.id as number);
-      if (c.map.seat_border_radius != null) st.setSeatBorderRadius(Number(c.map.seat_border_radius));
-      if (c.map.max_scale != null) st.setMaxScale(Number(c.map.max_scale));
       const seats = createSeatLookupTables(c.groups);
-      base = { lookup: seats.lookupTable, offers: seats.offersLookupTable, sections: (((c.map.mapping ?? {}) as SeatmapMapping).sections ?? {}) as NonNullable<SeatmapMapping["sections"]> };
-      st.setSeatLookupTable(seats.lookupTable);
-      st.setSeatOffersLookupTable(seats.offersLookupTable);
-      st.setSectionLookupTable(createSectionLookupTable(c.groups));
-      const f = useFiltersStore.getState();
-      f.setEvent(c.event);
-      f.setEventTicketLimit(maxSeats);
+      installSeats({ map: c.map, lookup: seats.lookupTable, offers: seats.offersLookupTable, sectionLookup: createSectionLookupTable(c.groups), event: c.event, maxSeats });
     };
     if (cache && cache.key === key) {
       apply(cache); /* the state above already started from the cache */
@@ -95,7 +118,38 @@ type Run = { ids: string[]; price: number; rowId: string; sectionId?: string };
 
 /* every run of open seats side by side (same row, same price) that is at least `n` long, from the map's own seat tables as the API gave them */
 /** a wheelchair space, by any of the flags the API uses for it */
+/** an offer that needs an access code nobody has entered: its seats are not offered in the list (the map shows them with a lock) */
+const isLocked = (g: TicketGroup | undefined) => Boolean(g?.offer?.accessCode && !g.offer?.unlocked);
 const isAccessible = (g: TicketGroup | undefined) => Boolean(g && (g.accessible || g.accessibleType || g.accessiblityType || g.accessibilityType));
+
+/* The filter on seats. Two separate things: the kind of seat (standard or resale, plus any named offer such as VIP: several can be chosen, none chosen is all of them) and wheelchair spaces
+   (on or off). A wheelchair space can be a resale seat too, so it is not a kind. With nothing set the map shows the usual seats (no wheelchair spaces); with wheelchair spaces on it shows only those. */
+export type SeatKind = string;
+export type SeatFilter = { kinds: SeatKind[]; accessible: boolean };
+export const NO_FILTER: SeatFilter = { kinds: [], accessible: false };
+const OFFER = "offer:";
+const offerKind = (g: TicketGroup): SeatKind => {
+  const n = g.offer?.name?.trim();
+  return n && !g.offer?.isDefaultOffer && n.toLowerCase() !== "standard" ? `${OFFER}${n}` : "";
+};
+export function kindsOf(g: TicketGroup): SeatKind[] {
+  const out: SeatKind[] = [g.resale ? "resale" : "standard"];
+  const o = offerKind(g);
+  if (o) out.push(o);
+  return out;
+}
+const seatOk = (g: TicketGroup, f: SeatFilter) => (f.accessible ? isAccessible(g) : !g.accessible) && (f.kinds.length === 0 || kindsOf(g).some((k) => f.kinds.includes(k)));
+export type SeatKindInfo = { id: SeatKind; label: string; count: number };
+const KIND_LABEL: Record<string, string> = { standard: "Standard", resale: "Resale" };
+/** the kinds this map has among its ordinary seats, each with how many open seats are of it (standard and resale first, then the named offers) */
+export function seatKinds(): SeatKindInfo[] {
+  if (!base) return [];
+  const by = new Map<SeatKind, number>();
+  for (const g of Object.values(base.lookup)) if (g.GA === false && g.price != null && !isAccessible(g) && !isLocked(g)) for (const k of kindsOf(g)) by.set(k, (by.get(k) ?? 0) + 1);
+  const fixed = ["standard", "resale"].filter((k) => by.has(k)).map((k) => ({ id: k, label: KIND_LABEL[k], count: by.get(k)! }));
+  const offers = [...by.entries()].filter(([k]) => k.startsWith(OFFER)).sort((a, b) => b[1] - a[1]).map(([k, count]) => ({ id: k, label: k.slice(OFFER.length), count }));
+  return [...fixed, ...offers];
+}
 
 /** are there any wheelchair spaces on this map (the accessibility filter is only offered when there are) */
 export function hasAccessible(): boolean {
@@ -104,10 +158,10 @@ export function hasAccessible(): boolean {
 
 /** the sections that have wheelchair spaces (a section of them is often a few seats, too small to aim at on the whole map) */
 export function accessibleSectionIds(): string[] {
-  return [...new Set(runsOf(1, true).map((r) => r.sectionId).filter((x): x is string => !!x))];
+  return [...new Set(runsOf(1, { kinds: [], accessible: true }).map((r) => r.sectionId).filter((x): x is string => !!x))];
 }
 
-function runsOf(n: number, accessible = false): Run[] {
+function runsOf(n: number, f: SeatFilter = NO_FILTER): Run[] {
   const st = useSeatmapStore.getState();
   if (!base) return [];
   const out: Run[] = [];
@@ -117,7 +171,7 @@ function runsOf(n: number, accessible = false): Run[] {
     const flush = () => { if (run.length >= n) out.push({ ids: run, price, rowId: String(row.rowId), sectionId: row.sectionId }); run = []; price = -1; };
     for (const id of row.seats ?? []) {
       const g = base.lookup[id];
-      if (g && g.GA === false && (accessible ? isAccessible(g) : !g.accessible) && g.price != null) {
+      if (g && g.GA === false && !isLocked(g) && seatOk(g, f) && g.price != null) {
         if (run.length && g.price !== price) flush();
         price = g.price;
         run.push(id);
@@ -147,12 +201,12 @@ export type Availability = {
 export type PriceRange = { lo: number; hi: number } | null;
 const inRange = (price: number, range: PriceRange) => range == null || (price >= range.lo && price <= range.hi);
 
-function fit(n: number, range: PriceRange, accessible = false) {
+function fit(n: number, range: PriceRange, f: SeatFilter = NO_FILTER) {
   const byLevel = new Map<number, number>();
   const secBy = new Map<number, Set<string>>();
   const allowed = new Set<string>();
   const live = new Set<string>();
-  for (const r of runsOf(Math.max(1, n), accessible)) {
+  for (const r of runsOf(Math.max(1, n), f)) {
     byLevel.set(r.price, (byLevel.get(r.price) ?? 0) + r.ids.length);
     if (r.sectionId) { const set = secBy.get(r.price) ?? new Set<string>(); set.add(r.sectionId); secBy.set(r.price, set); }
     if (inRange(r.price, range)) { r.ids.forEach((id) => allowed.add(id)); if (r.sectionId) live.add(r.sectionId); }
@@ -167,15 +221,16 @@ export function availabilityFor(n: number, range: PriceRange): Availability {
   return { seats: allowed.size, byLevel, sections: live.size, tiers };
 }
 
-export function applyAvailability(n: number, range: PriceRange, accessible = false): void {
+export function applyAvailability(n: number, range: PriceRange, f: SeatFilter = NO_FILTER): void {
   const st = useSeatmapStore.getState();
   if (!base || !st.data) return;
-  const { allowed, live } = fit(n, range, accessible);
+  const { allowed, live } = fit(n, range, f);
   const picked = st.selectedFromMap;
   picked.forEach((g) => { if (g.seatId != null) allowed.add(String(g.seatId)); });
   picked.forEach((g) => { if (g.sectionId != null) live.add(String(g.sectionId)); });
 
-  const unfiltered = n <= 1 && range == null && !accessible;
+  const narrowed = f.kinds.length > 0 || f.accessible;
+  const unfiltered = n <= 1 && range == null && !narrowed;
   const lookup: Record<string, TicketGroup> = {};
   const offers: Record<string, TicketGroup[]> = {};
   for (const id of unfiltered ? Object.keys(base.lookup) : allowed) {
@@ -185,8 +240,8 @@ export function applyAvailability(n: number, range: PriceRange, accessible = fal
   const sections: NonNullable<SeatmapMapping["sections"]> = {};
   const hidden: Record<string, true> = {};
   for (const [sid, sec] of Object.entries(base.sections)) {
-    /* the accessibility filter greys every section without a wheelchair space, general admission included */
-    const dim = !unfiltered && (accessible || (sec.rows?.length ?? 0) > 0) && !live.has(sid);
+    /* a kind or wheelchair filter greys every section without a seat of that kind, general admission included */
+    const dim = !unfiltered && (narrowed || (sec.rows?.length ?? 0) > 0) && !live.has(sid);
     sections[sid] = dim ? { ...sec, fill: UNAVAILABLE, coverFill: UNAVAILABLE } : sec;
     /* a section the filter hides is not sold out when it has seats the filter leaves out: the hover says so */
     if (dim) {
@@ -195,35 +250,77 @@ export function applyAvailability(n: number, range: PriceRange, accessible = fal
       if (hasSeats) hidden[sid] = true;
     }
   }
-  st.setSectionFilter(unfiltered ? null : { reason: accessible ? "No wheelchair spaces" : "None at this price", hidden });
+  const reason = !narrowed ? "None at this price" : range || f.kinds.length ? "None match these filters" : "No wheelchair spaces";
+  st.setSectionFilter(unfiltered ? null : { reason, hidden });
   st.setSeatLookupTable(lookup);
   st.setSeatOffersLookupTable(offers);
   st.setData({ ...st.data, sections });
+}
+
+/* where the middle of the venue is (the average of every seat), cached for the seat table it was worked out from, so a listing can say how close to the action it is */
+let centreCache: { seats: unknown; x: number; y: number } | null = null;
+function venueCentre() {
+  const seats = useSeatmapStore.getState().data?.seats;
+  if (!seats) return { x: 0, y: 0 };
+  if (centreCache?.seats === seats) return centreCache;
+  let sx = 0, sy = 0, n = 0;
+  for (const t of Object.values(seats)) { sx += t.cx; sy += t.cy; n++; }
+  centreCache = { seats, x: n ? sx / n : 0, y: n ? sy / n : 0 };
+  return centreCache;
+}
+const distOf = (ids: string[]) => {
+  const c = venueCentre();
+  const seats = useSeatmapStore.getState().data?.seats;
+  let sx = 0, sy = 0, n = 0;
+  for (const id of ids) { const t = seats?.[id]; if (t) { sx += t.cx; sy += t.cy; n++; } }
+  return n ? Math.hypot(sx / n - c.x, sy / n - c.y) : 0;
+};
+
+/** Selects the seats, makes them clickable whatever the filter hides, and flies the map to them. */
+function takeSeats(ids: string[], sectionId?: string, refocus = true) {
+  const st = useSeatmapStore.getState();
+  if (!base) return;
+  st.resetMapSelection();
+  const lookup = { ...st.seatLookupTable };
+  ids.forEach((id) => { lookup[id] = base!.lookup[id]; });
+  st.setSeatLookupTable(lookup);
+  ids.forEach((id) => st.selectSpecificSeat(id, base!.lookup[id]));
+  if (sectionId && refocus) st.requestFocusSeats(sectionId, ids);
 }
 
 /**
  * Picks `n` seats side by side in one row, within the price range when one is given, puts them in the selection (replacing it) and zooms the map to them.
  * Returns false when no row has that many together.
  */
-export function pickTogether(n: number, range: PriceRange): boolean {
-  const st = useSeatmapStore.getState();
+export function pickTogether(n: number, range: PriceRange, f: SeatFilter = NO_FILTER): boolean {
   if (!base) return false;
   /* the tidiest fit: the shortest run that is long enough, so a row is not split into a stub */
-  const best = runsOf(n).filter((r) => inRange(r.price, range)).sort((a, b) => a.ids.length - b.ids.length)[0];
+  const best = runsOf(n, f).filter((r) => inRange(r.price, range)).sort((a, b) => a.ids.length - b.ids.length)[0];
   if (!best) return false;
   const start = Math.floor((best.ids.length - n) / 2);
-  st.resetMapSelection();
-  /* the picked seats must be clickable on the map, so they are put back in the seat table whatever the filter hides */
-  const lookup = { ...st.seatLookupTable };
-  best.ids.slice(start, start + n).forEach((id) => { lookup[id] = base!.lookup[id]; });
-  st.setSeatLookupTable(lookup);
-  best.ids.slice(start, start + n).forEach((id) => st.selectSpecificSeat(id, base!.lookup[id]));
-  if (best.sectionId) st.requestFocusSection(best.sectionId);
+  takeSeats(best.ids.slice(start, start + n), best.sectionId);
   return true;
 }
 
-/** One place to sit: a row of seats side by side at one price, with enough for the party. */
-export type Listing = { key: string; ids: string[]; price: number; section: string; row: string; sectionId?: string; seats: string };
+/** One place to sit: a row of seats side by side at one price, with enough for the party; or, for a group that cannot sit in one row, seats in two or three rows of one section. */
+export type Listing = {
+  key: string; ids: string[]; price: number; section: string; row: string; sectionId?: string; seats: string;
+  /** the kinds of seat it is (standard, resale, named offers) */
+  kinds: SeatKind[];
+  /** the name of the offer these seats are sold under, the default one included ("Standard Admission") */
+  offerName?: string;
+  /** how many seats are open in the row at this price */
+  open: number;
+  /** how far the seats are from the middle of the venue, in map units (smaller is closer) */
+  dist: number;
+  /** a blend of price and closeness, smaller is a better match */
+  score: number;
+  /** seats in several rows: each row with its seats (the group does not fit in one) */
+  parts?: { row: string; seats: string; ids: string[] }[];
+  /** the seats are exactly `ids` (nothing to slide along) */
+  exact?: boolean;
+};
+export type ListingSort = "match" | "low" | "high" | "close";
 
 /* "15–23" for a run of seat numbers, "3, 7, 9" when they are not in a row */
 export const seatRange = (nums: number[]) => {
@@ -231,33 +328,84 @@ export const seatRange = (nums: number[]) => {
   if (s.length === 0) return "";
   return s.every((v, i) => i === 0 || v === s[i - 1] + 1) ? (s.length === 1 ? String(s[0]) : `${s[0]}–${s[s.length - 1]}`) : s.join(", ");
 };
+/** the seat number printed on a seat ("2"), for drawing a row seat by seat */
+export const seatNumberOf = (id: string) => String(useSeatmapStore.getState().data?.seats?.[id]?.seatNumber ?? "");
+const numsOf = (ids: string[]) => ids.map((id) => Number(useSeatmapStore.getState().data?.seats?.[id]?.seatNumber)).filter((v) => !Number.isNaN(v));
 
-/** Every row with `n` seats side by side (at the price, when one is chosen), cheapest or dearest first. This is the list beside the map. */
-export function listingsFor(n: number, range: PriceRange, sort: "low" | "high"): Listing[] {
-  const st = useSeatmapStore.getState();
+/** how far along its row a listing's seats can slide, and the seat numbers `n` seats from `start` come to ("2–3") */
+export const slideMax = (l: Listing, n: number) => (l.exact ? 0 : Math.max(0, l.ids.length - Math.max(1, n)));
+export const seatsAt = (l: Listing, n: number, start: number) => seatRange(numsOf(l.ids.slice(start, start + Math.max(1, n))));
+
+/** Every row with `n` seats side by side (at the price, when one is chosen), in the order asked: the best match (price and closeness together), cheapest, dearest or closest to the middle. */
+export function listingsFor(n: number, range: PriceRange, sort: ListingSort, f: SeatFilter = NO_FILTER): Listing[] {
   if (!base) return [];
-  const out: Listing[] = runsOf(Math.max(1, n)).filter((r) => inRange(r.price, range)).map((r, i) => {
+  const nn = Math.max(1, n);
+  const out: Listing[] = runsOf(nn, f).filter((r) => inRange(r.price, range)).map((r) => {
     const g = base!.lookup[r.ids[0]];
     /* the seats you would get: the middle of the row, the same ones pickListing takes */
-    const start = Math.floor((r.ids.length - Math.max(1, n)) / 2);
-    const nums = r.ids.slice(start, start + Math.max(1, n)).map((id) => Number(st.data?.seats?.[id]?.seatNumber)).filter((v) => !Number.isNaN(v));
-    return { key: `${r.rowId}-${r.price}-${i}`, ids: r.ids, price: r.price, sectionId: r.sectionId, section: String(g?.sectionName || g?.sectionNumber || "?"), row: String(g?.rowName || g?.rowNumber || "?"), seats: seatRange(nums) };
+    const start = Math.floor((r.ids.length - nn) / 2);
+    const mid = r.ids.slice(start, start + nn);
+    return { key: `${r.rowId}-${r.price}-${r.ids[0]}`, ids: r.ids, price: r.price, sectionId: r.sectionId, offerName: g?.offer?.name?.trim() || undefined, section: String(g?.sectionName || g?.sectionNumber || "?"), row: String(g?.rowName || g?.rowNumber || "?"), seats: seatRange(numsOf(mid)), kinds: g ? kindsOf(g) : [], open: r.ids.length, dist: distOf(mid), score: 0 };
   });
-  return out.sort((a, b) => (sort === "low" ? a.price - b.price : b.price - a.price) || a.section.localeCompare(b.section, undefined, { numeric: true }) || a.row.localeCompare(b.row, undefined, { numeric: true }));
+  /* the best match: cheaper and closer are both better, each measured against the range this list covers */
+  const lo = (k: "price" | "dist") => Math.min(...out.map((l) => l[k])), hi = (k: "price" | "dist") => Math.max(...out.map((l) => l[k]));
+  if (out.length) {
+    const pl = lo("price"), ph = hi("price"), dl = lo("dist"), dh = hi("dist");
+    out.forEach((l) => { l.score = 0.55 * ((l.price - pl) / (ph - pl || 1)) + 0.45 * ((l.dist - dl) / (dh - dl || 1)); });
+  }
+  const tie = (a: Listing, b: Listing) => a.section.localeCompare(b.section, undefined, { numeric: true }) || a.row.localeCompare(b.row, undefined, { numeric: true });
+  return out.sort((a, b) => (sort === "match" ? a.score - b.score : sort === "low" ? a.price - b.price : sort === "high" ? b.price - a.price : a.dist - b.dist) || tie(a, b));
 }
 
-/** Puts `n` seats from the listing, in the middle of its row, into the selection (replacing it), and zooms the map to them. */
-export function pickListing(l: Listing, n: number) {
-  const st = useSeatmapStore.getState();
+/** the longest run of seats side by side that fits the filters (0 when there is none), for telling a group how many could sit together */
+export function longestRun(range: PriceRange, f: SeatFilter = NO_FILTER): number {
+  return runsOf(1, f).filter((r) => inRange(r.price, range)).reduce((m, r) => Math.max(m, r.ids.length), 0);
+}
+
+/** For a group no single row can hold: seats in two or three rows of one section at one price (the longest runs first, at least two seats in each), nearest the middle first. */
+export function splitListingsFor(n: number, range: PriceRange, f: SeatFilter = NO_FILTER): Listing[] {
+  if (!base || n < 3) return [];
+  const bySection = new Map<string, Run[]>();
+  for (const r of runsOf(2, f).filter((r) => inRange(r.price, range))) {
+    const k = `${r.sectionId ?? ""}|${r.price}`;
+    bySection.set(k, [...(bySection.get(k) ?? []), r]);
+  }
+  const out: Listing[] = [];
+  for (const [k, runs] of bySection) {
+    let left = n;
+    const take: { run: Run; count: number }[] = [];
+    for (const r of [...runs].sort((a, b) => b.ids.length - a.ids.length)) {
+      if (left <= 0 || take.length === 3) break;
+      let c = Math.min(r.ids.length, left);
+      if (left - c === 1) c -= 1;
+      if (c < 2) continue;
+      take.push({ run: r, count: c });
+      left -= c;
+    }
+    if (left > 0 || take.length < 2) continue;
+    const parts = take.map(({ run, count }) => {
+      const start = Math.floor((run.ids.length - count) / 2);
+      const ids = run.ids.slice(start, start + count);
+      const g = base!.lookup[run.ids[0]];
+      return { row: String(g?.rowName || g?.rowNumber || "?"), seats: seatRange(numsOf(ids)), ids };
+    });
+    const first = base.lookup[take[0].run.ids[0]];
+    const ids = parts.flatMap((p) => p.ids);
+    out.push({ key: `split-${k}`, ids, price: take[0].run.price, sectionId: take[0].run.sectionId, section: String(first?.sectionName || first?.sectionNumber || "?"), row: `Rows ${parts.map((p) => p.row).join(" + ")}`, seats: parts.map((p) => p.seats).join(" + "), kinds: first ? kindsOf(first) : [], open: take.reduce((a, t) => a + t.run.ids.length, 0), dist: distOf(ids), score: 0, parts, exact: true });
+  }
+  return out.sort((a, b) => a.price - b.price || a.dist - b.dist).slice(0, 12);
+}
+
+/** Puts the listing's seats into the selection (replacing it): `n` seats from `start` along its row (the middle by default), or exactly its seats for a split one; the map flies to them. */
+export function pickListing(l: Listing, n: number, start?: number, refocus = true) {
   if (!base) return;
-  const start = Math.floor((l.ids.length - n) / 2);
-  const ids = l.ids.slice(start, start + n);
-  st.resetMapSelection();
-  const lookup = { ...st.seatLookupTable };
-  ids.forEach((id) => { lookup[id] = base!.lookup[id]; });
-  st.setSeatLookupTable(lookup);
-  ids.forEach((id) => st.selectSpecificSeat(id, base!.lookup[id]));
-  if (l.sectionId) st.requestFocusSection(l.sectionId);
+  let ids = l.ids;
+  if (!l.exact) {
+    const max = slideMax(l, n);
+    const at = start == null ? Math.floor(max / 2) : Math.min(Math.max(start, 0), max);
+    ids = l.ids.slice(at, at + Math.max(1, n));
+  }
+  takeSeats(ids, l.sectionId, refocus);
 }
 
 /** The picked seats as places to sit: seats in one row are one entry ("Sec F · Row 17 · Seats 32–35"), so eight seats read as two or three lines, not eight. */

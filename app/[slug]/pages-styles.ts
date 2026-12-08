@@ -4,26 +4,34 @@
 export const PG_CSS = `
 /* primary buttons on these pages come out in the team colour; the text on them is --on-t */
 /* the team tint on library tokens applies to the page content only; the top bar and footer outside it keep the design system's own variables */
-.pg .tm-main{--on-green:var(--on-t,var(--on-photo));--h-accent:var(--t);--h-accent-foreground:var(--on-t,var(--on-photo));--h-accent-hover:color-mix(in oklab,var(--t) 84%,var(--on-t,var(--on-photo)) 16%);--h-accent-soft:color-mix(in oklab,var(--t) 16%,transparent);--h-accent-soft-hover:color-mix(in oklab,var(--t) 24%,transparent);--h-default:color-mix(in oklab,var(--t) 12%,transparent);--h-default-hover:color-mix(in oklab,var(--t) 22%,transparent);--h-border:color-mix(in srgb,var(--t2) 50%,transparent)}
+.pg .tm-main{--on-green:var(--on-t,var(--on-photo));--t-ui:oklch(from var(--t) min(l,.55) c h);--h-accent:var(--t);--h-focus:var(--t-ui);--h-accent-soft-foreground:color-mix(in oklab,var(--t-ui) 70%,var(--h-foreground) 30%);--h-accent-foreground:var(--on-t,var(--on-photo));--h-check-fg:var(--on-t,var(--on-photo));--h-accent-hover:color-mix(in oklab,var(--t) 84%,var(--on-t,var(--on-photo)) 16%);--h-accent-soft:color-mix(in oklab,var(--t) 16%,transparent);--h-accent-soft-hover:color-mix(in oklab,var(--t) 24%,transparent);--h-default:color-mix(in oklab,var(--t) 12%,transparent);--h-default-hover:color-mix(in oklab,var(--t) 22%,transparent);--h-border:color-mix(in srgb,var(--t2) 50%,transparent)}
+:root[data-nt=dark] .pg .tm-main{--t-ui:oklch(from var(--t) max(l,.68) c h)}
+/* the team colour used for icons and focus rings is pulled to a lightness that keeps 3:1 against the page (WCAG non-text contrast): a pale team colour darkens on light pages, a dark one lightens on dark pages; text on the solid colour keeps using --on-t */
 /* the top nav and the stage's Get tickets button stay in the Blocktickets green on every page; only the rest of the page leans to the team colour */
 .pg .tm-cut{--on-green:var(--navy);--h-accent:var(--green);--h-accent-foreground:var(--navy);--h-accent-hover:color-mix(in oklab,var(--green) 90%,var(--navy) 10%)}
 .pg [data-slot=button]{color:var(--button-fg)}
 .pg ::selection{background:color-mix(in srgb,var(--t2) 45%,transparent)}
 .pg-page{padding-top:100px;padding-bottom:72px}
 @media(min-width:960px){.pg-page{padding-top:112px}}
-@media(max-width:959px){.pg-page.has-bar{padding-bottom:calc(112px + env(safe-area-inset-bottom))}}
+/* the floating bar clears the END of the page (the footer's last line), not the content above it, so there is no blank band between them */
+@media(max-width:959px){.pg-page.has-bar{padding-bottom:0}.pg:has([data-slot=dock-bar]){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
 
 /* the head: a back button, the crest (or the venue plate), one title, the facts */
-.pg-head{display:grid;gap:8px;margin-bottom:clamp(14px,2vw,20px)}
+.pg-head{display:grid;gap:clamp(16px,2vw,24px);margin-bottom:clamp(14px,2vw,20px)}
 .pg-head-row{display:flex;align-items:center;gap:clamp(16px,3vw,28px)}
 .pg-mark{flex:none;width:clamp(64px,7vw,88px);rotate:-5deg;transition:rotate .4s var(--land)}
 .pg-mark img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 0 0 3px var(--on-photo),0 12px 28px color-mix(in srgb,var(--shade) 35%,transparent)}
 @media(hover:hover) and (pointer:fine){.pg-head:hover .pg-mark{rotate:2deg}}
 .pg-h1{margin:0;font-size:clamp(30px,4.6vw,56px);line-height:1;letter-spacing:-.045em;font-weight:500;text-wrap:balance;overflow-wrap:anywhere}
-.pg-flex .pg-h1{font-size:clamp(24px,3vw,36px)}
-.pg-flex .pg-head{margin-bottom:clamp(24px,3.5vw,44px)}
-.pg-flex .pg-two{gap:clamp(20px,3vw,32px)}
-.pg-flex .pg-vis{gap:clamp(16px,2vw,24px)}
+.pg-flex .pg-h1,.pg-pack .pg-h1,.pg-pass .pg-h1,.pg-checkout .pg-h1{font-size:clamp(24px,3vw,36px)}
+.pg-flex .pg-head,.pg-pack .pg-head,.pg-pass .pg-head,.pg-checkout .pg-head{margin-bottom:clamp(24px,3.5vw,44px)}
+.pg-flex .pg-two,.pg-pack .pg-two,.pg-pass .pg-two,.pg-checkout .pg-two{gap:clamp(20px,3vw,32px)}
+.pg-flex .pg-vis,.pg-pack .pg-vis,.pg-pass .pg-vis,.pg-checkout .pg-vis{gap:clamp(16px,2vw,24px)}
+/* on a desktop screen the whole scene and the whole buy card fit in the window: the fan takes the height the screen has to spare (about 100svh less the nav, head and games) */
+.pg-flex .pg-fan{--fh:clamp(170px,26svh,220px);height:var(--fh);--cw:calc((var(--fh) - 36px) * .7)}
+.pg-count{display:flex;align-items:baseline;justify-content:center;gap:.3em;margin:0;font-size:14px;line-height:1.2;color:var(--ink2);font-variant-numeric:tabular-nums}
+.pg-count-n{font-size:inherit;font-weight:500;color:var(--h-foreground)}
+@media(min-width:960px){.pg-flex .pg-fan{--fh:clamp(180px,calc(100svh - 520px),240px)}.pg-flex .pg-vis{gap:clamp(12px,1.6vw,20px)}}
 @media(min-width:960px){.pg-flex .pg-two{gap:clamp(24px,2.4vw,36px)}}
 .pg-facts{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0;font-size:15px;line-height:1.4;color:var(--ink2)}
 .pg-facts span{display:inline-flex;align-items:center;gap:8px}
@@ -77,11 +85,6 @@ export const PG_CSS = `
 .pg-games thead th{position:sticky;top:0;z-index:2}
 
 /* a bar that pins the action to the bottom on phones */
-.pg-bar{position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 16px;border-radius:22px;--glass-shadow:0 1px 2px 0 rgb(0 0 0 / .02),0 10px 28px -12px rgb(0 0 0 / .08)}
-.pg-bar div{display:grid;line-height:1.15}
-.pg-bar b{font-size:18px;font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
-.pg-bar small{font-size:12.5px;line-height:1.3;color:var(--ink2)}
-@media(min-width:960px){.pg-bar{display:none}}
 
 /* ---- flex packs: the fan that deals, and the games a voucher can be spent on ---- */
 .pg-vis{container:pgv/inline-size;position:relative;display:grid;gap:12px;padding:12px 12px 16px;border-radius:28px;overflow:hidden;background:radial-gradient(90% 60% at 50% 55%,color-mix(in srgb,var(--t) 26%,transparent),transparent 75%),var(--paper2)}
@@ -98,6 +101,7 @@ export const PG_CSS = `
 /* a game you can spend a voucher on: crest and game; a tap stamps it Spent */
 .pg-game{grid-template-columns:auto minmax(0,1fr);align-items:stretch;min-height:80px;border-radius:20px;overflow:hidden;text-align:left}
 .pg-game-crest{display:grid;place-items:center;padding:12px 2px 12px 16px}
+.pg-game-crest b{display:grid;place-items:center;width:60px;aspect-ratio:1;rotate:-5deg;border-radius:9px;background:var(--t);color:var(--on-t);font-size:18px;font-weight:700;letter-spacing:-.02em;box-shadow:0 0 0 2px var(--on-photo)}
 .pg-game-crest img{display:block;width:60px;height:auto;rotate:-5deg;border-radius:9px;box-shadow:0 0 0 2px var(--on-photo),0 6px 14px color-mix(in srgb,var(--shade) 35%,transparent);transition:transform .35s var(--land),filter .3s}
 .pg-game-t{display:grid;align-content:center;gap:2px;min-width:0;padding:10px 14px}
 .pg-game-t b{font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.2;overflow-wrap:anywhere}
@@ -114,7 +118,7 @@ export const PG_CSS = `
   .pg-games{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
   .pg-games .pg-game{grid-template-columns:minmax(0,1fr);height:auto!important;min-height:0!important;text-align:center}
   .pg-game-crest{padding:20px 16px 2px}
-  .pg-game-crest img{width:72px}
+  .pg-game-crest img,.pg-game-crest b{width:72px}
   .pg-game-t{justify-items:center;text-align:center;padding:10px 14px 16px;gap:3px}
     .pg-fan{height:clamp(220px,30svh,250px)}
   .pg-fan{--cw:clamp(104px,10vw,124px)}
@@ -227,4 +231,32 @@ export const PG_CSS = `
 
 /* the full-screen seat page brings its own top bar, so the site's bar steps aside while it is open */
 html[data-season-scene] .n-nav,html[data-season-scene] header.un{display:none}
+
+/* ---- package and access pass detail: the print, the included games ---- */
+.pg-pic{display:grid;place-items:center;padding:clamp(12px,2vw,24px) 12px 4px}
+.pg-pic-frame{width:min(100%,380px);aspect-ratio:4 / 3;rotate:-2.5deg;border-radius:20px;overflow:hidden;background:color-mix(in srgb,var(--t) 22%,var(--paper2));box-shadow:0 0 0 3px var(--on-photo),0 18px 40px color-mix(in srgb,var(--shade) 40%,transparent);transition:rotate .5s var(--land)}
+.pg-pic-frame img{display:block;width:100%;height:100%;object-fit:cover}
+@media(hover:hover) and (pointer:fine){.pg-vis:hover .pg-pic-frame{rotate:1.5deg}}
+@media(min-width:960px){.pg-pic-frame{width:min(100%,clamp(240px,calc((100svh - 540px) * 1.6),380px))}}
+.pg-sub{margin:0;padding-inline:4px;font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--ink2)}
+.pg-evs{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+@media(min-width:960px){.pg-evs{max-height:clamp(136px,calc(100svh - 640px),360px);overflow-y:auto;overscroll-behavior:contain;padding:2px}}
+.pg-ev{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px;padding:10px 16px 10px 10px;border-radius:20px;background:color-mix(in srgb,var(--t) 12%,var(--paper2))}
+.pg-ev-d{display:grid;place-items:center;align-content:center;width:56px;aspect-ratio:1;border-radius:14px;background:var(--t);color:var(--on-t);line-height:1.05;text-align:center}
+.pg-ev-d small{font-size:13px;font-weight:600;opacity:.85}
+.pg-ev-d b{font-size:22px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.pg-ev-t{display:grid;gap:2px;min-width:0}
+.pg-ev-t b{font-size:16px;font-weight:600;letter-spacing:-.02em;line-height:1.25;overflow-wrap:anywhere}
+.pg-ev-t span{font-size:14px;line-height:1.3;color:var(--ink2);font-variant-numeric:tabular-nums}
+
+/* phones: the games are a swipe row (native scroll with snap points, the next one peeking in), so the pack picker is not pushed a screen down the page */
+@container pgv (max-width:599px){
+  .pg-games{display:flex;gap:8px;margin-inline:-12px;padding-inline:12px;padding-bottom:2px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:12px;scrollbar-width:none}
+  .pg-games::-webkit-scrollbar{display:none}
+  .pg-games>span{flex:0 0 min(82%,320px);scroll-snap-align:start}
+}
+/* controls are not content: holding a finger on one must not select its label or raise the copy callout; the price, names and descriptions stay selectable */
+.pg [data-slot=button],.pg [role=radio],.pg [role=tab],.pg [data-slot=radio-field],.pg [data-slot=number-stepper] button,.pg-game,[data-slot=dock-bar]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+@keyframes fr-grow{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){[style*="fr-grow"]{animation:none}}
 `;

@@ -15,6 +15,7 @@ import { StatusMark } from "@/components/ui/status-mark";
 import { After, BigAmount, CountUp, FlowContext, FlowShell, SeatPicker, StubCard, Terms, Tracker, splitSeat } from "@/components/organisms/WalletFlow";
 import { demoLog, ticketsFor, type WalletEvent } from "@/lib/walletDemo";
 import { MAX_ASKING, MAX_ASKING_TEXT } from "@/lib/walletUtils";
+import { failure, live, sellTickets } from "@/lib/walletLive";
 
 const FACE = 24;
 const FEE = 0.1;
@@ -47,6 +48,14 @@ export default function WalletSellDialog({
   const toReview = () => { setTouched(true); if (!priceError) setStep(3); };
   const list = () => {
     setBusy(true); setError(null);
+    if (live.on) {
+      /* signed in: the real listing */
+      sellTickets(event, sel, price ?? 0).then(
+        () => { setBusy(false); onListed(sel.map((no) => ({ seat: tickets.find((k) => k.no === no)?.seat ?? no, price: price ?? 0 }))); setStep(4); },
+        (e) => { setBusy(false); setError(failure(e, "We couldn't list those tickets. Please try again.")); },
+      );
+      return;
+    }
     setTimeout(() => {
       setBusy(false);
       const fail = price === 666;

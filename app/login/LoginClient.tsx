@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Label } from "@/components/atoms/form";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
-import { Spinner } from "@/components/ui/spinner";
+import { Loader } from "@/components/ui/loader";
 import { Check } from "@phosphor-icons/react";
 import { DateField } from "@/components/ui/date-field";
 import { Kbd } from "@/components/ui/kbd";
@@ -15,7 +15,7 @@ import Button from "@/components/atoms/Button";
 import TicketWall from "./TicketWall";
 import { completeDomains, suggestEmail } from "./emailTypo";
 import ThemeSwitch from "./ThemeSwitch";
-import { ArrowRight } from "@/components/atoms/icons";
+import { ArrowLeft, ArrowRight } from "@/components/atoms/icons";
 import {
   verifyUser,
   verifyCode,
@@ -24,6 +24,9 @@ import {
 } from "@/lib/api";
 import { setSession, getLastKnown, isLoggedIn, type AuthSession } from "@/lib/auth";
 import { namePatternMatch } from "@/lib/helpers";
+import { DEMO_TEAMS, copyFor, teamVars } from "@/lib/teamProfile";
+import { TEAMS } from "@/app/[slug]/teams";
+import TeamWall from "./TeamWall";
 import { COPY, blurDob, blurEmail, blurName, blurPhone, checkDob, checkEmail, checkName, checkPhone, noVerdict, normalizeEmail, statusOf, withRetry } from "./validation";
 
 const CODE_LENGTH = 6;
@@ -63,7 +66,7 @@ export default function LoginClient() {
   // Landing on the login page means signed out: clear the demo session.
   useEffect(() => { document.cookie = "bt-session=; path=/; max-age=0; samesite=lax"; }, []);
   const [choice, setChoice] = useState<Choice>("email");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(process.env.NEXT_PUBLIC_DEMO === "true" ? "jordan.reyes@gmail.com" : ""); // the client demo has the sample buyer ready
   const [phoneNumber, setPhoneNumber] = useState<string | undefined>();
   const [code, setCode] = useState<string[]>(Array(CODE_LENGTH).fill(""));
   const [firstName, setFirstName] = useState("");
@@ -81,15 +84,7 @@ export default function LoginClient() {
   const [done, setDone] = useState(false);
 
   // phones get the medium control sizes (the page switches at the same 640px as the glass sheet in styles.ts)
-  const [compact, setCompact] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 639px)");
-    const read = () => setCompact(mq.matches);
-    read();
-    mq.addEventListener("change", read);
-    return () => mq.removeEventListener("change", read);
-  }, []);
-  const sz = compact ? "md" : "lg";
+  const sz = "lg"; /* lg field and button on every screen size, phone included */
 
   const setErr = (k: string, msg: string | null) => setErrs((e) => ({ ...e, [k]: msg }));
   const setApiErr = (k: string, msg: string | null) => setApiErrs((e) => ({ ...e, [k]: msg }));
@@ -245,14 +240,22 @@ export default function LoginClient() {
   const nameOk = (value: string) =>
     !value || new RegExp(namePatternMatch).test(value);
 
+  /* a team account's sign-in: the same email and code, worded for the team (the way in from a link, or from the line under the form) */
+  const teamLogin = !!fromParam && fromParam.startsWith("/my-tickets");
+  const loginTeam = teamLogin ? (new URLSearchParams(fromParam.split("?")[1] ?? "").get("team") ?? DEMO_TEAMS[0]) : null;
+  const teamName = loginTeam ? TEAMS[loginTeam]?.name : undefined;
   const headline =
-    step === 0
+    step === 0 && loginTeam
+      ? copyFor(loginTeam).welcome
+      : step === 0
       ? "Your seat\u2019s waiting."
       : step === 1
         ? choice === "email" ? "Check your inbox." : "Check your phone."
         : done ? "You\u2019re in." : "Almost seated.";
   const subline =
-    step === 0
+    step === 0 && teamName
+      ? `Log in with the email on your ${teamName} account. Same email as your Blocktickets account, no password, just a code.`
+      : step === 0
       ? "Log in for your tickets, transfers and wallet. No password, just a code."
       : step === 1
         ? "One code and you\u2019re through."
@@ -266,15 +269,22 @@ export default function LoginClient() {
   };
 
   return (
-    <div className="lg-wrap">
-      <section className="lg-stage" data-done={done ? "1" : "0"}>
-        <TicketWall />
+    <div className="lg-wrap" data-team-vars={loginTeam ? "" : undefined} style={loginTeam ? teamVars(loginTeam) : undefined}>
+      <section className="lg-stage" data-step={step} data-done={done ? "1" : "0"} data-team={loginTeam ? "1" : undefined}>
+        {loginTeam && TEAMS[loginTeam] ? <TeamWall slug={loginTeam} /> : <TicketWall />}
+        {loginTeam && TEAMS[loginTeam] ? (
+          <a href={`/${loginTeam}`} className="lg-logo lg-logo-team" aria-label={TEAMS[loginTeam].name}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={TEAMS[loginTeam].logo} alt="" />
+          </a>
+        ) : (
         <a href="/browse" className="lg-logo" aria-label="blocktickets home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/blocktickets-logo.svg" alt="blocktickets" className="lg-logo-d" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/blocktickets-logo-navy.svg" alt="" aria-hidden className="lg-logo-l" />
         </a>
+        )}
 
         <div className="lg-main" aria-live="polite">
           <h1 key={headline} className="lg-h1 lg-in">{headline}</h1>
@@ -285,7 +295,7 @@ export default function LoginClient() {
               <div key="done" className="lg-done lg-in" style={{ animationDelay: "160ms" }} role="status">
                 <span className="grid size-14 place-items-center rounded-full bg-h-success text-black"><Check weight="bold" className="size-7" /></span>
                 <p className="text-lg text-h-muted">Welcome{firstName.trim() ? `, ${firstName.trim()}` : ""}.</p>
-                <span className="flex items-center gap-2 text-sm text-h-muted"><Spinner size="sm" /> Taking you to your seat</span>
+                <Loader state="connecting" size="sm" caption label="Taking you to your seat" />
               </div>
             ) : (
             <div key={`${step}-${choice}`} className="lg-in" style={{ animationDelay: "160ms" }}>
@@ -300,7 +310,7 @@ export default function LoginClient() {
                     onChange={(e) => { setEmail(e.target.value); edited("email"); }}
                     onBlur={(e) => { setFocused(null); setErr("email", blurEmail(e.target.value)); }} />
                     {ghost && (
-                      <span aria-hidden className={`lg-ghost ${compact ? "px-3 text-base" : "px-4 text-lg"}`}>
+                      <span aria-hidden className={`lg-ghost px-4 text-lg`}>
                         <span className="invisible">{email}</span>
                         <span className="lg-ghost-s" onMouseDown={(e) => e.preventDefault()} onClick={acceptGhost}>{ghost}</span>
                       </span>
@@ -351,7 +361,7 @@ export default function LoginClient() {
                         <button type="button" disabled={isSaving} onClick={() => void resend()} className="font-semibold text-foreground underline underline-offset-4">send a new code</button></>
                     )}
                   </p>
-                  <div className="lg-center"><Button type="button" variant="ghost" size="md" onClick={back}>← Back</Button></div>
+                  <div className="lg-center"><Button type="button" variant="ghost" size="md" onClick={back}><ArrowLeft /> Back</Button></div>
                 </>
               )}
 
@@ -405,7 +415,7 @@ export default function LoginClient() {
                   <Button type="submit" size={sz} className="mt-5 w-full disabled:cursor-not-allowed disabled:opacity-40" disabled={isSaving}>
                     {isSaving ? "Signing up…" : "Continue"} <ArrowRight />
                   </Button>
-                  <div className="lg-center"><Button type="button" variant="ghost" size="md" onClick={back}>← Back</Button></div>
+                  <div className="lg-center"><Button type="button" variant="ghost" size="md" onClick={back}><ArrowLeft /> Back</Button></div>
                 </form>
               )}
             </div>
@@ -416,7 +426,10 @@ export default function LoginClient() {
         <div className="lg-bottom">
           <p className="lg-foot text-[13px] text-h-muted">
             {done ? null : (
-              <span>By continuing you agree to the blocktickets <Link href="/terms-conditions" showAnchorIcon className="text-h-muted">terms</Link> and <Link href="/privacy-policy" showAnchorIcon className="text-h-muted">privacy policy</Link>.</span>
+              <>
+                {step === 0 && DEMO_TEAMS.length > 0 && <span className="block pb-1">{teamLogin ? <>Not a team member? <Link href="/login" className="text-h-muted">Log in to Blocktickets</Link>.</> : <>Season ticket holder? <Link href={`/login?from=${encodeURIComponent("/my-tickets/")}`} className="text-h-muted">Log in to your team account</Link>.</>}</span>}
+                <span>By continuing you agree to the blocktickets <Link href="/terms-conditions" showAnchorIcon className="text-h-muted">terms</Link> and <Link href="/privacy-policy" showAnchorIcon className="text-h-muted">privacy policy</Link>.</span>
+              </>
             )}
           </p>
           <ThemeSwitch />

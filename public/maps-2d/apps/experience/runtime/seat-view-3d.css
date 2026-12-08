@@ -36,15 +36,6 @@
 .bt-sv-eyebrow { display: inline-block; padding: 2px 8px; border-radius: 16px; background: var(--h-accent-selected); color: var(--h-accent-foreground); font: 500 12px/16px var(--bt-sans); }
 .bt-sv-head h2 { margin: 8px 0 2px; font: 500 24px/28px var(--bt-sans); letter-spacing: -0.01em; color: var(--h-foreground); }
 .bt-sv-head p { margin: 0; color: var(--h-muted); }
-.bt-sv-mini { flex: none; width: 88px; height: 66px; overflow: visible; }
-.bt-sv-mini path { fill: color-mix(in oklab, var(--h-foreground) 14%, transparent); stroke: none; }
-.bt-sv-mini path[data-current] { fill: var(--h-accent); stroke: none; }
-.bt-sv-mini .bt-sv-mini-surface { fill: none; stroke: var(--h-muted); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.bt-sv-mini .bt-sv-mini-cone { fill: url(#bt-sv-beam); stroke: none; }
-.bt-sv-beam0 { stop-color: var(--h-foreground); stop-opacity: .5; }
-.bt-sv-beam1 { stop-color: var(--h-foreground); stop-opacity: 0; }
-.bt-sv-mini .bt-sv-mini-halo { fill: var(--h-foreground); fill-opacity: .14; stroke: none; }
-.bt-sv-mini circle { fill: var(--h-foreground); stroke: var(--h-background); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .bt-sv-stats { display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--h-separator); }
 .bt-sv-stats > div { display: grid; gap: 2px; padding: 12px 12px 12px 0; }
 .bt-sv-stats > div + div { padding-left: 12px; border-left: 1px solid var(--h-separator); }
@@ -68,8 +59,6 @@
 .bt-sv-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
 .bt-sv-actions button { height: 40px; padding: 0 16px; border: 0; border-radius: 36px; font: 500 14px/20px var(--bt-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background-color 150ms var(--e-out), scale 150ms var(--e-out); }
 .bt-sv-actions button:active { scale: .97; }
-.bt-sv-secondary { background: var(--h-default); color: var(--h-foreground); }
-.bt-sv-secondary:hover { background: var(--h-default-hover); }
 .bt-sv-primary { background: var(--h-accent); color: var(--h-accent-foreground); }
 .bt-sv-primary:hover { background: var(--h-accent-hover); }
 .bt-seatview button:focus-visible { outline: 2px solid var(--h-accent); outline-offset: 2px; }
@@ -98,3 +87,129 @@
 @keyframes bt-chrome-back { from { opacity: 0; } }
 .bt-back > :not(.bt-seatview):not(#canvas-host) { animation: bt-chrome-back 260ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .bt-back > * { animation: none !important; } }
+
+/* 2026-11-30 the view in the site's own look: neutral glass over the picture (the same on a light page and a dark one: it floats over a dark scene), the team colour for the one main
+   button and for the ring of a chosen ticket type, and green only where green means "your seats" (the seats in the scene, the dot, the chosen seat in the switch). */
+.bt-seatview { --sv-brand: var(--team-strong, #c8102e); --sv-on: var(--team-ink, #fff); --sv-pick: #97dd62; --sv-glass: rgb(16 18 22 / .62); --sv-edge: rgb(255 255 255 / .16); }
+body.bt-map-dark .bt-seatview, html.bt-map-dark .bt-seatview { --sv-brand: var(--team-strong-dark, var(--team-strong, #ff4d5e)); --sv-on: var(--team-ink-dark, #fff); }
+.bt-seatview .bt-sv-back, .bt-seatview .bt-sv-where { background: var(--sv-glass); color: #fff; box-shadow: inset 0 0 0 1px var(--sv-edge); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); }
+.bt-seatview .bt-sv-back { width: 40px; height: 40px; }
+.bt-seatview .bt-sv-back:hover { background-color: rgb(255 255 255 / .12); }
+.bt-seatview .bt-sv-where { border-radius: 18px; min-height: 36px; padding: 0 13px 0 11px; gap: 7px; box-sizing: border-box; background: rgb(16 18 22 / .46); font: 500 13px/18px var(--bt-sans); color: rgb(255 255 255 / .92); box-shadow: none; }
+.bt-seatview .bt-sv-where i { width: 7px; height: 7px; background: var(--sv-pick); }
+.bt-seatview .bt-sv-top { top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; }
+
+/* the seat chip, in the line with the seat numbers: tap it and the view moves to the next picked seat */
+.bt-sv-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.bt-sv-next { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 6px 0 11px; border: 0; border-radius: 14px; background: var(--h-default); color: var(--h-foreground); font: 500 13px/20px var(--bt-sans); cursor: pointer; transition: background-color 150ms var(--e-out), scale 150ms var(--e-out); }
+.bt-sv-next:hover { background: var(--h-default-hover); }
+.bt-sv-next:active { scale: .96; }
+.bt-seatview .bt-sv-head h2 { margin: 6px 0 2px; font: 600 20px/24px var(--bt-sans); letter-spacing: -0.015em; }
+.bt-seatview .bt-sv-sheet { border-radius: 28px; }
+.bt-seatview .bt-sv-eyebrow { background: var(--h-default); color: var(--h-foreground); }
+.bt-seatview .bt-sv-actions { grid-template-columns: auto minmax(0, 1fr); }
+.bt-seatview .bt-sv-primary { background: var(--sv-brand); color: var(--sv-on); }
+.bt-seatview .bt-sv-primary:hover { background: color-mix(in oklab, var(--sv-brand) 88%, var(--sv-on)); }
+.bt-seatview .bt-sv-offer.is-chosen { box-shadow: 0 0 0 2px var(--sv-brand); }
+.bt-seatview .bt-sv-offer.is-chosen i { background: var(--sv-brand); color: var(--sv-on); }
+.bt-seatview button:focus-visible { outline-color: var(--sv-brand); }
+@media (max-width: 640px) { .bt-seatview .bt-sv-sheet { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); } }
+
+/* the section preview in the sheet: the same drawing and colours as the page's section pictures (the team colour for the section, quiet grey for the rest, the surface as the map draws it,
+   a beam toward the middle and a pulsing light where the seat is), a little bigger than before, in the same rounded frame */
+.bt-sv-mini { flex: none; width: 120px; aspect-ratio: 16 / 9; } /* no frame or fill: only the sections, the surface and the beam */
+.bt-sv-mini .bt-loc { display: block; width: 100%; height: 100%; }
+.bt-seatview .bt-loc-sec { fill: color-mix(in oklab, var(--h-foreground) 13%, transparent); stroke: color-mix(in oklab, var(--h-foreground) 4%, var(--h-background)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+body.bt-map-dark .bt-seatview .bt-loc-sec, html.bt-map-dark .bt-seatview .bt-loc-sec { fill: color-mix(in oklab, var(--h-foreground) 26%, transparent); stroke: color-mix(in oklab, var(--h-foreground) 6%, var(--h-background)); }
+.bt-seatview .bt-loc-sec[data-current], body.bt-map-dark .bt-seatview .bt-loc-sec[data-current], html.bt-map-dark .bt-seatview .bt-loc-sec[data-current] { fill: var(--sv-brand); }
+.bt-seatview .bt-loc-ice { fill: var(--h-background); stroke: color-mix(in oklab, var(--h-foreground) 26%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.bt-seatview .bt-loc-surface { display: none; } /* the map's own playing-surface drawing needs its page styles; here the surface is a plain light shape, as the page's section pictures show it */
+.bt-seatview .bt-loc-ice, .bt-seatview .bt-loc-ice.bt-loc-edge { fill: #f6f8fa; stroke: color-mix(in oklab, #000 18%, #f6f8fa); }
+.bt-seatview .bt-loc-b0 { stop-color: var(--sv-brand); stop-opacity: .55; }
+.bt-seatview .bt-loc-bm { stop-color: var(--sv-brand); stop-opacity: .6; }
+.bt-seatview .bt-loc-b1 { stop-color: var(--sv-brand); stop-opacity: 0; }
+.bt-seatview .bt-loc-halo { fill: var(--sv-brand); opacity: 0; transform-box: fill-box; transform-origin: center; animation: bt-loc-pulse 2.4s cubic-bezier(.16,1,.3,1) infinite; }
+.bt-seatview .bt-loc-halo-2 { animation-delay: 1.2s; }
+.bt-seatview .bt-loc-dot { fill: var(--h-foreground); stroke: var(--h-background); }
+@media (prefers-reduced-motion: reduce) { .bt-seatview .bt-loc-halo { animation: none; } }
+/* buttons at the library's md size (40px) */
+.bt-seatview .bt-sv-actions button { height: 40px; border-radius: 20px; font-weight: 500; }
+
+
+/* 2026-11-30 the view's chrome, second pass. Top: one centred pill ("View from seat 13") that carries the arrows between the picked seats, no dot. Bottom card: the seating information only, then the
+   buttons in one row (Back as a round arrow beside the main button), so Back is in one place and the seats are named once. */
+.bt-seatview .bt-sv-top { justify-content: center; }
+.bt-seatview .bt-sv-where { padding: 0 14px; gap: 0; min-height: 36px; font: 500 13px/18px var(--bt-sans); }
+.bt-seatview .bt-sv-where:has(.bt-sv-step:not([hidden])) { padding: 0 3px; }
+.bt-seatview .bt-sv-where > span { padding: 0 8px; }
+.bt-seatview .bt-sv-where:not(:has(.bt-sv-step:not([hidden]))) > span { padding: 0; }
+.bt-sv-step[hidden] { display: none; }
+.bt-sv-step { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; transition: background-color 150ms var(--e-out), scale 150ms var(--e-out); }
+.bt-sv-step:hover { background: rgb(255 255 255 / .14); }
+.bt-sv-step:active { scale: .92; }
+.bt-seatview .bt-sv-sheet { gap: 14px; padding: 16px; }
+.bt-seatview .bt-sv-head { align-items: center; gap: 14px; }
+.bt-seatview .bt-sv-eyebrow { padding: 3px 9px; font: 500 12px/16px var(--bt-sans); }
+.bt-seatview .bt-sv-head h2 { margin: 8px 0 3px; font: 600 20px/24px var(--bt-sans); letter-spacing: -0.015em; }
+.bt-seatview .bt-sv-sub { margin: 0; font: 400 13px/18px var(--bt-sans); color: var(--h-muted); }
+.bt-seatview .bt-sv-actions { display: flex; gap: 8px; }
+.bt-seatview .bt-sv-actions .bt-sv-primary { flex: 1; min-width: 0; }
+.bt-seatview .bt-sv-actions .bt-sv-back { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--h-default); color: var(--h-foreground); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.bt-seatview .bt-sv-actions .bt-sv-back:hover { background: var(--h-default-hover); }
+
+/* 2026-11-30 third pass on the view's card and locator. One calm dark glass card: a handle (pull the card down and the view goes back to the map), the place in plain words, the seat, a bigger
+   locator with no box round it (grey sections, the playing surface, and the focal point, nothing else), then the buttons. */
+.bt-seatview .bt-sv-sheet { gap: 12px; padding: 6px 16px 16px; border-radius: 28px; color: #fff; background: rgb(22 24 29 / .8); -webkit-backdrop-filter: blur(20px) saturate(1.2); backdrop-filter: blur(20px) saturate(1.2); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
+.bt-sv-grab { justify-self: center; position: relative; width: 38px; height: 4px; margin: 4px 0 2px; border-radius: 4px; background: rgb(255 255 255 / .3); touch-action: none; }
+.bt-sv-grab::before { content: ""; position: absolute; inset: -12px -28px; }
+.bt-seatview .bt-sv-head { touch-action: none; align-items: center; gap: 8px; }
+.bt-seatview .bt-sv-eyebrow { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px 0 10px; border-radius: 999px; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18); color: #fff; font: 500 13px/1 var(--bt-sans); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.bt-seatview .bt-sv-eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sv-brand); }
+.bt-seatview .bt-sv-head h2 { margin: 8px 0 3px; color: #fff; font: 600 22px/26px var(--bt-sans); letter-spacing: -0.02em; }
+.bt-seatview .bt-sv-row { display: block; margin-top: 1px; color: rgb(255 255 255 / .85); font: 500 15px/20px var(--bt-sans); letter-spacing: 0; }
+.bt-seatview .bt-sv-sub { color: rgb(255 255 255 / .75); }
+.bt-seatview .bt-sv-mini { width: 112px; aspect-ratio: 16 / 10; box-sizing: border-box; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.bt-seatview .bt-sv-mini svg .bt-loc-sec { fill: rgb(255 255 255 / .26) !important; stroke: none !important; }
+.bt-seatview .bt-sv-mini svg .bt-loc-sec[data-current] { fill: color-mix(in oklab, var(--sv-brand) 85%, #fff) !important; filter: none; }
+.bt-seatview .bt-sv-mini svg .bt-loc-dot { fill: #fff; stroke: var(--sv-brand); stroke-width: 2; }
+.bt-seatview .bt-sv-actions .bt-sv-back { background: rgb(255 255 255 / .12); color: #fff; }
+.bt-seatview .bt-sv-actions .bt-sv-back:hover { background: rgb(255 255 255 / .2); }
+.bt-seatview .bt-sv-actions button { height: 44px; border-radius: 22px; }
+.bt-seatview .bt-sv-actions .bt-sv-back { width: 44px; height: 44px; }
+
+/* "Drag to look around": a small glass pill that follows the page's light or dark (dark glass over a dark map, frosted white over a light one); its arrows drift a little side to side, and the pill breathes, slowly */
+.bt-seatview .bt-sv-hint { gap: 8px; padding: 9px 16px 9px 12px; border-radius: 999px; font: 500 13px/18px var(--bt-sans); background: rgb(255 255 255 / .74); color: #14161a; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08), 0 10px 28px -12px rgb(0 0 0 / .45); -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); }
+body.bt-map-dark .bt-seatview .bt-sv-hint, html.bt-map-dark .bt-seatview .bt-sv-hint { background: rgb(16 18 22 / .52); color: rgb(255 255 255 / .94); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 10px 28px -12px rgb(0 0 0 / .6); }
+.bt-seatview[data-ready="true"] .bt-sv-hint:not([data-gone="true"]) { animation: bt-sv-breathe 3.6s ease-in-out infinite; }
+.bt-seatview[data-ready="true"] .bt-sv-hint:not([data-gone="true"]) svg { animation: bt-sv-drift 2.4s ease-in-out infinite; }
+@keyframes bt-sv-breathe { 0%, 100% { scale: 1; } 50% { scale: 1.035; } }
+@keyframes bt-sv-drift { 0%, 100% { translate: 0 0; } 30% { translate: -3px 0; } 70% { translate: 3px 0; } }
+@media (prefers-reduced-motion: reduce) { .bt-seatview .bt-sv-hint, .bt-seatview .bt-sv-hint svg { animation: none !important; } }
+.bt-seatview .bt-sv-row { display: block; margin-top: 2px; color: rgb(255 255 255 / .8); font: 500 15px/20px var(--bt-sans); letter-spacing: 0; }
+@media (max-width: 420px) { .bt-seatview .bt-sv-mini { width: 108px; } .bt-seatview .bt-sv-head h2 { font-size: 20px; line-height: 24px; } }
+
+/* 2026-11-30 inside a page with its own side sheet (a wide screen), the card would only repeat what the sheet beside it says (section, row, seats, price, Continue). So there it shrinks to what the sheet
+   does not have: a round Back and the locator (where in the building you are looking from), floating on the picture with no card. */
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-sheet { display: flex; flex-direction: row-reverse; align-items: flex-end; justify-content: flex-end; gap: 12px; width: auto; max-width: none; left: 16px; right: auto; padding: 0; background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-sheet :is(.bt-sv-grab, .bt-sv-offers, .bt-sv-primary, .bt-sv-secondary, .bt-sv-head > div:first-child) { display: none; }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-actions { display: block; }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-actions .bt-sv-back { background: var(--sv-glass); box-shadow: inset 0 0 0 1px var(--sv-edge); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-mini { width: 176px; filter: drop-shadow(0 3px 10px rgb(0 0 0 / .45)); }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-mini svg .bt-loc-sec { fill: rgb(22 24 29 / .55) !important; }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-mini svg .bt-loc-sec[data-current] { fill: var(--sv-brand) !important; }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-head { display: none; } /* the page's own carousel shows the locator while the view is open */
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-actions { display: none; } /* and the page's own button (the library's) takes you back to the map */
+/* with the page's side sheet folded away there is no carousel to show the plan, so the locator floats at the left corner */
+body.player-only.host-mode.host-nosheet:not(.host-phone) .bt-seatview .bt-sv-head { display: flex; position: absolute; left: 16px; bottom: 0; }
+
+/* a wide screen: Back is a pill at the bottom centre that says where it goes; on a phone it stays the round arrow beside Continue */
+.bt-sv-back-label { display: none; }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-sheet { left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); justify-content: center; }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-actions .bt-sv-back { width: auto; height: 44px; gap: 6px; padding: 0 18px 0 12px; border-radius: 22px; display: inline-flex; align-items: center; color: #fff; font: 500 14px/20px var(--bt-sans); }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-actions .bt-sv-back:hover { background: rgb(255 255 255 / .16); }
+body.player-only.host-mode:not(.host-phone) .bt-seatview .bt-sv-back-label { display: inline; }
+
+.bt-seatview .bt-sv-mini svg { overflow: visible; }
+/* the folded-sheet locator lines up with the page's pick bar on the same row: the same 12px from the left edge and from the bottom */
+body.player-only.host-mode.host-nosheet:not(.host-phone) .bt-seatview .bt-sv-sheet { bottom: max(12px, env(safe-area-inset-bottom)); }
+body.player-only.host-mode.host-nosheet:not(.host-phone) .bt-seatview .bt-sv-head { left: 12px; }

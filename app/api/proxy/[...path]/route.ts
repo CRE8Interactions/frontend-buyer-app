@@ -10,10 +10,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TARGET = () => (process.env.NEXT_PUBLIC_API || "").replace(/\/+$/, "");
+const PUBLIC_LISTS = /^(events\/on-sale|organizations\/on-sale|venues\/find-on-sale|organizations\/storefront\/[^/]+)\/?$/;
 const FORWARD = ["content-type", "authorization", "accept", "x-queue-session-id", "x-waiting-room-token", "idempotency-key"];
 
 async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  if (!process.env.NEXT_PUBLIC_API_PROXY || !/^https?:\/\//.test(TARGET())) return new Response("Not found", { status: 404 });
+  if ((!process.env.NEXT_PUBLIC_API_PROXY && !/\.vercel\.app$/.test(req.nextUrl.hostname)) || !/^https?:\/\//.test(TARGET())) return new Response("Not found", { status: 404 });
   const { path } = await ctx.params;
   if (!path.length || path.some((s) => s === "." || s === ".." || s.includes("\\"))) return new Response("Bad request", { status: 400 });
 
@@ -27,7 +28,10 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
     const out = new Headers();
     const type = res.headers.get("content-type");
     if (type) out.set("content-type", type);
-    out.set("cache-control", "no-store");
+    /* the public lists that Browse opens with are the same for everyone: Vercel's edge keeps them for a minute (and serves a stale one while it refreshes), so a phone gets them
+       without waiting for the backend. Anything with a sign-in, any write, and any failure is never kept. */
+    const shared = req.method === "GET" && !req.headers.get("authorization") && res.ok && PUBLIC_LISTS.test(path.join("/"));
+    out.set("cache-control", shared ? "public, s-maxage=60, stale-while-revalidate=600" : "no-store");
     return new Response(res.body, { status: res.status, headers: out });
   } catch {
     return new Response("Bad gateway", { status: 502, headers: { "cache-control": "no-store" } });

@@ -21,7 +21,7 @@ function planOf(map) {
 
 // The playing surface as the map itself draws it (lines, circles, the logo, which way the home side shoots), copied from the map's own artwork on the page.
 // It is in the same coordinates as the plan. Taken once the artwork is there; until then, and wherever there is none, the surface is a plain shape.
-function rinkArt(plan) {
+function surfaceArt(plan) {
   if (plan.art === undefined || plan.art === '') {
     const g = typeof document === 'undefined' ? null : document.querySelector('.flat-vector-artwork [class*="surface_type_"]');
     if (g) { const copy = g.cloneNode(true); for (const el of [copy, ...copy.querySelectorAll('*')]) { if (el.dataset.btFill !== undefined) el.setAttribute('fill', el.dataset.btFill); if (el.dataset.btStroke !== undefined) el.setAttribute('stroke', el.dataset.btStroke); delete el.dataset.btFill; delete el.dataset.btStroke; } plan.art = copy.outerHTML.replaceAll('schematic-surface', 'bt-loc-surface'); } else plan.art = ''; // its clip gets a name of its own; anything else it refers to by name is the same drawing either way
@@ -37,9 +37,9 @@ export function locatorSVG(map, seat) {
   const at = (ang, r) => `${(seat.x + Math.cos(ang) * r).toFixed(0)} ${(seat.y + Math.sin(ang) * r).toFixed(0)}`;
   const beam = `M${seat.x.toFixed(0)} ${seat.y.toFixed(0)}L${at(a - spread, len)}A${len.toFixed(0)} ${len.toFixed(0)} 0 0 1 ${at(a + spread, len)}Z`;
   return `<svg class="bt-loc" viewBox="${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">` +
-    `<defs><linearGradient id="bt-loc-beam" gradientUnits="userSpaceOnUse" x1="${seat.x.toFixed(0)}" y1="${seat.y.toFixed(0)}" x2="${(seat.x + Math.cos(a) * len).toFixed(0)}" y2="${(seat.y + Math.sin(a) * len).toFixed(0)}"><stop class="bt-loc-b0" offset="0"/><stop class="bt-loc-b1" offset="1"/></linearGradient></defs>` +
+    `<defs><linearGradient id="bt-loc-beam" gradientUnits="userSpaceOnUse" x1="${seat.x.toFixed(0)}" y1="${seat.y.toFixed(0)}" x2="${(seat.x + Math.cos(a) * len).toFixed(0)}" y2="${(seat.y + Math.sin(a) * len).toFixed(0)}"><stop class="bt-loc-b0" offset="0"/><stop class="bt-loc-bm" offset="0.3"/><stop class="bt-loc-b1" offset="1"/></linearGradient></defs>` +
     plan.sections.map((s) => `<path class="bt-loc-sec" d="${s.d}"${s.id === seat.sectionId ? ' data-current' : ''}/>`).join('') +
-    (plan.ice ? (rinkArt(plan) ? `<g class="bt-loc-rink">${plan.art}</g><path class="bt-loc-ice bt-loc-edge" d="${plan.ice.d}"/>` : `<path class="bt-loc-ice" d="${plan.ice.d}"/>`) : '') +
-    `<path class="bt-loc-beam" d="${beam}" fill="url(#bt-loc-beam)"/>` +
+    (plan.ice ? (surfaceArt(plan) ? `<g class="bt-loc-surface">${plan.art}</g><path class="bt-loc-ice bt-loc-edge" d="${plan.ice.d}"/>` : `<path class="bt-loc-ice" d="${plan.ice.d}"/>`) : '') +
+    `<path class="bt-loc-beam" d="${beam}" fill="url(#bt-loc-beam)" data-a="${a.toFixed(4)}" data-x="${seat.x.toFixed(0)}" data-y="${seat.y.toFixed(0)}"/>` +
     `<circle class="bt-loc-halo" cx="${seat.x.toFixed(0)}" cy="${seat.y.toFixed(0)}" r="${(unit * 4.2).toFixed(0)}"/><circle class="bt-loc-halo bt-loc-halo-2" cx="${seat.x.toFixed(0)}" cy="${seat.y.toFixed(0)}" r="${(unit * 4.2).toFixed(0)}"/><circle class="bt-loc-dot" cx="${seat.x.toFixed(0)}" cy="${seat.y.toFixed(0)}" r="${(unit * 1.5).toFixed(0)}" stroke-width="${(unit * 0.7).toFixed(1)}"/></svg>`;
 }

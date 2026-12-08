@@ -78,7 +78,7 @@ export const FoilStrength: Story = {
   render: (args) => <HoloCard {...args} className="max-w-[380px]"><Face label={args.theme.label} /></HoloCard>,
 }
 
-/* every look we are considering for each step, to choose from (also at /wallet/tiers) */
+/* every look we are considering for each step, to choose from */
 export const ColourOptions: Story = {
   args: { theme: resolveCardTheme({ name: "Basic" }) },
   render: () => (

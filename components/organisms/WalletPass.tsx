@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { ArrowsOutSimple, MapPin, PaperPlaneTilt, QrCode, Tag } from "@phosphor-icons/react";
@@ -26,7 +27,7 @@ export function WalletMonogram({ event, className }: { event: WalletEvent; class
   if (art) {
     return (
       <span aria-hidden className={cn("flex shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-secondary", className)}>
-        <img src={art} alt="" decoding="async" className={cn("size-full", event.crest ? "object-contain p-1.5" : "object-cover")} />
+        <img src={art} alt="" decoding="async" className={cn("size-full", event.crest && !event.art ? "object-contain p-1.5" : "object-cover")} />
       </span>
     );
   }
@@ -41,8 +42,12 @@ export function WalletMonogram({ event, className }: { event: WalletEvent; class
 }
 
 /** The demo QR on a white plate (a scanner needs the light ground in both themes). */
+/** Provided by the signed-in ticket page: the codes are real there, so they are drawn as real QR codes (the wallet demo draws a made-up pattern). */
+export const RealCodes = createContext(false);
+
 export function WalletQr({ code, className, sweep = true }: { code: string; className?: string; sweep?: boolean }) {
   const reduce = useReducedMotion();
+  const real = useContext(RealCodes);
   const { n, on } = useMemo(() => qrMatrix(code), [code]);
   const Q = 2;
   const d = useMemo(() => {
@@ -52,9 +57,9 @@ export function WalletQr({ code, className, sweep = true }: { code: string; clas
   }, [on, n]);
   return (
     <div className={cn("relative overflow-hidden rounded-[16px] bg-white p-2 text-black", className)}>
-      <svg viewBox={`0 0 ${n + Q * 2} ${n + Q * 2}`} shapeRendering="crispEdges" role="img" aria-label={`Ticket code ${code}`} className="block size-full">
+      {real ? <QRCodeSVG value={code} level="M" marginSize={1} role="img" aria-label={`Ticket code ${code}`} className="block aspect-square h-auto w-full" /> : <svg viewBox={`0 0 ${n + Q * 2} ${n + Q * 2}`} shapeRendering="crispEdges" role="img" aria-label={`Ticket code ${code}`} className="block aspect-square h-auto w-full">{/* sized from its width, not height:100%: on iPhone browsers a percentage height inside an aspect-ratio box ignores the padding and drew the code low */}
         <path d={d} fill="currentColor" />
-      </svg>
+      </svg>}
       {sweep && !reduce && (
         <motion.span
           key={code}

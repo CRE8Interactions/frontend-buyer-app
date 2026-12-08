@@ -15,6 +15,7 @@ const inputClass = "absolute -m-px size-px overflow-hidden border-0 p-0 whitespa
 
 const buttonBase = [
   "relative flex shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-h-surface shadow-h-surface outline-none",
+  "[:root[data-nt=dark]_&]:bg-[color-mix(in_oklab,var(--h-foreground)_22%,var(--h-default))] [:root[data-nt=dark]_&]:[&_svg]:text-h-foreground",
   "[-webkit-tap-highlight-color:transparent] [transform:translateZ(0)]",
   "[transition:background-color_100ms_var(--e-out),box-shadow_100ms_var(--e-out),transform_250ms_ease] motion-reduce:[transition:none]",
   "[&_svg]:shrink-0 [&_svg]:text-h-muted [&_svg]:[transition:color_150ms] motion-reduce:[&_svg]:[transition:none]",
@@ -46,7 +47,7 @@ const valueVariants = cva(
 )
 
 /* Styled with cva + Tailwind utilities. A pill group on the default fill with 2px of padding holds a round
-   decrement button, the value and a round increment button. Buttons sit on the surface fill with the surface shadow,
+   decrement button, the value and a round increment button. Buttons sit on the surface fill with the surface shadow (in dark mode the fill is lifted, 22% of the foreground over the group fill, and the − and + are the full foreground colour like the quantity dialog's buttons, so they read as raised knobs and not black holes),
    an icon in the muted colour that turns to the foreground on hover (150ms), press scales to 0.98 (0.96 large) in 250ms,
    focus ring from the keyboard, disabled dims. Sizes: sm buttons 32 / 28px with 14px icons and 12px text, md 36 / 32px
    with 16px icons and 14px text, lg 40 / 36px with 20 / 16px icons and 16px text (phone / from the md breakpoint). The

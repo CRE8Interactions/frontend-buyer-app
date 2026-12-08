@@ -6,7 +6,9 @@ import { cn } from "@/lib/utils"
 /* Hold to confirm, after the reference PressableFeedback.HoldConfirm: press and keep holding and an overlay sweeps across the
    button (clip-path) over `duration` (default 2000ms). Release early and it snaps back in `releaseDuration` (200ms) and nothing
    happens; hold to the end and `onHoldComplete` fires (data-complete="true"), then it resets. Mouse, touch, and Enter/Space
-   (hold the key). Use it for destructive or irreversible actions, so a slip or a stray tap can never trigger them. */
+   (hold the key). Use it for destructive or irreversible actions, so a slip or a stray tap can never trigger them.
+   On a phone a long press normally opens the browser's own menu (copy, look up, share), most easily over the label, and the menu also cancels the touch, which
+   breaks the hold. So the button is not selectable, has no touch callout and no tap flash, and a touch or pen press swallows the context menu. A mouse right-click is left alone. */
 type Sweep = "right" | "left" | "down" | "up"
 const from: Record<Sweep, string> = {
   right: "inset(0 100% 0 0)",
@@ -48,6 +50,8 @@ function HoldButton({
   const [holding, setHolding] = React.useState(false)
   const [complete, setComplete] = React.useState(false)
   const raf = React.useRef(0)
+  /* what pressed last: only a finger or pen has its long-press menu swallowed */
+  const pointer = React.useRef<string>("mouse")
   const progressRef = React.useRef(onHoldProgress)
   progressRef.current = onHoldProgress
   /* follow the overlay's animation clock for as long as it runs, and report where it is */
@@ -97,12 +101,14 @@ function HoldButton({
   return (
     <Button
       variant={variant}
-      className={cn("overflow-hidden", overlayColour[variant as string] ?? fallbackOverlay, className)}
+      className={cn("select-none touch-manipulation overflow-hidden [-webkit-touch-callout:none] [-webkit-user-select:none] [-webkit-tap-highlight-color:transparent]", overlayColour[variant as string] ?? fallbackOverlay, className)}
       data-holding={holding ? "true" : undefined}
       data-complete={complete ? "true" : undefined}
       title={props.title ?? "Press and hold to confirm"}
       onClick={(e) => e.preventDefault()}
+      onContextMenu={(e) => { if (pointer.current !== "mouse") e.preventDefault() }}
       onPointerDown={(e) => {
+        pointer.current = e.pointerType
         onPointerDown?.(e)
         if (e.button !== 0) return
         start()

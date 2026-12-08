@@ -16,5 +16,6 @@ export function CheckoutView(props: CheckoutProps) {
     const q = new URLSearchParams(window.location.search).get("checkout");
     return q === "classic" || q === "scene" ? q : LOOK;
   });
-  return look === "classic" ? <CheckoutClassic {...props} /> : <CheckoutScene {...props} />;
+  /* the real checkout has one look, the scene; the two-panel look is demo-only */
+  return look === "classic" && !props.real ? <CheckoutClassic {...props} /> : <CheckoutScene {...props} />;
 }

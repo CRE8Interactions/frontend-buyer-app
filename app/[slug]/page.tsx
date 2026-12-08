@@ -11,6 +11,7 @@ import { TM_CSS } from "./styles";
 import TeamStudio from "./TeamStudio";
 import { loadTeam } from "./live-team";
 import { onColor, PHOTO_FOCUS } from "./teams";
+import ThemeScript from "@/components/atoms/ThemeScript";
 
 const sans = Geist({ subsets: ["latin"], display: "swap" });
 
@@ -38,7 +39,7 @@ export default async function OrganizationPage({ params }: Props) {
   return (
     <div className={`n tm ${sans.className}`} style={theme}>
       <style dangerouslySetInnerHTML={{ __html: CSS + TM_CSS }} />
-      <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('concept-theme');if(t==='light'||t==='dark')document.documentElement.dataset.nt=t}catch(e){}" }} />
+      <ThemeScript />
       <PageGate variant="stage" />
       <Nav variant="user" />
       <main className="tm-main">

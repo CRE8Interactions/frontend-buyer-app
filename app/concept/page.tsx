@@ -6,6 +6,7 @@ import Nav from "./Nav";
 import CounterSync from "./CounterSync";
 import MotionGate from "./MotionGate";
 import Intro from "./Intro";
+import HeroVideo from "./HeroVideo";
 import Reveal from "./Reveal";
 import AiViz from "./AiViz";
 import SeatMap from "./SeatMap";
@@ -20,10 +21,12 @@ import Footer from "./Footer";
 import { Ingest, Diagnose, Recommend, Protect } from "./EnginePanels";
 import { CSS } from "./styles";
 import Button from "@/components/atoms/Button";
+import { FanViz, BotViz } from "./Viz";
+import ThemeScript from "@/components/atoms/ThemeScript";
 
 // /concept sets its own type: Geist for text, Geist Mono for the few monospace figures (step numbers)
 const sans = Geist({ subsets: ["latin"], display: "swap" });
-const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], display: "swap" });
+const mono = Geist_Mono({ subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = pageMetadata({
   title: DEFAULT_TITLE.replace("Blocktickets", "blocktickets"),
@@ -94,17 +97,14 @@ const SWITCH = [
 const CASES = [
   { slug: "niagara-icedogs", org: "Niagara IceDogs · OHL", r: "90% faster season-ticket exchanges for staff and fans.", img: "/cases/icedogs.jpg", logo: "/cases/logos/icedogs.svg", b: 1 },
   { slug: "des-moines-buccaneers", org: "Des Moines Buccaneers · USHL", r: "Group sales reinvented with self-serve seat selection.", img: "/cases/buccaneers.jpg", logo: "/cases/logos/buccaneers.svg", b: 1 },
-  { slug: "ogden-raptors", org: "Ogden Raptors · Pioneer League", r: "$75K+ in new revenue and 2x sponsor value.", img: "/cases/raptors.jpg", logo: "/cases/logos/raptors.svg", b: 1.02 },
   { slug: "nm-state", org: "NM State Athletics · Conference USA", r: "From paper tickets to fully digital entry across all athletics.", img: "/cases/nmstate.jpg", logo: "/cases/logos/nmstate.png", b: 1.18 },
 ];
 const QUOTES = [
   { name: "Steven Tomlin", img: "/people/steven-tomlin.jpg", role: "Business Development & Ticket Sales · Niagara IceDogs", pre: "What used to take us 10–15 minutes per request now ", hl: "takes seconds", post: ". It’s saved our staff countless hours." },
   { name: "Eric Grundfast", img: "/people/eric-grundfast.jpg", role: "President · Des Moines Buccaneers", pre: "Each person can choose their own seat and pay individually. It’s ", hl: "removed a major friction point", post: " for fans and staff." },
-  { name: "Trever Wilson", img: "/people/trever-wilson.jpg", role: "General Manager · Ogden Raptors", pre: "What really stood out was the fan data. It’s been key to ", hl: "closing larger sponsorships", post: "." },
   { name: "Joe Fields", img: "/people/joe-fields.jpg", role: "Director of Athletics · New Mexico State University", pre: "A ", hl: "transformational partnership", post: " that will set our athletics department on an upward trajectory like never before." },
 ];
 /* number of lights in the chip's orbiting trail */
-const TRAIL = 150;
 const PT_TAGS = ["Migrate", "Onboard", "Launch"];
 const PT_STEPS = ["We move you over", "We set your team up", "We go on sale together"];
 const ENGINE = [
@@ -128,7 +128,7 @@ export default function ConceptLanding() {
     <div className={`n ${sans.className}`} style={{ ["--font-mono-n" as string]: mono.style.fontFamily }}>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
-      <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('concept-theme');if(t==='light'||t==='dark')document.documentElement.dataset.nt=t}catch(e){}" }} />
+      <ThemeScript />
       <Intro />
       <CounterSync />
       <MotionGate />
@@ -139,28 +139,24 @@ export default function ConceptLanding() {
         <div className="n-hero-card">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/hero-bg.jpg" alt="" />
-          <video className="n-video" autoPlay muted loop playsInline poster="/hero-bg.jpg" aria-hidden><source src="/hero-bg-640.mp4" type="video/mp4" media="(max-width: 760px)" /><source src="/hero-bg.mp4" type="video/mp4" /></video>
+          <HeroVideo />
           <div className="n-hero-shade" />
           <div className="n-hero-body">
             <Reveal>
               <a href="/case-study/nm-state" className="n-chip">
-                <span className="n-trail" aria-hidden style={{ ["--lag" as string]: `${((0.75 * 7.5) / TRAIL).toFixed(4)}s` }}>
-                  {Array.from({ length: TRAIL }, (_, n) => TRAIL - 1 - n).map((k) => (
-                    <i key={k} style={{ ["--k" as string]: k, ["--o" as string]: Math.pow(1 - k / TRAIL, 1.9).toFixed(3), ["--s" as string]: `${(7 - 5.4 * Math.pow(k / TRAIL, 0.85)).toFixed(2)}px`, ["--c" as string]: k < 5 ? "236,255,222" : "166,231,115" }} />
-                  ))}
-                </span>
-                Now powering NM State Athletics <Arrow />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/cases/logos/nmstate.png" alt="" className="n-chip-logo" />
+                <span>Now powering <b>NM State Athletics</b></span> <Arrow />
               </a>
               <h1 className="n-h1"><span>Build Bigger.</span><span>Block by Block.</span></h1></Reveal>
             <Reveal delay={120} className="n-hero-copy">
               <p>The ticketing platform that puts leagues, teams, and venues <b>in control of their revenue, their data, and their fans.</b></p>
               <div className="n-row">
-                <Button href="/sell">Schedule a discovery call <Arrow /></Button>
-                <Button href="#platform" variant="glass">See the platform</Button>
+                <Button href="/sell-with-us">Schedule a discovery call <Arrow /></Button>
               </div>
             </Reveal>
           </div>
-          <div className="n-stock"><i />NCAA Division I to professional baseball</div>
+          <a className="n-down" href="#features">See the platform<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></a>
         </div>
       </section>
 
@@ -196,22 +192,20 @@ export default function ConceptLanding() {
           <div className="n-bento">
             <Reveal className="n-card n-c4">
               <SeatMap />
-              <p className="n-k" style={{ marginTop: 0 }}>Venue control</p>
               <h3>Interactive seat maps &amp; live inventory</h3>
-              <p>Price and manage inventory by seat, row, or section. Update availability, holds, and pricing in real time across every sales channel.</p>
+              <p>Price and manage inventory by seat, row, or section, with changes live across every sales channel.</p>
             </Reveal>
-            <Reveal delay={80} className="n-card n-card-dark n-c2 n-r2">
+            <Reveal delay={80} className="n-card n-card-dark n-c2">
               <AiViz />
-              <p className="n-k">Dynamic pricing</p>
               <h3>AI-powered pricing based on real demand</h3>
-              <p>Our AI analyzes historical sales and market demand to identify pricing opportunities across your inventory. No spreadsheets. No guesswork.</p>
-              <Button href="#ai-engine" size="sm" className="n-pushbtn" style={{ marginTop: "auto", alignSelf: "flex-start" }}>See how the engine works <Arrow /></Button>
+              <p>Our AI reads historical sales and market demand to find pricing opportunities across your inventory, with no spreadsheets.</p>
+              <Button href="#ai-engine" size="sm" variant="secondary" className="n-pushbtn" style={{ marginTop: "auto", alignSelf: "flex-start" }}>See how the engine works <Arrow /></Button>
             </Reveal>
-            <Reveal className="n-card n-c2"><p className="n-k">Fan CRM</p><h3>Know your fans</h3><p>Track attendance, purchasing behavior, and renewals in one place. Turn occasional buyers into long-term supporters.</p></Reveal>
-            <Reveal delay={80} className="n-card n-c2"><p className="n-k">Fraud protection</p><h3>Bot and fraud protection</h3><p>CAPTCHA, rate limiting, and identity verification activate automatically during high-demand on-sales.</p></Reveal>
+            <Reveal className="n-card n-c3"><FanViz /><h3>Know your fans</h3><p>Track attendance, purchases, and renewals in one place, and turn occasional buyers into long-term supporters.</p></Reveal>
+            <Reveal delay={80} className="n-card n-c3"><BotViz /><h3>Bot and fraud protection</h3><p>CAPTCHA, rate limits, and identity checks switch on automatically during high-demand on-sales.</p></Reveal>
             <Reveal className="n-card n-c6">
               <div className="n-wide">
-                <div><p className="n-k">Revenue retention</p><h3>Grow recurring revenue</h3><p>Season memberships, flex plans, group sales, payment plans, and invoicing managed in one platform.</p></div>
+                <div><h3>Grow recurring revenue</h3><p>Season memberships, flex plans, group sales, payment plans, and invoicing in one platform.</p></div>
                 <div className="n-ren rv" role="img" aria-label="Season membership with auto-renew on, a payment plan with 4 of 6 payments made, and a paid group invoice for 20 tickets">
                   <div className="rv-row">
                     <span className="rv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9a2 2 0 0 0 0 4v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a2 2 0 0 1 0-4V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1Z" /><path d="M14 7v10" strokeDasharray="2 2.4" /></svg></span>
@@ -249,7 +243,6 @@ export default function ConceptLanding() {
           <div className="n-wrap n-wrap-flush">
             <div className="n-out-head">
               <div>
-                <p className="n-k">Outcomes · Partner-reported metrics</p>
                 <h2 className="n-h2" style={{ maxWidth: "18ch" }}>The results speak for themselves</h2>
               </div>
               <p className="n-out-note">Real results from real partners, measured across every on-sale, every game night, and every transaction.</p>
@@ -278,7 +271,6 @@ export default function ConceptLanding() {
       <section id="ai-engine" data-chapter="AI engine" className="n-sec">
         <div className="n-wrap">
           <Reveal className="n-head">
-            <p className="n-k">AI pricing engine</p>
             <h2 className="n-h2">Stop pricing tickets in a spreadsheet</h2>
             {/* TODO(copy): "15–30%" has no source on the page. Cite it, or label it as Blocktickets' own analysis, before launch. */}
             <p className="n-lede">Every seat that goes out the door unsold is revenue you priced wrong. Most teams leave 15–30% of revenue on the table every season. Drop in your existing ticket data and the engine cleans it, scores demand, and tells you exactly which seats to move, and why.</p>
@@ -348,7 +340,7 @@ export default function ConceptLanding() {
           <Reveal className="cb-copy">
             <h2>Ready to <span>build bigger?</span></h2>
             <p>Book a walkthrough and we’ll show you the entire platform.</p>
-            <Button href="/sell">Schedule a discovery call <Arrow /></Button>
+            <Button href="/sell-with-us">Schedule a discovery call <Arrow /></Button>
           </Reveal>
         </CubesCta>
       </section>

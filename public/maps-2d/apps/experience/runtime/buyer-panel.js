@@ -191,7 +191,10 @@ export function createBuyerPanel({
       session.listingLimit,
       session.accessiblePalette,
     ].join('/');
-    if (session.sidebarKey !== nextSidebarKey) {
+    // the embedded player (player-only) never shows the sidebar (buyer-ui.css hides it): building its listings for every section change took tens of milliseconds for nothing
+    const noSidebar = document.body.classList.contains('player-only');
+    if (noSidebar) { if (session.sidebarKey !== nextSidebarKey) { session.sidebarKey = nextSidebarKey; session.cartMarkup = ''; $('sidebar').textContent = ''; } }
+    else if (session.sidebarKey !== nextSidebarKey) {
       session.sidebarKey = nextSidebarKey;
       session.cartMarkup = '';
       $('sidebar').innerHTML = section

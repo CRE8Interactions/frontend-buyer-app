@@ -4,6 +4,8 @@ export const injectMetaPixel = (pixelId?: string) => {
   // Avoid duplicate injection
   if (document.getElementById("fb-pixel-script")) return;
 
+  /* autoConfig off (2026-11-28): the pixel's automatic events read every click on the page (about 300ms per tap on the seat page). Page views and the events the app sends
+     itself (metaTracking.ts: seat selected, checkout, purchase) are unchanged. */
   const script = document.createElement("script");
   script.id = "fb-pixel-script";
   script.innerHTML = `
@@ -15,6 +17,7 @@ export const injectMetaPixel = (pixelId?: string) => {
     t.src=v;s=b.getElementsByTagName(e)[0];
     s.parentNode.insertBefore(t,s)}(window, document,'script',
     'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('set', 'autoConfig', false, '${pixelId}');
     fbq('init', '${pixelId}');
     fbq('track', 'PageView');
   `;

@@ -106,6 +106,16 @@ export default function Story() {
   const root = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
 
+  /* snapping is firm (mandatory) only while the screen's middle line is inside the story, and the sentinel after the last step is a snap point, so the page can always be scrolled out of it */
+  useEffect(() => {
+    const steps = root.current?.querySelector(".os-steps");
+    if (!steps) return;
+    const html = document.documentElement;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) html.dataset.snap = "on"; else delete html.dataset.snap; }, { rootMargin: "-50% 0px -50% 0px" });
+    io.observe(steps);
+    return () => { io.disconnect(); delete html.dataset.snap; };
+  }, []);
+
   useEffect(() => {
     const el = root.current, st = stage.current;
     if (!el || !st) return;
@@ -358,9 +368,10 @@ export default function Story() {
             <h1 className="os-h1"><span>Sports organizations deserved</span>{" "}<span><em className="os-mark">a better option</em><i className="os-stop" aria-hidden="true" /></span></h1>
             <p className="os-lede">We started blocktickets for teams caught between expensive enterprise platforms and budget tools they’d outgrown.</p>
             <div className="os-actions">
-              <Button href="/sell" size="lg"><span className="os-bt-l">Schedule a discovery call</span><span className="os-bt-s">Book a call</span> <ArrowRight weight="bold" aria-hidden /></Button>
+              <Button href="/sell-with-us" size="lg"><span className="os-bt-l">Schedule a discovery call</span><span className="os-bt-s">Book a call</span> <ArrowRight weight="bold" aria-hidden /></Button>
               <Button href="#team" size="lg" variant="glass" data-variant="glass">Meet the team</Button>
             </div>
+            <span className="os-scroll" aria-hidden="true"><i /><b>Scroll</b></span>
           </article>
 
           <article className="os-step" id="why" data-st="2" data-sc="arena" data-chapter="The gap">
@@ -414,6 +425,7 @@ export default function Story() {
             <p className="os-lede">When one organization solves a problem, everyone on the platform benefits from the improvement.</p>
           </article>
         </div>
+        <i className="os-snap-end" aria-hidden="true" />
       </div>
     </section>
   );

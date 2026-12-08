@@ -8,6 +8,7 @@ import { policies, type PolicyBlock } from "@/lib/policies-data";
 import { LEGAL_CSS } from "./legal-styles";
 import LegalRail from "./LegalRail";
 import LegalSwitch from "./LegalSwitch";
+import ThemeScript from "@/components/atoms/ThemeScript";
 
 const sans = Geist({ subsets: ["latin"], display: "swap" });
 
@@ -77,7 +78,7 @@ export default function LegalDoc({ slug }: { slug: string }) {
   return (
     <div className={`n lg ${sans.className}`} style={{ ["--font-mono-n" as string]: sans.style.fontFamily }}>
       <style dangerouslySetInnerHTML={{ __html: CSS + LEGAL_CSS }} />
-      <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('concept-theme');if(t==='light'||t==='dark')document.documentElement.dataset.nt=t}catch(e){}" }} />
+      <ThemeScript />
       <Nav />
 
       <main className="lg-body">

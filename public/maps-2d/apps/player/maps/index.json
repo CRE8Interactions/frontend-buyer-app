@@ -3,6 +3,20 @@
   "version": 1,
   "default": "meridian-centre",
   "venues": {
-    "meridian-centre": { "mapId": "e8896c55-57df-448a-9407-c56b28eb6050", "name": "Meridian Centre" }
+    "meridian-centre": {
+      "mapId": "e8896c55-57df-448a-9407-c56b28eb6050",
+      "name": "Meridian Centre"
+    },
+    "pan-american-center": {
+      "mapId": "34abf778-6010-4365-9f99-e6a0093950f9",
+      "name": "Pan American Center"
+    },
+    "aggie-memorial-stadium": {
+      "mapId": "1ba92bfc-bace-49e8-8560-6e040b14c4b1",
+      "name": "Aggie Memorial Stadium"
+    }
+  },
+  "apiMaps": {
+    "279634f5-33db-4be0-b4b3-0cc675bd90ad": "meridian-centre"
   }
 }

@@ -55,3 +55,10 @@ export const PrimaryFill: Story = {
     </div>
   ),
 }
+
+/* On a phone a long press normally opens the browser's own menu (copy, look up, share), most easily over the label, and that menu also cancels the touch, which breaks the hold.
+   The hold button is not selectable, has no touch callout and no tap flash, and it swallows the context menu when a finger or pen is pressing. A mouse right-click still opens the
+   normal menu. Try this one on a phone: press and hold on the text. */
+export const TouchSafe: Story = {
+  render: () => <HoldButton duration={1800} onHoldComplete={() => {}}><Trash weight="bold" /> Press and hold on a phone</HoldButton>,
+}

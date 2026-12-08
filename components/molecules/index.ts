@@ -7,7 +7,6 @@ export { default as FeatureCard } from "./FeatureCard";
 export { default as DateChip } from "./DateChip";
 export { default as LogoTile } from "./LogoTile";
 export { default as EmptyState } from "./EmptyState";
-export { default as PageLoader } from "./PageLoader";
 export { default as CtaPanel } from "./CtaPanel";
 export { default as FilterChip } from "./FilterChip";
 export { default as ListingRow } from "./ListingRow";

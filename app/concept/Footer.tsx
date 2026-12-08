@@ -6,7 +6,7 @@ const FOOT_COLS: { title: string; links: FootLink[] }[] = [
   { title: "Company", links: [
     { label: "Home", href: "/" },
     { label: "Our Story", href: "/our-story" },
-    { label: "Sell with us", href: "/sell" },
+    { label: "Sell with us", href: "/sell-with-us" },
   ] },
   { title: "For fans", links: [
     { label: "Browse", href: "/browse" },

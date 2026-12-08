@@ -1,6 +1,6 @@
-import BrandLoader from "@/components/molecules/BrandLoader";
+import { Loader } from "@/components/ui/loader";
 
-/** Shown while a route segment streams in (Next.js Suspense) — the app-launch loader. */
+/** Shown while a route segment streams in (Next.js Suspense). */
 export default function Loading() {
-  return <BrandLoader message="Loading your tickets" />;
+  return <div className="grid min-h-[70svh] place-items-center"><Loader label="Loading your tickets" /></div>;
 }

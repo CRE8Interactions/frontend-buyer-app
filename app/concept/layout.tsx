@@ -12,23 +12,32 @@ const CSS = `
 @media(prefers-color-scheme:dark){:root:not([data-nt="light"]) #n-intro{background:#0B0B0C}}
 :root[data-nt="dark"] #n-intro{background:#0B0B0C}
 #n-intro[data-s="out"]{opacity:0;visibility:hidden;pointer-events:none}
+/* if no script ever runs (blocked, crashed, a bad connection) the cover still lifts by itself: a plain black screen must never be the whole page */
+@keyframes n-intro-fail{to{opacity:0;visibility:hidden}}
+#n-intro[data-s="on"]{animation:n-intro-fail .6s cubic-bezier(.22,1,.36,1) 18s forwards;touch-action:none}
 #n-intro[data-s="off"]{display:none}
 #n-intro .n-intro-anim{width:150px;height:187px;max-width:40vw}
-:root[data-nt="dark"] @media(prefers-color-scheme:dark){:root:not([data-nt="light"]) html:has(#n-intro[data-s="on"]){overflow:hidden}
-@media(prefers-reduced-motion:reduce){#n-intro{transition:opacity .2s}`;
+@media(prefers-reduced-motion:reduce){#n-intro{transition:opacity .2s}}`;
 
 const BOOT = `(function(){
 try{var t=localStorage.getItem('concept-theme');if(t==='light'||t==='dark')document.documentElement.dataset.nt=t}catch(e){}
-var el=document.getElementById('n-intro');if(!el)return;
+if(!document.getElementById('n-intro'))return;
 var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-setTimeout(function(){if(el.dataset.s==='on')el.dataset.s='out'},14000);
-var data=null,lib=null;
+var data=null,lib=null,drawn=null;
+function cur(){return document.getElementById('n-intro')}
+/* the cover is looked up every time: if the page rebuilds it after hydration, the animation is drawn again on the new one */
 function go(){
-  if(!data||!lib||el.dataset.lottie)return;
-  var a=lib.loadAnimation({container:el.querySelector('.n-intro-anim'),renderer:'svg',loop:!reduce,autoplay:!reduce,animationData:data,rendererSettings:{preserveAspectRatio:'xMidYMid meet'}});
+  var el=cur();if(!el||!data||!lib)return;
+  var box=el.querySelector('.n-intro-anim');if(!box)return;
+  if(box.childElementCount&&drawn===box)return;
+  box.innerHTML='';
+  var a=lib.loadAnimation({container:box,renderer:'svg',loop:!reduce,autoplay:!reduce,animationData:data,rendererSettings:{preserveAspectRatio:'xMidYMid meet'}});
   if(reduce)a.goToAndStop(279,true);
-  window.__ntShown=performance.now();el.dataset.lottie='1';
+  drawn=box;window.__ntShown=window.__ntShown||performance.now();el.dataset.lottie='1';
 }
+window.__ntGo=go;
+setTimeout(function(){var el=cur();if(el&&el.dataset.s==='on')el.dataset.s='out'},17000);
+var n=0,iv=setInterval(function(){go();if(++n>40)clearInterval(iv)},150);
 fetch('/animations/blocktickets-loader.json').then(function(r){return r.json()}).then(function(d){data=d;go()}).catch(function(){});
 var s=document.createElement('script');s.src='/vendor/lottie_light.min.js';s.async=true;s.onload=function(){lib=window.lottie;go()};document.head.appendChild(s);
 })();`;

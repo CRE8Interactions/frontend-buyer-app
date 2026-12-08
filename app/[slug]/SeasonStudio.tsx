@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Armchair, ArrowLeft, ArrowRight, ArrowsLeftRight, MapPin, Wallet } from "@phosphor-icons/react";
+import { DockBar, DockButton } from "@/components/ui/dock-bar";
 import Button from "@/components/atoms/Button";
 import useSeatmapStore from "@/stores/seatmapStore";
-import { DoneView, money } from "./Checkout";
+import { money } from "./Checkout";
+import DemoDone from "./DemoDone";
 import { CheckoutView } from "./CheckoutSwitch";
 import { GamesList, gamesOf } from "./SeasonGames";
 import { EASE, Words } from "./SeasonMotion";
@@ -23,6 +25,8 @@ const HOLD_SECONDS = 600;
 
 export default function SeasonStudio({ team }: { team: Team }) {
   const [screen, setScreen] = useState<"pick" | "seats" | "checkout" | "done">("pick");
+  /* how the demo checkout was paid, for the confirmation and its receipt */
+  const [paidWith, setPaidWith] = useState<string | undefined>();
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const [warm, setWarm] = useState(false);
   const [q, setQ] = useState("");
@@ -54,13 +58,16 @@ export default function SeasonStudio({ team }: { team: Team }) {
   };
 
   if (screen === "done") {
-    return <DoneView title="You're in for the season" againLabel="Back to the seats" onAgain={() => { setScreen("pick"); resetSelection(); }}
+    return <DemoDone team={team} method={paidWith}
+      lines={groupSeats(seats).map((g) => ({ title: `Sec ${g.section} · Row ${g.row} · ${g.count === 1 ? "Seat" : "Seats"} ${g.seats}`, note: `${g.count} ${g.count === 1 ? "seat" : "seats"} × ${n} ${n === 1 ? "game" : "games"} × ${money(g.price)}`, amount: g.price * g.count * n }))}
+      flyer={{ crests: [team.crest] }} title="You're in for the season" againLabel="Back to the seats" onAgain={() => { setScreen("pick"); resetSelection(); }}
       text={<>{seats.length} {seats.length === 1 ? "seat" : "seats"} for {GAMES.length === 1 ? "the" : "all"} {GAMES.length} home {GAMES.length === 1 ? "game" : "games"}, now in your wallet. Confirmation sent to <strong className="font-semibold">jordan.reyes@gmail.com</strong>.</>}
-      items={groupSeats(seats).map((g) => ({ key: g.key, title: `Sec ${g.section} · Row ${g.row}`, note: `Seats ${g.seats} · ${GAMES.length} ${GAMES.length === 1 ? "game" : "games"}` }))} />;
+      more={{ browse: "/browse/", team: { name: team.name, href: `/${team.slug}/` } }} subject={{ title: `${team.name} season seats`, line: `${GAMES.length} home ${GAMES.length === 1 ? "game" : "games"} · ${venueName}`, logo: team.logo }}
+      items={groupSeats(seats).map((g) => ({ key: g.key, title: `Sec ${g.section} · Row ${g.row} · ${g.count === 1 ? "Seat" : "Seats"} ${g.seats}`, note: `${g.count} ${g.count === 1 ? "seat" : "seats"} × ${GAMES.length} ${GAMES.length === 1 ? "game" : "games"}`, seat: { section: g.section, row: g.row, seats: g.seats, count: g.count } }))} />;
   }
   if (screen === "checkout") {
     return <CheckoutView onBack={() => setScreen("seats")} onExpired={() => { resetSelection(); setScreen("pick"); }} holdSeconds={HOLD_SECONDS} productTitle="Aggie Football Season Seats" productNote={`${GAMES.length} home ${GAMES.length === 1 ? "game" : "games"}`} logo={team.logo}
-      intro="Complete your purchase to lock in your season seats." total={total} onPaid={() => setScreen("done")}
+      intro="Complete your purchase to lock in your season seats." total={total} onPaid={(p) => { setPaidWith(p?.method); setScreen("done"); }}
       lines={groupSeats(seats).map((g) => ({ key: g.key, seat: { section: g.section, row: g.row, seats: g.seats, count: g.count, venueSlug: venueSlug(venueName) }, title: `Sec ${g.section} · Row ${g.row}`, note: `${g.count} ${g.count === 1 ? "seat" : "seats"} × ${n} ${n === 1 ? "game" : "games"} × ${money(g.price)}`, amount: g.price * g.count * n }))} />;
   }
 
@@ -100,15 +107,12 @@ export default function SeasonStudio({ team }: { team: Team }) {
           </section>
         </div>
 
-        <div className="pg-bar glass glass-float">
-          <div><b>{seats.length ? money(total) : game?.p ? `From ${money(game.p * n)}` : "Season seats"}</b><small>{seats.length ? (seats.length === 1 ? "1 season seat" : `${seats.length} season seats`) : from && n > 1 ? `${from} × ${n} home games · fees at checkout` : "Fees added at checkout"}</small></div>
-          <Button size="lg" className="!h-11 !text-[15px]" onClick={openSeats}><Wallet weight="bold" aria-hidden />{seats.length ? "Change seats" : "Pick seats"}</Button>
-        </div>
+        <DockBar title={seats.length ? money(total) : game?.p ? `From ${money(game.p * n)}` : "Season seats"} hint={seats.length ? (seats.length === 1 ? "1 season seat" : `${seats.length} season seats`) : from && n > 1 ? `${from} × ${n} home games · fees at checkout` : "Fees added at checkout"} action={<DockButton onClick={openSeats}><Wallet weight="bold" aria-hidden />{seats.length ? "Change seats" : "Pick seats"}</DockButton>} />
       </div>
 
       <AnimatePresence>
         {screen === "seats" && (
-          <SeasonScene key="scene" team={team} games={GAMES} n={n} phase={phase} levels={levels} maxSeats={MAX_SEATS} origin={origin} venueName={venueName} venueArt={venueArt}
+          <SeasonScene key="scene" team={team} games={GAMES} n={n} phase={phase} levels={levels} maxSeats={MAX_SEATS} origin={origin} venueName={venueName} venueArt={venueArt} venueSlug={venueSlug(venueName)}
             onBack={() => setScreen("pick")} onPay={() => setScreen("checkout")} />
         )}
       </AnimatePresence>

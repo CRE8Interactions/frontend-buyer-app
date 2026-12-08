@@ -57,6 +57,10 @@ type SeatmapState = {
   /** asks the map to zoom to a section (a page that found seats for the visitor uses it); `tick` makes the same section re-run */
   focusRequest: { sectionId: string; tick: number } | null;
   requestFocusSection: (sectionId: string) => void;
+  /** asks the map to zoom to exact seats (a listing's), framed in the free room; `tick` makes the same seats re-run */
+  focusSeats: { sectionId: string; seatIds: string[]; tick: number; centre?: boolean } | null;
+  /** centre: the seats are put in the middle of the map even when they are already in view (a listing was chosen); without it a camera already on them stays still */
+  requestFocusSeats: (sectionId: string, seatIds: string[], centre?: boolean) => void;
   /** the last section the visitor tapped on the map (not one a page asked the map to zoom to); `tick` makes the same section re-run */
   sectionTap: { sectionId: string; tick: number } | null;
   noteSectionTap: (sectionId: string) => void;
@@ -85,6 +89,8 @@ type SeatmapState = {
   resetMapState: () => void;
   selectGASeats: (selectedGroups: TicketGroup[]) => void;
   selectSpecificSeat: (id: string | number, ticketGroup: TicketGroup) => void;
+  /** a picked seat is sold as another offer (its own price): the entry takes that offer's group and the totals follow */
+  setSeatOffer: (seatId: string | number, ticketGroup: TicketGroup) => void;
   selectSeatedOffers: (
     seatId: string | number,
     groups: TicketGroup[],
@@ -117,6 +123,8 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
   bucket: "https://blocktickets.nyc3.cdn.digitaloceanspaces.com",
   focusRequest: null,
   requestFocusSection: (sectionId) => set((s) => ({ focusRequest: { sectionId, tick: (s.focusRequest?.tick ?? 0) + 1 } })),
+  focusSeats: null,
+  requestFocusSeats: (sectionId, seatIds, centre) => set((s) => ({ focusSeats: { sectionId, seatIds, tick: (s.focusSeats?.tick ?? 0) + 1, centre } })),
   sectionTap: null,
   sectionFilter: null,
   setSectionFilter: (f) => set({ sectionFilter: f }),
@@ -258,6 +266,17 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
       ticket: selectedTicket,
       quantity: 1,
     });
+  },
+
+  setSeatOffer: (seatId, ticketGroup) => {
+    set((state) => ({
+      selectedFromMap: state.selectedFromMap.map((g) => {
+        if (g.GA === true || String(g.seatId) !== String(seatId)) return g;
+        const offer = (ticketGroup?.offer || ticketGroup?.package) as TicketGroup["offer"];
+        return { ...ticketGroup, seatId: g.seatId, seatNumber: g.seatNumber, offer, offerIds: offer?.id ? [offer.id] : ticketGroup.offerIds };
+      }),
+    }));
+    get()._calculateTotals();
   },
 
   selectSeatedOffers: (seatId, groups) => {

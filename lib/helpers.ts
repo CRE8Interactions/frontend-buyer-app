@@ -198,6 +198,8 @@ export const RESERVED_ORG_SLUGS = new Set([
   "guest-passes",
   "event-details",
   "our-story",
+  "sell-with-us",
+  "sell",
   "case-study",
   "design-system",
   "e",

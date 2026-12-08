@@ -27,8 +27,10 @@ export function createBuyerMapRenderer({
     const offers = session.store?.inventory.offers || {}, from = {};
     for (const [id, offer] of Object.entries(offers)) { const low = Math.min(...(offer.tiers || []).map((t) => t.price).filter(Number.isFinite)); if (Number.isFinite(low)) from[id] = low; }
     const steps = [...new Set(Object.values(from))].sort((a, b) => a - b), rank = {};
-    if (steps.length > 1) for (const [id, low] of Object.entries(from)) rank[id] = steps.indexOf(low) / (steps.length - 1);
-    return { steps: steps.length > 1 ? steps : [], rank };
+    // 2026-11-27 one colour for every seat on sale: shading by price stops reading once there are more than a few price levels (a venue can have dozens), so the map
+    // never shades by price; the listings say what things cost
+    void steps; void rank;
+    return { steps: [], rank: {} };
   }
 
   function renderLegend() {
@@ -45,15 +47,17 @@ export function createBuyerMapRenderer({
         )
         .join(''),
       // with more than one price, the key lists the prices in place of the single "Available" line
-      priced = ladder.steps.map((low, i) => `<span class="legend-item"><i class="tier" style="--tier:${(i / (ladder.steps.length - 1)).toFixed(3)}" aria-hidden="true"></i>From ${esc(money(low))}</span>`).join('');
+      priced = ladder.steps.map((low, i) => `<span class="legend-item legend-price"><i class="tier" style="--tier:${(i / (ladder.steps.length - 1)).toFixed(3)}" aria-hidden="true"></i>From ${esc(money(low))}</span>`).join('');
     let disclosure = legend.querySelector('details');
     if (!disclosure) {
       legend.setAttribute('aria-label', 'Seat availability key');
       legend.innerHTML = '<details class="map-legend-disclosure"><summary><span class="legend-preview" aria-hidden="true"></span><span>Seat key</span><svg aria-hidden="true" viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="map-legend-items"></div></details>';
       disclosure = legend.querySelector('details');
-      const compact = matchMedia('(max-width: 760px), (max-height: 500px) and (max-width: 1024px)'), sync = () => { disclosure.open = !compact.matches; };
+      // a phone inside a host page shows the key as one open row of the map's marks (blocktickets-callouts.css), so it stays open there
+      const compact = matchMedia('(max-width: 760px), (max-height: 500px) and (max-width: 1024px)'), sync = () => { disclosure.open = !compact.matches || document.body.classList.contains('host-mode'); };
       sync();
       compact.addEventListener('change', sync);
+      new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
       disclosure.addEventListener('keydown', event => {
         if (event.key === 'Escape' && compact.matches && disclosure.open) {
           event.preventDefault(); event.stopPropagation(); disclosure.open = false;
@@ -61,8 +65,18 @@ export function createBuyerMapRenderer({
         }
       });
     }
+    /* 2026-11-28 the key names only what is on the map right now: a mark nobody can see (no locked seats, nothing picked yet, no wheelchair space on sale) is left out */
+    const has = { available: false, locked: false, taken: false, wheelchair: false, exclusive: false };
+    for (const seat of session.map.seats) {
+      const st = session.store.status(seat.id);
+      if (st === 'available') { has.available = true; if (seat.accessible || seat.da) has.wheelchair = true; if (seat.exclusive) has.exclusive = true; }
+      else if (st === 'locked') has.locked = true;
+      else has.taken = true;
+      if (has.available && has.locked && has.taken && has.wheelchair && has.exclusive) break;
+    }
+    const picked = [...session.store.cart.values()].some((line) => (line.seatIds || []).length);
     const items = disclosure.querySelector('.map-legend-items'),
-      markup = `${priced || `<span class="legend-item"><span class="legend-offers" aria-hidden="true">${dots}</span>Available</span>`}<span class="legend-item"><i class="selected" aria-hidden="true"></i>Selected</span><span class="legend-item"><i class="locked" aria-hidden="true"></i>Locked</span><span class="legend-item"><i class="unavailable" aria-hidden="true"></i>Unavailable</span>${session.map.seats.some((s) => s.accessible || s.da) ? '<span class="legend-item"><i class="wheelchair" aria-hidden="true"></i>Wheelchair</span>' : ''}${session.map.seats.some((s) => s.exclusive) ? '<span class="legend-item"><i class="exclusive" aria-hidden="true"></i>Exclusive</span>' : ''}`;
+      markup = `${has.available ? (priced ? `<span class="legend-item legend-phone-only"><i class="tier" style="--tier:0.400" aria-hidden="true"></i>Available</span>${priced}` : `<span class="legend-item"><span class="legend-offers" aria-hidden="true">${dots}</span>Available</span>`) : ''}${picked ? '<span class="legend-item legend-selected"><i class="selected" aria-hidden="true"></i>Selected</span>' : ''}${has.locked ? '<span class="legend-item"><i class="locked" aria-hidden="true"></i>Locked</span>' : ''}${has.taken ? '<span class="legend-item"><i class="unavailable" aria-hidden="true"></i><span class="legend-long">Unavailable</span><span class="legend-short" aria-hidden="true">Taken</span></span>' : ''}${has.wheelchair ? '<span class="legend-item"><i class="wheelchair" aria-hidden="true"></i>Wheelchair</span>' : ''}${has.exclusive ? '<span class="legend-item"><i class="exclusive" aria-hidden="true"></i>Exclusive</span>' : ''}`;
     if (items.innerHTML !== markup) items.innerHTML = markup;
     const preview = disclosure.querySelector('.legend-preview');
     if (preview.innerHTML !== dots) preview.innerHTML = dots;
@@ -88,8 +102,23 @@ export function createBuyerMapRenderer({
       );
   }
 
+  // What each section has left, and which seats are locked or not for sale, change only with the inventory (a seat's status does not depend on what is picked), so they are
+  // worked out once per inventory: picking seats redraws the map several times, and each of these walks every seat.
+  let statusCache = null;
+  function statusesNow() {
+    const store = session.store, threshold = session.presentation.nearSelloutThreshold ?? .1,
+      key = [session.inventoryRevision, session.workspace, store.unlocked.size, threshold].join('/');
+    if (statusCache?.key === key && statusCache.inventory === store.inventory && statusCache.map === session.map) return statusCache;
+    const locked = [], disabled = [];
+    for (const s of session.map.seats) { const st = store.status(s.id); if (st === 'locked') locked.push(s.id); else if (st !== 'available') disabled.push(s.id); }
+    statusCache = { key, inventory: store.inventory, map: session.map, locked, disabled,
+      availability: Object.fromEntries(session.map.sections.map(section => [section.id, sectionAvailability(store, section, threshold)])) };
+    return statusCache;
+  }
+
   function paint() {
-    session.sectionAvailability = Object.fromEntries(session.map.sections.map(section => [section.id, sectionAvailability(session.store, section, session.presentation.nearSelloutThreshold ?? .1)]));
+    const statuses = statusesNow();
+    session.sectionAvailability = statuses.availability;
     const selected = selectedIDs(),
       focused = new Set(session.focusSeat ? buyerUnit(session.focusSeat) : []),
       admin = new Set(session.adminSelected),
@@ -156,12 +185,8 @@ export function createBuyerMapRenderer({
           scope: session.adminScope,
           selected: session.workspace === 'admin' ? admin : selected,
           focused,
-          locked: session.map.seats
-            .filter((s) => session.store.status(s.id) === 'locked')
-            .map((s) => s.id),
-          disabled: session.map.seats
-            .filter((s) => !['available', 'locked'].includes(session.store.status(s.id)))
-            .map((s) => s.id),
+          locked: statuses.locked,
+          disabled: statuses.disabled,
           sectionAvailability: session.workspace === 'buyer' ? session.sectionAvailability : {},
           // the price ramp for the map: which shade stands for which rank, and each section's cheapest open price as a rank
           priceRamp: Object.fromEntries(Object.values(ladder.rank).map((rank) => [shade(rank), rank])),

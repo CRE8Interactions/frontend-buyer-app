@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map parser</title>
+<link rel="icon" href="/apps/experience/runtime/assets/blocktickets-logo-navy.svg">
+<style>
+  /* the player's own look: Geist, the library's zinc greys and green accent, soft cards, pill buttons. Light and dark follow the system. */
+  @font-face { font-family: "Geist"; src: url("/apps/experience/runtime/assets/fonts/Geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root {
+    --bg: oklch(0.985 0.002 286); --card: #fff; --fg: oklch(0.2103 0.0059 285.89); --muted: oklch(0.5517 0.0138 285.94); --line: oklch(92% 0.004 286.32);
+    --field: oklch(0.977 0.002 286); --field-line: inset 0 0 0 1px rgb(10 10 10 / .09); --field-line-hover: inset 0 0 0 1px rgb(10 10 10 / .22);
+    --soft: oklch(95% 0.002 286); --soft-hover: oklch(92% 0.003 286);
+    --accent: #97dd62; --accent-fg: #051b35; --accent-hover: #a7e577; --accent-soft: color-mix(in oklab, #97dd62 18%, transparent);
+    --danger: #b3382c; --danger-soft: color-mix(in oklab, #b3382c 10%, transparent); --warn: oklch(0.62 0.14 72); --warn-soft: color-mix(in oklab, oklch(0.78 0.16 72) 16%, transparent); --ok: oklch(0.52 0.13 150);
+    --shadow: 0 1px 2px rgb(10 10 10 / .04), 0 8px 24px -12px rgb(10 10 10 / .12);
+    color-scheme: light dark;
+  }
+  /* dark: the system setting, unless the switch in the header says otherwise (data-theme on <html>, kept in this browser) */
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: oklch(12% 0.005 285.823); --card: oklch(0.2103 0.0059 285.89); --fg: oklch(0.9911 0 0); --muted: oklch(70.5% 0.015 286.067); --line: oklch(27% 0.006 286.033);
+    --field: oklch(0.238 0.006 286); --field-line: inset 0 0 0 1px rgb(255 255 255 / .08); --field-line-hover: inset 0 0 0 1px rgb(255 255 255 / .22);
+    --soft: oklch(27.4% 0.006 286.033); --soft-hover: oklch(31% 0.006 286.033);
+    --danger: #ff8a7e; --warn: oklch(0.82 0.14 76); --ok: oklch(0.82 0.15 150);
+    --shadow: 0 0 1px rgb(255 255 255 / .3) inset, 0 14px 28px -14px rgb(0 0 0 / .6);
+  
+  } }
+  :root[data-theme="dark"] {
+    --bg: oklch(12% 0.005 285.823); --card: oklch(0.2103 0.0059 285.89); --fg: oklch(0.9911 0 0); --muted: oklch(70.5% 0.015 286.067); --line: oklch(27% 0.006 286.033);
+    --field: oklch(0.238 0.006 286); --field-line: inset 0 0 0 1px rgb(255 255 255 / .08); --field-line-hover: inset 0 0 0 1px rgb(255 255 255 / .22);
+    --soft: oklch(27.4% 0.006 286.033); --soft-hover: oklch(31% 0.006 286.033);
+    --danger: #ff8a7e; --warn: oklch(0.82 0.14 76); --ok: oklch(0.82 0.15 150);
+    --shadow: 0 0 1px rgb(255 255 255 / .3) inset, 0 14px 28px -14px rgb(0 0 0 / .6);
+  
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] { color-scheme: light }
+  * { box-sizing: border-box }
+  html { -webkit-text-size-adjust: 100% }
+  body { margin: 0; font: 400 14px/1.5 "Geist", ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased }
+  button, label, summary, .drop, input[type=checkbox] { cursor: pointer }
+  button:disabled { cursor: not-allowed }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  .hidden, [hidden] { display: none !important }
+  .muted { color: var(--muted) }
+  .num { font-variant-numeric: tabular-nums }
+
+  header.top { display: flex; align-items: center; gap: 14px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--card) }
+  header.top img { height: 18px; display: block }
+  header.top img.on-dark, :root[data-theme="dark"] header.top img.on-light { display: none } :root[data-theme="dark"] header.top img.on-dark { display: block }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) header.top img.on-light { display: none } :root:not([data-theme="light"]) header.top img.on-dark { display: block } }
+  header.top .sep { width: 1px; height: 18px; background: var(--line) }
+  header.top h1 { margin: 0; font: 500 15px/20px "Geist", sans-serif; letter-spacing: -.01em }
+  header.top p { margin: 0 0 0 auto; color: var(--muted); font-size: 13px }
+
+  .shell { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; padding: 24px 28px 40px; margin: 0 auto; align-items: start } /* 40% the controls, 60% the map, across the whole window */
+  @media (max-width: 1060px) { .shell { grid-template-columns: minmax(0, 1fr); padding: 16px } header.top { padding: 12px 16px } header.top p { display: none } }
+
+  .step { background: var(--card); border-radius: 20px; box-shadow: var(--shadow), inset 0 0 0 1px var(--line); padding: 18px 20px; margin-bottom: 14px }
+  .step > header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px }
+  .step > header h2 { margin: 0; font: 600 16px/22px "Geist", sans-serif; letter-spacing: -.015em }
+  .badge { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--muted); font: 600 13px/1 "Geist", sans-serif }
+  .step.is-done .badge { background: var(--accent); color: var(--accent-fg) }
+  .step.is-locked { opacity: .55 }
+  .step > header .aside { margin-left: auto; color: var(--muted); font-size: 13px }
+
+  button { font: 500 14px/20px "Geist", sans-serif; height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--soft); color: var(--fg); transition: background-color 150ms ease, scale 150ms ease, opacity 150ms ease }
+  button:hover:not(:disabled) { background: var(--soft-hover) } button:active:not(:disabled) { scale: .98 } button:disabled { opacity: .5 }
+  button.primary { background: var(--accent); color: var(--accent-fg) } button.primary:hover:not(:disabled) { background: var(--accent-hover) }
+  button.quiet { background: transparent; height: 32px; padding: 0 12px; color: var(--muted) } button.quiet:hover:not(:disabled) { background: var(--soft); color: var(--fg) }
+  a { color: var(--fg); text-underline-offset: 3px } a.btn { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 999px; background: var(--soft); text-decoration: none; font-weight: 500 } a.btn:hover { background: var(--soft-hover) }
+
+  input[type=text], input[type=number], input[type=search] { font: 400 14px/20px "Geist", sans-serif; height: 40px; width: 100%; padding: 0 12px; border: 0; border-radius: 12px; background: var(--field); color: var(--fg); box-shadow: var(--field-line); transition: box-shadow 150ms ease }
+  input:hover { box-shadow: var(--field-line-hover) } input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0 }
+  input.bad { box-shadow: inset 0 0 0 1.5px var(--danger) }
+  label.field { display: grid; gap: 6px; color: var(--muted); font-size: 13px } label.field input { color: var(--fg) }
+
+  .drop { display: grid; place-items: center; gap: 4px; min-height: 148px; padding: 20px; border-radius: 16px; background: var(--field); box-shadow: inset 0 0 0 1.5px var(--line); text-align: center; transition: box-shadow 150ms ease, background-color 150ms ease }
+  .drop:hover, .drop.over { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft) }
+  .drop strong { font: 600 15px/22px "Geist", sans-serif } .drop span { color: var(--muted) }
+  .drop svg { width: 28px; height: 28px; color: var(--muted) }
+  .filerow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--field); box-shadow: var(--field-line) }
+  .filerow .name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500 }
+  .reading { display: flex; align-items: center; gap: 12px; padding: 8px 4px; color: var(--muted) }
+  canvas.orb { display: block }
+
+  .msg { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; margin-top: 12px; background: var(--soft); font-size: 13px }
+  .msg.bad { background: var(--danger-soft); color: var(--danger) } .msg.warn { background: var(--warn-soft) } .msg.ok { background: var(--accent-soft) }
+  .msg b { font-weight: 600 } .msg .why { margin-top: 4px; color: var(--muted) } .msg.bad .why { color: color-mix(in oklab, var(--danger) 70%, var(--fg)) }
+  details.notes { margin-top: 12px; border-radius: 12px; background: var(--warn-soft); padding: 8px 12px; font-size: 13px } details.notes summary { font-weight: 500; list-style: none } details.notes summary::-webkit-details-marker { display: none }
+  details.notes ul { margin: 8px 0 2px; padding-left: 18px; color: var(--muted) }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+  .chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--soft); font-size: 13px } .chip b { font: 600 14px/1 "Geist", sans-serif }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px } .toolbar input { flex: 1 }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 999px; background: var(--soft); font-size: 13px; white-space: nowrap; user-select: none }
+  .toggle input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0 }
+
+  .tablewrap { max-height: 46vh; overflow: auto; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line) }
+  table { width: 100%; border-collapse: separate; border-spacing: 0 } thead th { position: sticky; top: 0; z-index: 1; background: var(--card); text-align: left; padding: 8px 10px; color: var(--muted); font-weight: 500; font-size: 13px; white-space: nowrap; box-shadow: 0 1px 0 var(--line) }
+  td { padding: 6px 10px; border-top: 1px solid var(--line); vertical-align: middle } tbody tr:first-child td { border-top: 0 }
+  td.n { text-align: right; color: var(--muted); white-space: nowrap } th.n { text-align: right }
+  td input[type=text] { height: 34px; border-radius: 10px } td input[type=number] { height: 34px; border-radius: 10px; width: 96px }
+  tr.edited td:first-child { box-shadow: inset 3px 0 0 var(--accent) }
+  .rowerr { display: block; margin-top: 3px; color: var(--danger); font-size: 12px }
+  .idline { margin: 10px 2px 0; color: var(--muted); font-size: 13px } .idline code { font: 500 12px/1 "Geist Mono", ui-monospace, Menlo, monospace; padding: 3px 7px; border-radius: 7px; background: var(--soft); color: var(--fg) }
+  .empty { padding: 28px 12px; text-align: center; color: var(--muted) }
+
+  .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap } .row > label.field { flex: 1; min-width: 180px }
+  .rule { height: 1px; background: var(--line); margin: 16px 0 }
+  .next { margin: 8px 0 0; padding-left: 18px; color: var(--muted) } .next li { margin: 2px 0 }
+
+  .stage { position: sticky; top: 16px; background: var(--card); border-radius: 20px; box-shadow: var(--shadow), inset 0 0 0 1px var(--line); overflow: hidden; display: grid; grid-template-rows: auto 1fr; min-height: 420px }
+  @media (max-width: 1060px) { .stage { position: static; min-height: 70vh } }
+  /* a wide window is one fixed screen: the map fills all the height under the header and stays put, and the controls scroll in their own column beside it */
+  @media (min-width: 1061px) { body { height: 100vh; display: flex; flex-direction: column; overflow: hidden } .shell { flex: 1; min-height: 0; width: 100%; padding-bottom: 24px; align-items: stretch }
+    .work { min-height: 0; overflow-y: auto; margin: -4px; padding: 4px; scrollbar-width: thin } .stage { position: static; height: 100%; min-height: 0 } }
+  .stage .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line) } .stage .bar strong { font: 600 14px/20px "Geist", sans-serif }
+  .stage .bar .sp { margin-left: auto } .stage .body { position: relative; display: grid; place-items: center; background: var(--field) }
+  .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #0b0b0d }
+  .stage .hint { text-align: center; padding: 24px; color: var(--muted); max-width: 340px } .stage .hint b { display: block; margin-bottom: 4px; color: var(--fg); font: 600 15px/22px "Geist", sans-serif }
+  .stale { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 2; padding: 10px 14px; border-radius: 14px; background: color-mix(in oklab, var(--card) 88%, transparent); backdrop-filter: blur(16px); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); font-size: 13px }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+<script>try { const t = localStorage.getItem("parser-theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch {}</script>
+</head>
+<body>
+<header class="top">
+  <img class="on-light" src="/apps/experience/runtime/assets/blocktickets-logo-navy.svg" alt="Blocktickets"><img class="on-dark" src="/apps/experience/runtime/assets/blocktickets-logo.svg" alt="Blocktickets">
+  <span class="sep"></span><h1>Map parser</h1>
+  <p>Nothing is saved to the project until you press Save.</p>
+  <a href="/seats" style="font-size:13px">Seat info for a saved venue</a>
+  <button class="quiet" id="themeBtn"></button>
+</header>
+
+<main class="shell">
+  <div class="work">
+    <section class="step" id="s1" aria-labelledby="h1t">
+      <header><span class="badge">1</span><h2 id="h1t">Add your SVG</h2><span class="aside" id="s1aside"></span></header>
+      <div id="dropArea">
+        <label class="drop" id="drop" tabindex="0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          <strong>Drop the venue SVG here</strong><span>or choose a file</span>
+          <input id="file" type="file" accept=".svg,image/svg+xml" hidden>
+        </label>
+      </div>
+      <div id="fileInfo" hidden></div>
+      <div id="parseStatus" aria-live="polite"></div>
+    </section>
+
+    <section class="step is-locked" id="s2" aria-labelledby="h2t">
+      <header><span class="badge">2</span><h2 id="h2t">Check the sections</h2><span class="aside" id="s2aside"></span></header>
+      <div id="s2body" hidden>
+        <div class="chips" id="chips"></div>
+        <div id="notes"></div>
+        <div class="toolbar">
+          <input type="search" id="q" placeholder="Search sections" aria-label="Search sections">
+          <label class="toggle"><input type="checkbox" id="onlyNoSeats"> No seats only</label>
+          <button class="quiet" id="capBtn" type="button" title="A CSV with two columns: section name, capacity">Upload capacities (CSV)</button><input type="file" id="capFile" accept=".csv,text/csv,text/plain" hidden>
+        </div>
+        <div id="capStatus"></div>
+        <div class="tablewrap"><table id="table"><thead><tr><th>Section name</th><th class="n">Rows</th><th class="n">Seats</th><th>GA capacity</th></tr></thead><tbody></tbody></table></div>
+        <p class="idline" id="idline"></p>
+      </div>
+      <p class="muted" id="s2hint" style="margin:0">Add an SVG to see its sections.</p>
+    </section>
+
+    <section class="step is-locked" id="s3" aria-labelledby="h3t">
+      <header><span class="badge">3</span><h2 id="h3t">Preview and save</h2><span class="aside" id="s3aside"></span></header>
+      <div id="s3body" hidden>
+        <div class="row"><label class="field">Venue name<input type="text" id="venueName" autocomplete="off"></label><button class="primary" id="previewBtn">Preview map</button></div>
+        <div id="previewStatus" aria-live="polite"></div>
+        <div class="rule"></div>
+        <details class="notes" open style="background:var(--soft);margin:0 0 12px"><summary>How saving works</summary><ul>
+          <li><b>A new folder name</b> makes a new venue. Nothing else in the project is touched.</li>
+          <li><b>The folder name of a saved venue</b> updates that venue from this SVG. Its seat ids, seat info, team settings and 3D setup are kept, and the old version is backed up first.</li>
+          <li><b>A second configuration</b> of the same building is simply a new venue: give it its own name. The two never affect each other, even with the same seat ids.</li>
+        </ul></details>
+        <div class="row"><label class="field">Folder name<input type="text" id="slug" placeholder="meridian-centre" autocomplete="off" spellcheck="false"></label><button id="saveBtn" disabled>Save to project</button></div>
+        <p class="muted" id="saveHint" style="margin:8px 2px 0;font-size:13px">Lower-case words joined by hyphens. Preview first, then save.</p>
+        <div id="target" aria-live="polite"></div>
+        <div id="saveStatus" aria-live="polite"></div>
+      </div>
+      <p class="muted" id="s3hint" style="margin:0">Review the sections first.</p>
+    </section>
+  </div>
+
+  <aside class="stage" aria-label="Map preview">
+    <div class="bar"><strong>Map preview</strong><span class="muted" id="stageMeta"></span><span class="sp"></span><a class="btn hidden" id="openBtn" target="_blank" rel="noopener" style="height:32px">Open in a new tab</a></div>
+    <div class="body" id="stageBody">
+      <div class="hint" id="stageHint"><b>Your map appears here</b>It opens in the real map player, so what you see is what buyers get.</div>
+      <canvas class="orb hidden" id="stageOrb" width="100" height="100" aria-label="Building the preview" role="img"></canvas>
+      <iframe id="frame" title="Map preview" hidden></iframe>
+      <div class="stale hidden" id="stale">You changed something since this preview. Preview again before saving.</div>
+    </div>
+  </aside>
+</main>
+
+<script type="module">
+import { hostUrl, hostPlayer, theme, themeSwitch } from '/host.js';
+import { mountOrb } from '/apps/experience/runtime/thinking-orb.js';
+// the preview picks seats as the demo page does: a tapped seat is picked, tapped again it is let go
+const picked = new Set(), host = hostPlayer(document.getElementById('frame'), { onSeat: (id) => { if (!picked.delete(id)) picked.add(id); host.select([...picked]); } });
+const $ = (id) => document.getElementById(id), dark = () => theme() === 'dark';
+themeSwitch($('themeBtn'));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = (n) => Number(n).toLocaleString('en-US'), plural = (n, one, many = one + 's') => `${fmt(n)} ${n === 1 ? one : many}`;
+const piece = (v) => String(v).trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); // the same rule the server builds ids with
+const post = async (url, body) => { let r; try { r = await fetch(url, { method: 'POST', body: JSON.stringify(body) }); } catch { throw new Error('The parser is not running. Start it again with npm run map:parser.'); } const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; };
+const orbs = new Map(); const orb = (canvas, size, grow) => { orbs.get(canvas)?.(); try { orbs.set(canvas, mountOrb(canvas, { state: 'working', size, speed: .5, dark: dark(), grow })); } catch { /* the loading mark is only decoration */ } }; const stopOrb = (canvas) => { orbs.get(canvas)?.(); orbs.delete(canvas); };
+
+let sections = [], fileName = '', previewKey = null, slugTouched = false, busy = false;
+
+/* ---------- steps ---------- */
+function setStep(n, state) { const el = $('s' + n); el.classList.toggle('is-locked', state === 'locked'); el.classList.toggle('is-done', state === 'done'); }
+function reset() { $('capStatus').innerHTML = ''; sections = []; previewKey = null; $('s2body').hidden = $('s3body').hidden = true; $('s2hint').hidden = $('s3hint').hidden = false; setStep(2, 'locked'); setStep(3, 'locked'); $('s2aside').textContent = $('s3aside').textContent = ''; stage('empty'); $('saveStatus').innerHTML = $('previewStatus').innerHTML = ''; }
+
+/* ---------- step 1: read the file ---------- */
+const friendly = (m) => {
+  if (/expected one boundary/.test(m)) return { title: 'A section has more than one outline', why: 'That section group holds several shapes and the parser cannot tell which is its outline. Give each shape its own section group, join them into one path, or mark the outline with data-role="boundary".' };
+  if (/does not look like an SVG/.test(m)) return { title: 'That file is not an SVG', why: 'Export the venue from Figma as SVG and add that file.' };
+  if (/no seats|No sections/i.test(m)) return { title: 'No sections were found', why: 'Section groups need the class sec-<name>, rows sec-<name>-row-<n>, and a shape for each seat.' };
+  return { title: 'The file could not be read', why: '' };
+};
+async function load(file) {
+  if (!file || busy) return; busy = true; fileName = file.name; reset();
+  $('dropArea').hidden = true; $('fileInfo').hidden = false; $('fileInfo').innerHTML = `<div class="filerow"><span class="name">${esc(file.name)}</span><span class="muted num">${(file.size / 1048576).toFixed(1)} MB</span></div>`;
+  $('parseStatus').innerHTML = `<div class="reading"><canvas class="orb" id="readOrb" width="40" height="40"></canvas><span>Reading the map. A large venue takes a few seconds.</span></div>`; orb($('readOrb'), 32, 1.25);
+  try {
+    const r = await post('/api/parse', { svg: await file.text() }); sections = r.sections; stopOrb($('readOrb'));
+    $('parseStatus').innerHTML = ''; $('fileInfo').innerHTML = `<div class="filerow"><span class="name">${esc(file.name)}</span><span class="muted num">${(file.size / 1048576).toFixed(1)} MB</span><button class="quiet" id="replace">Replace</button></div>`; $('replace').onclick = () => { $('dropArea').hidden = false; $('fileInfo').hidden = true; $('file').value = ''; reset(); $('file').click(); };
+    setStep(1, 'done'); $('s1aside').textContent = '';
+    $('venueName').value = r.name && r.name !== 'Imported venue' ? r.name : file.name.replace(/\.svg$/i, '').replace(/[-_]+/g, ' ').replace(/\s+master template$/i, '').trim();
+    if (!slugTouched) $('slug').value = slugOf($('venueName').value);
+    buildReview(r.warnings || []);
+  } catch (e) {
+    stopOrb($('readOrb')); const f = friendly(e.message); $('dropArea').hidden = false; $('fileInfo').hidden = true; $('file').value = ''; setStep(1, 'todo');
+    $('parseStatus').innerHTML = `<div class="msg bad"><div><b>${esc(f.title)}</b>${f.why ? `<div class="why">${esc(f.why)}</div>` : ''}<div class="why">${esc(e.message)}</div></div></div>`;
+  }
+  busy = false; if (sections.length) validate();
+}
+
+/* ---------- step 2: review ---------- */
+function buildReview(warnings) {
+  const seats = sections.reduce((n, s) => n + s.seats, 0), noSeats = sections.filter((s) => !s.rows).length;
+  $('chips').innerHTML = `<span class="chip"><b class="num">${fmt(sections.length)}</b> sections</span><span class="chip"><b class="num">${fmt(seats)}</b> seats</span>${noSeats ? `<span class="chip"><b class="num">${fmt(noSeats)}</b> without seats, general admission</span>` : ''}`;
+  $('notes').innerHTML = warnings.length ? `<details class="notes"><summary>${plural(warnings.length, 'note')} from the file</summary><ul>${warnings.slice(0, 40).map((w) => `<li>${esc(w)}</li>`).join('')}${warnings.length > 40 ? `<li>and ${fmt(warnings.length - 40)} more</li>` : ''}</ul></details>` : '';
+  $('table').tBodies[0].innerHTML = sections.map((s, i) => `<tr data-i="${i}"><td><input type="text" class="nm" value="${esc(s.name)}" aria-label="Name of ${esc(s.name)}"><span class="rowerr" hidden></span></td>
+    <td class="n num">${s.rows || ''}</td><td class="n num">${s.seats || ''}</td>
+    <td>${s.rows ? '<span class="muted">Has seats</span>' : `<input type="number" class="cap" min="1" step="1" inputmode="numeric" placeholder="Capacity" aria-label="Capacity of ${esc(s.name)}">`}</td></tr>`).join('');
+  $('s2body').hidden = $('s3body').hidden = false; $('s2hint').hidden = $('s3hint').hidden = true; setStep(2, 'todo'); setStep(3, 'todo');
+  validate(); idLine();
+}
+const rowFor = (tr) => ({ s: sections[tr.dataset.i], nm: tr.querySelector('.nm'), cap: tr.querySelector('.cap'), err: tr.querySelector('.rowerr') });
+const edits = () => Object.fromEntries([...$('table').tBodies[0].rows].map((tr) => { const r = rowFor(tr); return [r.s.id, { name: r.nm.value, standing: !!r.cap, /* a section with no seats is general admission, always: it needs a capacity (a dummy shape is not named sec-…) */ capacity: r.cap?.value }]; }));
+function validate() {
+  const seen = new Map(), rows = [...$('table').tBodies[0].rows].map(rowFor); let problems = 0;
+  for (const r of rows) { const k = piece(r.nm.value); if (k) seen.set(k, (seen.get(k) || 0) + 1); }
+  for (const r of rows) {
+    let msg = ''; const k = piece(r.nm.value);
+    if (!r.nm.value.trim() || !k) msg = 'Give this section a name with letters or numbers.';
+    else if (seen.get(k) > 1) msg = 'Another section builds the same id. Make the names different.';
+    else if (r.cap && !(/^\d+$/.test(r.cap.value.trim()) && Number(r.cap.value) >= 1)) msg = 'Enter the capacity as a whole number.';
+    const capMsg = /capacity/.test(msg); r.err.hidden = !msg || (capMsg && !touched.has(r.cap)); r.err.textContent = msg; r.nm.classList.toggle('bad', !!msg && !capMsg); r.cap?.classList.toggle('bad', capMsg && touched.has(r.cap));
+    if (msg) problems++;
+    r.nm.closest('tr').classList.toggle('edited', r.nm.value.trim() !== r.s.name || !!r.cap?.value.trim());
+  }
+  $('previewBtn').disabled = problems > 0 || busy; $('s2aside').textContent = problems ? plural(problems, 'thing') + ' to fix' : '';
+  syncStale(); return problems;
+}
+const touched = new WeakSet();
+/* capacities from a CSV: one line per section, "section name, capacity" (comma, semicolon or tab; a header line is skipped). Names match loosely: letters and digits only, any case. */
+const capKey = (v) => String(v).toLowerCase().replace(/[^a-z0-9]/g, '');
+function readCapacities(text) {
+  const found = new Map(), bad = [];
+  for (const line of text.split(/\r?\n/)) {
+    const cells = (line.match(/"[^"]*"|[^,;\t]+/g) || []).map((c) => c.trim().replace(/^"|"$/g, '').trim()); if (cells.length < 2 || !cells[0]) continue;
+    const n = cells.slice(1).join('').replace(/[ ,.]/g, ''); // everything after the name is the number, so 1,200 reads as 1200 with or without quotes
+    if (/^\d+$/.test(n) && Number(n) >= 1) found.set(capKey(cells[0]), { name: cells[0], capacity: String(Number(n)) }); else if (found.size || bad.length) bad.push(cells[0]); // the first non-number line is the header
+  }
+  return { found, bad };
+}
+console.assert(['"Club 27","1,200"', 'Club 27,1,200', 'club_27;1 200'].every((l) => readCapacities('Section,Capacity\n' + l).found.get('club27')?.capacity === '1200'), 'capacity csv');
+$('capBtn').onclick = () => $('capFile').click();
+$('capFile').onchange = async () => {
+  const file = $('capFile').files[0]; $('capFile').value = ''; if (!file) return;
+  const { found, bad } = readCapacities(await file.text()), rows = [...$('table').tBodies[0].rows].map(rowFor), used = new Set(), seated = [];
+  for (const r of rows) { const k = [capKey(r.nm.value), capKey(r.s.name)].find((x) => found.has(x)); if (!k) continue; used.add(k);
+    if (!r.cap) { seated.push(found.get(k).name); continue; }
+    r.cap.value = found.get(k).capacity; touched.add(r.cap); }
+  validate();
+  const unknown = [...found].filter(([k]) => !used.has(k)).map(([, v]) => v.name), missing = rows.filter((r) => r.cap && !r.cap.value.trim()).map((r) => r.nm.value), filled = used.size - seated.length;
+  const lines = [unknown.length && `Not on this map: ${unknown.join(', ')}`, seated.length && `Has seats, so it was skipped: ${seated.join(', ')}`, bad.length && `No whole-number capacity: ${bad.join(', ')}`, missing.length && `Still without a capacity: ${missing.join(', ')}`].filter(Boolean);
+  $('capStatus').innerHTML = `<div class="msg ${filled && !lines.length ? 'ok' : 'warn'}"><div><b>${filled ? plural(filled, 'capacity', 'capacities') + ' filled in' : 'No capacity matched a section without seats'}</b>${lines.map((l) => `<div class="why">${esc(l)}</div>`).join('')}</div></div>`;
+};
+function idLine() {
+  const first = [...$('table').tBodies[0].rows].map(rowFor).find((r) => r.s.rows); if (!first) { $('idline').textContent = ''; return; }
+  $('idline').innerHTML = `Seat ids are built from the names, for example <code>${esc(piece(first.nm.value))}-${esc(piece(first.s.firstRow ?? 'A'))}-${esc(first.s.firstSeat ?? 1)}</code>`;
+}
+function filterRows() { const q = $('q').value.trim().toLowerCase(), only = $('onlyNoSeats').checked; let shown = 0;
+  for (const tr of $('table').tBodies[0].rows) { const r = rowFor(tr), on = (!q || r.nm.value.toLowerCase().includes(q)) && (!only || !r.s.rows); tr.hidden = !on; if (on) shown++; }
+  let e = $('tableEmpty'); if (!shown) { if (!e) { e = document.createElement('p'); e.id = 'tableEmpty'; e.className = 'empty'; e.textContent = 'No sections match.'; $('table').parentElement.after(e); } } else e?.remove(); }
+$('table').addEventListener('input', (e) => { if (e.target.classList.contains('cap')) touched.add(e.target); validate(); idLine(); });
+$('table').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); const rows = [...$('table').tBodies[0].rows].filter((r) => !r.hidden), i = rows.indexOf(e.target.closest('tr')), next = rows[i + 1]?.querySelector(e.target.classList.contains('cap') ? '.cap:not([hidden])' : '.nm'); (next || $('venueName')).focus(); } });
+$('q').oninput = $('onlyNoSeats').onchange = filterRows;
+
+/* ---------- step 3: preview and save ---------- */
+const slugOf = (v) => String(v).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const keyNow = () => JSON.stringify([edits(), $('venueName').value.trim()]);
+const slugOk = (v) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v);
+function syncStale() {
+  const stale = previewKey !== null && previewKey !== keyNow(), ready = previewKey !== null && !stale, s = $('slug').value.trim();
+  $('stale').classList.toggle('hidden', !stale); $('saveBtn').disabled = !ready || !slugOk(s) || busy;
+  $('saveHint').textContent = stale ? 'You changed something since the preview. Preview again to save it.' : previewKey === null ? 'Preview first, then save.' : s && !slugOk(s) ? 'Use lower-case words joined by hyphens, for example meridian-centre.' : 'Lower-case words joined by hyphens.';
+  $('slug').classList.toggle('bad', !!s && !slugOk(s)); if (stale || previewKey === null) { target = null; drawTarget(); }
+}
+// what Save will do with the folder name as typed: make a new venue, or update a saved one (the server answers, with what would change)
+let target = null, targetTimer = 0;
+async function checkTarget() {
+  const slug = $('slug').value.trim(); if (previewKey === null || !slugOk(slug)) { target = null; return drawTarget(); }
+  try { target = await post('/api/save-check', { edits: edits(), name: $('venueName').value, slug }); target.slug = slug; } catch { target = null; }
+  drawTarget();
+}
+function drawTarget() {
+  const t = target, r = t?.report, list = (a) => a.slice(0, 8).map(esc).join(', ') + (a.length > 8 ? ` and ${a.length - 8} more` : '');
+  if (!busy) $('saveBtn').textContent = t?.exists ? 'Update saved venue' : 'Save to project';
+  $('target').innerHTML = !t ? '' : !t.exists ? `<div class="msg"><div><b>New venue</b><div class="why">Save makes the folder <code>${esc(t.slug)}</code>. No saved venue has this folder name.</div></div></div>`
+    : `<div class="msg warn"><div><b>This updates the saved venue ${esc(t.name)}</b><div class="why">${fmt(r.seatsKept)} seats stay as they are (same ids, seat info kept), ${fmt(r.seatsAdded)} added, ${fmt(r.seatsRemoved)} removed.`
+      + (r.sectionsAdded.length ? `<br>New sections: ${list(r.sectionsAdded)}.` : '') + (r.sectionsRemoved.length ? `<br>Sections no longer in the SVG: ${list(r.sectionsRemoved)}.` : '') + (r.seatsRemoved ? `<br>Removed, for example: ${list(r.removedSample)}.` : '')
+      + `<br>Team settings${t.has3d ? ' and the 3D setup' : ''} are kept${t.has3d && r.sectionsAdded.length ? '; new sections start flat in 3D until they are tuned' : ''}. To make a separate venue instead, change the folder name.</div></div></div>`;
+}
+function stage(mode, url) {
+  $('stageHint').classList.toggle('hidden', mode !== 'empty'); $('stageOrb').classList.toggle('hidden', mode !== 'loading'); $('frame').hidden = mode !== 'frame';
+  if (mode === 'loading') orb($('stageOrb'), 64, 1.6); else stopOrb($('stageOrb'));
+  if (mode === 'frame' && url) $('frame').src = url; if (mode !== 'frame') { $('stale').classList.add('hidden'); $('openBtn').classList.add('hidden'); $('stageMeta').textContent = ''; }
+}
+$('venueName').oninput = () => { if (!slugTouched) $('slug').value = slugOf($('venueName').value); syncStale(); };
+$('slug').oninput = () => { slugTouched = true; syncStale(); clearTimeout(targetTimer); targetTimer = setTimeout(checkTarget, 350); };
+$('previewBtn').onclick = async () => {
+  if (validate()) return; busy = true; $('previewBtn').disabled = true; $('previewBtn').textContent = 'Building the preview'; $('previewStatus').innerHTML = ''; stage('loading'); const key = keyNow();
+  try {
+    const r = await post('/api/preview', { edits: edits(), name: $('venueName').value });
+    previewKey = key; picked.clear(); stage('frame', hostUrl(r.url)); $('openBtn').href = r.url; $('openBtn').classList.remove('hidden'); $('stageMeta').textContent = `${fmt(r.seats)} seats`; setStep(2, 'done'); checkTarget(); // in the page: the player as the demo runs it (host.js). In a tab of its own: the plain player
+    const out = [`<div class="msg ${r.errors.length ? 'bad' : 'ok'}"><div><b>${r.errors.length ? 'The map has problems' : 'The preview is ready'}</b><div class="why">${fmt(r.seats)} seats. Example seat id: <code>${esc(r.example || '')}</code></div></div></div>`];
+    if (r.errors.length) out.push(`<div class="msg bad"><div>${r.errors.slice(0, 6).map(esc).join('<br>')}</div></div>`);
+    if (r.warnings.length) out.push(`<details class="notes"><summary>${plural(r.warnings.length, 'note')} from the check</summary><ul>${r.warnings.slice(0, 20).map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>`);
+    $('previewStatus').innerHTML = out.join('');
+  } catch (e) { previewKey = null; stage('empty'); $('previewStatus').innerHTML = `<div class="msg bad"><div><b>The preview could not be built</b><div class="why">${esc(e.message)}</div></div></div>`; }
+  busy = false; $('previewBtn').textContent = 'Preview map'; validate();
+};
+$('saveBtn').onclick = async () => {
+  const slug = $('slug').value.trim(); if (!slugOk(slug)) return;
+  await checkTarget(); const up = target?.exists, rep = target?.report; // asked again at the moment of saving: the venue may have been saved or removed since
+  if (!confirm(up ? `Update the saved venue "${target.name}" (${slug}) from this SVG?${rep.seatsRemoved ? `\n\n${plural(rep.seatsRemoved, 'seat')} of the saved venue ${rep.seatsRemoved === 1 ? 'is' : 'are'} not in this SVG and will be removed.` : ''}\n\nThe old version is backed up first.` : `Save this map as the new venue "${slug}" in the project?`)) return;
+  busy = true; $('saveBtn').disabled = true; $('saveBtn').textContent = 'Saving';
+  try {
+    const r = await post('/api/save', { edits: edits(), name: $('venueName').value, slug, update: !!up });
+    setStep(3, 'done'); $('s3aside').textContent = 'Saved';
+    $('target').innerHTML = ''; $('saveStatus').innerHTML = `<div class="msg ok"><div><b>${r.updated ? 'Updated ' : 'Saved as '}${esc(r.slug)}</b><div class="why">${r.updated ? `${fmt(r.report.seatsKept)} seats kept their ids, ${fmt(r.report.seatsAdded)} added, ${fmt(r.report.seatsRemoved)} removed. The old version is in <code>${esc(r.backup)}</code>.${r.viewsStale ? ` The baked section pictures are out of date: run <code>npm run map:views ${esc(r.slug)}</code>.` : ''}` : 'The artwork is baked to WebGL data, so the venue folder has no SVG.'}</div><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><a class="btn" href="${esc(r.open)}" target="_blank" rel="noopener">Open in the map player</a><a class="btn" href="/api/map.json">Download map JSON</a><button id="another">Add another venue</button></div></div></div>
+      <p class="muted" style="margin:12px 2px 4px;font-size:13px">Still to do by hand in the venue folder's venue.json:</p><ul class="next"><li>Team colors and the team name</li><li>The 3D recipe (view3d)</li><li>Section label pins, if a label needs to sit somewhere else</li></ul>`;
+    $('another').onclick = () => location.reload();
+  } catch (e) { $('saveStatus').innerHTML = `<div class="msg bad"><div><b>It could not be saved</b><div class="why">${esc(e.message)}</div></div></div>`; }
+  busy = false; target = null; syncStale();
+};
+
+/* ---------- file input and drag and drop (anywhere on the page) ---------- */
+$('file').onchange = (e) => load(e.target.files[0]);
+$('drop').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+let depth = 0; const over = (on) => $('drop').classList.toggle('over', on);
+addEventListener('dragenter', (e) => { if (e.dataTransfer?.types?.includes('Files')) { depth++; over(true); } });
+addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) over(false); });
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => { e.preventDefault(); depth = 0; over(false); const f = e.dataTransfer?.files?.[0]; if (f && /\.svg$/i.test(f.name) || f?.type === 'image/svg+xml') load(f); });
+validate();
+</script>
+</body>
+</html>

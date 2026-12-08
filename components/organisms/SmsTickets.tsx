@@ -5,7 +5,7 @@
  * and built for one moment: standing at the door with the screen on. So the pass leads and the code sits
  * high enough to be on screen without scrolling on a phone; the event photo is a slim header, not the page.
  * Demo tokens pick the state: "expired" (link no longer valid), "missing" (no tickets for this link),
- * "slow" (a longer load), "ended" (the event has passed: codes off, no wallet). Anything else shows the Raptors game.
+ * "slow" (a longer load), "ended" (the event has passed: codes off, no wallet). Anything else shows the Rockets game.
  */
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";

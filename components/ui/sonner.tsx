@@ -1,8 +1,9 @@
 "use client"
 
-import { CheckCircle, CircleNotch, Info, Warning, WarningOctagon } from "@phosphor-icons/react"
+import { CheckCircle, Info, Warning, WarningOctagon } from "@phosphor-icons/react"
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { Spinner } from "@/components/ui/spinner"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
@@ -11,12 +12,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      toastOptions={{ classNames: { toast: "glass-solid" } }}
       icons={{
         success: <CheckCircle className="size-4" weight="bold" />,
         info: <Info className="size-4" weight="bold" />,
         warning: <Warning className="size-4" weight="bold" />,
         error: <WarningOctagon className="size-4" weight="bold" />,
-        loading: <CircleNotch className="size-4 animate-spin" weight="bold" />,
+        loading: <Spinner />,
       }}
       style={
         {

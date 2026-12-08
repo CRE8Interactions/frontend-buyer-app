@@ -38,7 +38,7 @@ export default function CtaTicket() {
             <p className="ct-top"><span>Admit one</span><span>No. 0001</span></p>
             <h2>Ready to <span>build bigger?</span></h2>
             <p className="ct-sub">Book a walkthrough and we’ll show you the entire platform.</p>
-            <Button href="/sell">
+            <Button href="/sell-with-us">
               Schedule a discovery call
               <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
             </Button>

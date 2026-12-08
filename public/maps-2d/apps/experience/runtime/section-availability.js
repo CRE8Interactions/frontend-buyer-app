@@ -1,4 +1,4 @@
-export const sectionStateColors = { 'nearly-sold-out': '#5c8af0', 'sold-out': '#cbd5e1', killed: '#d4dde8' };
+export const sectionStateColors = { 'nearly-sold-out': '#5c8af0', 'sold-out': '#cbd5e1', killed: '#d4dde8', unavailable: '#cbd5e1' }; // nothing on sale (sold out, disabled, or no inventory) is grey
 export const sectionStateLabels = { 'nearly-sold-out': 'Few left', 'sold-out': 'Sold out', killed: 'Unavailable', locked: 'Locked offers', unavailable: 'Currently unavailable', available: 'Available' };
 
 // Scarcity is based on sold inventory, independent of filters and local selections.

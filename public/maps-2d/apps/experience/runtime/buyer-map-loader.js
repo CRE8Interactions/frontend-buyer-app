@@ -1,4 +1,5 @@
 import { prepareMapRevision } from './map-cache.js';
+import { showLoadOrb } from './load-orb.js';
 import { structuralBoxOverridesFromMap } from './map-presentation.js';
 import { emptyInventory, demoInventory, InventoryStore, validateInventory } from './model.js';
 
@@ -194,6 +195,7 @@ export function createBuyerMapLoader({
       }
     }
     validateInventory(nextMap, nextInventory);
+    showLoadOrb($('loading'));
     $('loading').hidden = false;
     session.player?.destroy();
     session.player = null;

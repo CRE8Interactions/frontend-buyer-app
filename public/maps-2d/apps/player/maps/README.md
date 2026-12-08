@@ -8,7 +8,7 @@ maps/
   index.json            the venues, and which one loads when none is named
   <slug>/
     venue-map.json      seats, sections, row heights, scale (the source of truth for both views)
-    venue-map.svg       2D artwork (a group with class "logo" is used as the team logo in 3D)
+    venue-map.svg       2D artwork (a group with class "logo" is used as the team logo in 3D). Optional: a venue without it must set view2d.style to "schematic"
     section-names.json  section names, GA and closed sections
     venue.json          this venue's properties: view2d and view3d
     venue-map.pack.json the seat map as buyers download it (written by the pack command)
@@ -48,9 +48,20 @@ Seat ids must never change for a map that is on sale: inventory is keyed by them
   "slug": "…", "mapId": "…", "name": "…", "team": "…",
   "files": { "map": "venue-map.json", "artwork": "venue-map.svg", "sectionNames": "section-names.json", "manifest": "manifest.json" },
   "view2d": { "currency": "CAD" },
-  "view3d": { /* the 3D recipe, below */ }
+  "view3d": { /* the 3D recipe, below */ },
+  "show3d": false   // optional: turn the 3D view off for a venue that has a recipe
 }
 ```
+
+### The 3D view is optional
+
+The player decides by itself, in this order, what a buyer sees as "the view from a seat":
+
+1. **3D view**: when `view3d` is not empty and `show3d` is not `false`.
+2. **The venue's real photo** of the section (the pictures the site hands the player), when there is no 3D.
+3. **The section highlight** (the small plan with the section lit), when there is neither.
+
+To override by hand: `"show3d": false` in `venue.json` (then `npm run map:seal <slug>`), or `?3d=off` on the page or player address for one visit. A venue with an empty `view3d` (`{}`, what `map:new` writes) never shows 3D. The one place the decision is made is `has3d` on `window.maps2d.venue`, in `apps/experience/app.js`; nothing 3D is downloaded or built when it is false.
 
 ### view2d: the 2D map
 
@@ -99,3 +110,14 @@ drawn on the map, a roof and lighting. Every other part is built only if the rec
 
 A building that needs a part the toolkit does not have yet gets that part added to the toolkit as a new optional part, off by default, and switched on in its
 own recipe. Venue-specific values never go into the shared code.
+
+## The ticketing API's own map (no venue folder)
+
+A page that already holds the API's seat map for its event can have the player draw it with no folder: `index.html?host=1&map=host&svg=<artwork address>`. The player asks the page for
+the map (`needMap`), the page answers with the API response (`apiMap`), and `runtime/api-map.js` makes a version 3 map from it (the API's ids kept, so live inventory joins by id; a
+section with no rows is general admission with one place for each `spots` entry; a seat number that is not a whole number stops it) and puts each section's cover and label back into the
+background SVG (the API's artwork has neither; its stylesheet and `<use>` are written out too). The artwork must come from the page's own address: `app/api/map-art/<slug>/<code>` reads
+the file named in the API's answer on the server (the bucket sends no CORS headers) and passes on only an SVG from the platform's bucket.
+
+`index.json` may carry `apiMaps`: the API map's uuid -> the venue folder that stands for it. The event page (`app/map-studio/ui/EventStudio.tsx`, `playerVenue="auto"`) uses the folder when
+there is one (its 3D view and baked artwork) and otherwise (decided 2026-12-03) the page's SVG map as the SVG draws it, with no conversion (fast; no row highlight or section labels added). `?map=api` forces the in-browser conversion of the API's map for the player (no 3D view); a player that cannot load reports `loadFailed` and the page shows its SVG map.

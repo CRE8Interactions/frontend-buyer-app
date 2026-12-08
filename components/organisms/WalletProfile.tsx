@@ -23,7 +23,10 @@ import { AddressEditor, CardEditor, VerifiedEditor, type Address, type Card } fr
 import type { Membership } from "@/lib/walletMemberships";
 import { fmtAddress } from "@/lib/walletUtils";
 import { demoLog } from "@/lib/walletDemo";
+import { failure, renameUser } from "@/lib/walletLive";
+import { clearSession } from "@/lib/auth";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
+import { canAutoFocus } from "@/lib/autofocus";
 
 const spring = { type: "spring", duration: 0.45, bounce: 0.12 } as const;
 const H2 = "text-[clamp(20px,1.8vw,24px)] font-semibold tracking-[-0.02em]";
@@ -81,18 +84,18 @@ function Group({ title, note, delay, bare, children }: { title: string; note?: s
   );
 }
 
-export default function WalletProfile({ isBuyer, email: signedInEmail, memberships = [] }: { isBuyer: boolean; email: string; memberships?: Membership[] }) {
+export default function WalletProfile({ isBuyer, email: signedInEmail, memberships = [], real, extra }: { isBuyer: boolean; email: string; memberships?: Membership[]; /** a team account adds its own section after the rewards (account activity) */ extra?: React.ReactNode; /** the signed-in buyer's own details, in place of the sample ones */ real?: { name: string; phone?: string; since?: string } }) {
   const reduce = useReducedMotion();
-  const [name, setName] = useState(isBuyer ? "Jordan Reyes" : "");
+  const [name, setName] = useState(real ? real.name : isBuyer ? "Jordan Reyes" : "");
   const [editingName, setEditingName] = useState(false);
   const [draft, setDraft] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [email, setEmail] = useState(signedInEmail);
-  const [phone, setPhone] = useState<string | undefined>(isBuyer ? "+15625550134" : undefined);
-  const [card, setCard] = useState<Card | null>(isBuyer ? { brand: "Visa", last4: "4417", exp: "09/29" } : null);
-  const [billing, setBilling] = useState<Address | null>(isBuyer ? { street: "88 Ocean Blvd", apt: "", city: "Long Beach", state: "CA", zip: "90802" } : null);
-  const [mailing, setMailing] = useState<Address | "same" | null>(isBuyer ? "same" : null);
-  const [passkey, setPasskey] = useState(isBuyer);
+  const [phone, setPhone] = useState<string | undefined>(real ? real.phone : isBuyer ? "+15625550134" : undefined);
+  const [card, setCard] = useState<Card | null>(isBuyer && !real ? { brand: "Visa", last4: "4417", exp: "09/29" } : null);
+  const [billing, setBilling] = useState<Address | null>(isBuyer && !real ? { street: "88 Ocean Blvd", apt: "", city: "Long Beach", state: "CA", zip: "90802" } : null);
+  const [mailing, setMailing] = useState<Address | "same" | null>(isBuyer && !real ? "same" : null);
+  const [passkey, setPasskey] = useState(isBuyer && !real);
   const [prefs, setPrefs] = useState({ remindEmail: true, remindText: true, marketing: false });
   const [clubOff, setClubOff] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
@@ -100,13 +103,19 @@ export default function WalletProfile({ isBuyer, email: signedInEmail, membershi
   const [confirm, setConfirm] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
-  const done = (msg: string) => { setOpenId(null); toast(msg); };
+  /* these details belong to the buyer, so a change here shows in every profile: say so, from whichever one it was made in */
+  const also = extra ? "Also updated on your regular Blocktickets account." : "Also updated in your team accounts.";
+  const done = (msg: string) => { setOpenId(null); toast(msg, { description: also }); };
 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
 
   const initials = ((name || email).trim().split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("") || "?").toUpperCase();
   const phoneShown = phone ? (parsePhoneNumberFromString(phone)?.formatInternational() ?? phone) : "Add a number";
-  const saveName = () => { if (!draft.trim()) return; setName(draft.trim()); setEditingName(false); toast("Name saved"); };
+  const saveName = () => {
+    if (!draft.trim()) return;
+    const done = () => { setName(draft.trim()); setEditingName(false); toast("Name saved", { description: also }); };
+    if (real) renameUser(draft).then(done, (e) => toast(failure(e, "We couldn’t save your name. Please try again."))); else done();
+  };
 
   return (
     <div className="flex flex-col gap-12">
@@ -127,7 +136,7 @@ export default function WalletProfile({ isBuyer, email: signedInEmail, membershi
           <div className="min-w-0 flex-1 sm:basis-[240px]">
             {editingName ? (
               <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); saveName(); }}>
-                <Input aria-label="Your name" size="lg" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditingName(false)} className="max-w-[360px]" />
+                <Input aria-label="Your name" size="lg" autoFocus={canAutoFocus()} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setEditingName(false)} className="max-w-[360px]" />
                 <Button type="submit" disabled={!draft.trim()}>Save</Button>
                 <Button type="button" variant="tertiary" onClick={() => setEditingName(false)}>Cancel</Button>
               </form>
@@ -137,16 +146,17 @@ export default function WalletProfile({ isBuyer, email: signedInEmail, membershi
                 <PencilSimple weight="bold" className="size-5 shrink-0 text-mute opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100" />
               </button>
             )}
-            <p className="mt-1 text-[15px] text-ink2">{isBuyer ? "Member since 2023" : "No orders on this email yet"}</p>
+            <p className="mt-1 text-[15px] text-ink2">{real ? (real.since ? `Member since ${real.since}` : "") : isBuyer ? "Member since 2023" : "No orders on this email yet"}</p>
           </div>
         </div>
       </section>
 
       {isBuyer && <WalletRewards name={name} memberships={memberships} />}
+      {isBuyer && extra}
 
       <div className="grid items-start gap-10 xl:grid-cols-2">
         <div className="flex flex-col gap-8">
-          <Group title="Contact" note="Your email is your account, so it can be changed but not removed. Your number is optional." delay={0.05}>
+          <Group title="Contact" note={`Your email is your account, so it can be changed but not removed. Your number is optional. ${extra ? "Shared with your regular Blocktickets account." : "Shared with your team accounts."}`} delay={0.05}>
             <Accordion variant="card" type="single" collapsible value={openId ?? ""} onValueChange={(v) => setOpenId(v || null)}>
               <EditRow id="email" label="Email" value={email}
                 editor={<VerifiedEditor kind="email" current={email} onCancel={() => setOpenId(null)} onSave={(v) => { setEmail(v); done("Email confirmed and saved"); }} />} />
@@ -169,7 +179,7 @@ export default function WalletProfile({ isBuyer, email: signedInEmail, membershi
         <div className="flex flex-col gap-8">
           <Group title="Sign-in" note="We email you a code each time you sign in." delay={0.12}>
             <Row label="Passkey" hint={passkey ? "Open your wallet with Face ID, Touch ID or your device PIN." : "Skip the code on this device."} last
-              end={<Button variant="secondary" size="sm" onClick={() => { setPasskey(!passkey); demoLog("profile-passkey", { on: !passkey }); toast(passkey ? "Passkey removed from this device" : "Passkey set up on this device"); }}>{passkey ? "Remove" : "Set up"}</Button>} />
+              end={<Button variant={passkey ? "danger-soft" : "secondary"} size="sm" onClick={() => { setPasskey(!passkey); demoLog("profile-passkey", { on: !passkey }); toast(passkey ? "Passkey removed from this device" : "Passkey set up on this device", { description: also }); }}>{passkey ? "Remove" : "Set up"}</Button>} />
           </Group>
           <Group title="Notifications" note="Receipts and ticket transfers are always emailed." delay={0.15}>
             <Row label="Event reminders by email" hint="24 hours before doors"
@@ -212,7 +222,7 @@ export default function WalletProfile({ isBuyer, email: signedInEmail, membershi
       <ResponsiveDialog open={leaving} onOpenChange={setLeaving} title="Log out of Blocktickets?" description="You’ll need a new code to get back in. Your tickets stay in your wallet." footerInline
         footer={<>
           <Button variant="tertiary" onClick={() => setLeaving(false)}>Cancel</Button>
-          <Button variant="danger" onClick={() => { demoLog("profile-logout", { email }); window.location.assign("/login"); }}>Log out</Button>
+          <Button variant="danger" onClick={() => { demoLog("profile-logout", { email }); if (real) clearSession(); window.location.assign("/login"); }}>Log out</Button>
         </>} />
 
       <ResponsiveDialog open={deleting} onOpenChange={setDeleting} title="Delete your account?"

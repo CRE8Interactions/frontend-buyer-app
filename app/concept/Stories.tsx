@@ -1,4 +1,4 @@
-/* Featured stories: all four clients at once as a grid of photo cards (four across on wide screens, two on tablets,
+/* Featured stories: every client at once as photo cards (three across on wide screens, two on tablets with an odd last card spanning the row,
    stacked on phones). Each card carries the client, the headline figure and the link to the case study. */
 type Story = { slug: string; org: string; r: string; img: string; logo: string; b: number };
 

@@ -49,15 +49,25 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const self = React.useRef<HTMLDivElement>(null)
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Content
+        ref={self}
+        /* sheets can stack (a transfer opened over a ticket): a click that lands on the sheet above, or on its dimmed backdrop, is "outside" this one too,
+           so only the topmost sheet may close itself; the ones under it stay open */
+        onInteractOutside={(e) => {
+          const all = document.querySelectorAll('[data-slot="sheet-content"]')
+          if (all.length > 1 && all[all.length - 1] !== self.current) e.preventDefault()
+          else onInteractOutside?.(e)
+        }}
         data-slot="sheet-content"
         className={cn(
           "fixed z-50 flex flex-col overflow-clip bg-h-overlay text-h-overlay-foreground shadow-h-overlay outline-none transition ease-[var(--e-drawer)] data-[state=closed]:animate-out data-[state=closed]:duration-200 data-[state=open]:animate-in data-[state=open]:duration-300",

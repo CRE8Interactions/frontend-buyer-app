@@ -1,11 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowsLeftRight, Compass, Gear, SignOut, Ticket } from "@phosphor-icons/react";
+import { ArrowsLeftRight, Check, Compass, Gear, HandHeart, SignOut, Ticket } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { switchProfile, teamAccounts } from "@/lib/teamProfile";
 import { WALLET_SECTIONS } from "@/lib/walletSections";
 import { displayName, useAuth } from "@/lib/auth";
 
@@ -17,7 +18,33 @@ const initials = (name: string) => name.trim().split(/\s+/).filter(Boolean).slic
 
 type Row = { label: string; href: string; icon: ReactNode };
 
-function AccountDropdown({ name, email, rows, onLogout, hideOnPhone }: { name: string; email?: string; rows: Row[]; onLogout: () => void; /** a phone has the account in the wallet's own dock (Profile), so the bar does not repeat it */ hideOnPhone?: boolean }) {
+/* one email, several profiles: the regular wallet and a team account for each team the buyer holds something with. The current one is ticked; picking
+   another remembers the choice and opens it (lib/teamProfile). Nobody is signed out. */
+function Profiles({ team }: { team: string | null }) {
+  const teams = teamAccounts();
+  if (teams.length === 0) return null;
+  const item = (key: string, label: string, on: boolean, slug: string | null, mark: ReactNode) => (
+    <DropdownMenuItem key={key} onSelect={() => { if (!on) switchProfile(slug); }} aria-current={on ? "true" : undefined}>
+      {mark}<span className="min-w-0 flex-1 truncate">{label}</span>{on && <Check weight="bold" className="size-4" aria-label="Current profile" />}
+    </DropdownMenuItem>
+  );
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>Switch profile</DropdownMenuLabel>
+        {item("me", "Blocktickets account", team === null, null,
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/blocktickets-emblem-navy.svg" alt="" className="size-6 shrink-0 rounded-[6px] bg-white object-contain p-[3px] ring-1 ring-black/10" />)}
+        {teams.map((t) => item(t.slug, t.name, team === t.slug, t.slug,
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={t.logo} alt="" className="size-6 shrink-0 rounded-[6px] bg-white object-contain p-[3px] ring-1 ring-black/10" />))}
+      </DropdownMenuGroup>
+    </>
+  );
+}
+
+function AccountDropdown({ name, email, rows, onLogout, hideOnPhone, team = null }: { name: string; email?: string; rows: Row[]; onLogout: () => void; /** the team account this menu is on, null on the regular wallet and everywhere else */ team?: string | null; /** a phone has the account in the wallet's own dock (Profile), so the bar does not repeat it */ hideOnPhone?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -39,6 +66,7 @@ function AccountDropdown({ name, email, rows, onLogout, hideOnPhone }: { name: s
             <DropdownMenuItem key={r.href} asChild><a href={r.href}>{r.icon}{r.label}</a></DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
+        <Profiles team={team} />
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="danger" icon={<SignOut weight="bold" />} onSelect={onLogout}>Log out</DropdownMenuItem>
       </DropdownMenuContent>
@@ -46,11 +74,24 @@ function AccountDropdown({ name, email, rows, onLogout, hideOnPhone }: { name: s
   );
 }
 
-export default function AccountMenu({ login = true, demo }: { login?: boolean; demo?: DemoAccount }) {
+export default function AccountMenu({ login = true, demo, hideOnPhone = false }: { login?: boolean; demo?: DemoAccount; /** inside the wallet frame a phone has the account in the dock (Profile), so the bar does not repeat it */ hideOnPhone?: boolean }) {
   const { user, ready, isAuthenticated, logout } = useAuth();
   const path = usePathname();
 
   /* The demo wallet has no session yet: it passes the sample buyer, and the menu points at the wallet's own screens. */
+  /* on a team account the menu is that team's: the team is in the address (read after load, so the server and browser render the same first) */
+  const [teamQ, setTeamQ] = useState<string | null>(null);
+  useEffect(() => { setTeamQ(new URLSearchParams(window.location.search).get("team")); }, [path]);
+  const team = path?.startsWith("/my-tickets") ? (teamQ ?? teamAccounts()[0]?.slug ?? null) : null;
+  if (demo && team) {
+    const rows: Row[] = [
+      { label: "Tickets", href: "#tickets", icon: <Ticket weight="bold" /> },
+      { label: "Transfers", href: "#transfers", icon: <ArrowsLeftRight weight="bold" /> },
+      { label: "Giving", href: "#giving", icon: <HandHeart weight="bold" /> },
+      { label: "Profile and settings", href: "#profile", icon: <Gear weight="bold" /> },
+    ];
+    return <AccountDropdown name={demo.name} email={demo.email} rows={rows} team={team} onLogout={() => window.location.assign("/login")} />;
+  }
   if (demo) {
     const rows: Row[] = [
       { label: "Tickets", href: "/wallet#tickets", icon: <Ticket weight="bold" /> },
@@ -66,7 +107,7 @@ export default function AccountMenu({ login = true, demo }: { login?: boolean; d
       { label: "Wallet", href: "/wallet", icon: <Ticket weight="bold" /> },
       ...WALLET_SECTIONS.map((s) => ({ label: s.label, href: s.href, icon: s.icon })),
     ];
-    return <AccountDropdown name={displayName(user)} email={user.email} rows={rows} onLogout={() => { logout(); window.location.assign("/browse/"); }} />;
+    return <AccountDropdown name={displayName(user)} email={user.email} rows={rows} hideOnPhone={hideOnPhone} onLogout={() => { logout(); window.location.assign("/browse/"); }} />;
   }
 
   if (!login) return null;

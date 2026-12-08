@@ -8,11 +8,11 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import BrandLoader from "@/components/molecules/BrandLoader";
+import { Loader } from "@/components/ui/loader";
 
 const ACC = "#8c0b42";
 const NAVY = "var(--paper)";
-const LOGO = "/nmstate/nmstate-logo-nowordmark.png";
+const LOGO = "/clients/nmstate.png";
 
 type RawEvent = { mon: string; day: string; dow: string; time: string; sport: string; title: string; venue: string; city: string; p: number; status: string };
 
@@ -101,7 +101,8 @@ export default function ClientProfile({ orgName = "New Mexico State Athletics", 
   const dateW = mobile || narrow ? 64 : 76;
   const ctaSpan = mobile || narrow ? "1 / -1" : "auto";
 
-  if (loading) return <BrandLoader variant="tenant" accent={ACC} logoSrc={logoSrc} name="NM State Athletics" message="Loading Aggie tickets" />;
+  // the page is always light, so the orb is pinned light
+  if (loading) return <div className="grid min-h-screen place-items-center" style={{ background: "#f7f8fc" }}><Loader theme="light" label="Loading Aggie tickets" /></div>;
 
   return (
     <div style={{ background: "#f7f8fc", color: NAVY, minHeight: "100vh", fontFamily: "'Geist', system-ui, -apple-system, sans-serif", WebkitFontSmoothing: "antialiased" }}>

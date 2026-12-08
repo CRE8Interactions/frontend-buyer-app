@@ -1,6 +1,7 @@
 // @ts-check
 import { createNavigationOwner } from './buyer-navigation-owner.js';
 import { setPopupVisible } from './buyer-popups.js';
+import { showLoadOrb } from './load-orb.js';
 
 // Player assertions below encode the existing host invariant: seat-return, restore,
 // and active-renderer actions are wired only after player creation. They preserve
@@ -55,9 +56,15 @@ export function createBuyerNavigation({
   }
 
   /** @param {string} id */
-  async function showSection(id) {
+  async function showSection(id, opts) {
     const section = session.map.sectionById.get(id);
     if (!section || section.killed) return;
+    // 2026-11-28 a GA area with nothing on sale (sold out, not on sale) does nothing when tapped: it is grey like a sold-out section, nothing to open
+    if (section.ga && !opts?.silent && !['available', 'nearly-sold-out', 'locked'].includes(session.sectionAvailability?.[id]?.state)) return;
+    // 2026-11-29 inside a host page a reserved section with nothing on sale either (sold out, or left out by a ticket type picked on the page) is not opened by a tap
+    if (!section.ga && !opts?.silent && window.maps2d?.host?.active && !['available', 'nearly-sold-out', 'locked'].includes(session.sectionAvailability?.[id]?.state)) return;
+    if (!opts?.silent) window.maps2d?.host?.onSection?.(id); // a page that embeds the player hears which section the buyer opened (runtime/host-bridge.js)
+    if (document.body.classList.contains('host-static')) return; // a phone page: the map stays the overview, the page shows the section (no flight, no zoom)
     const token = beginNavigation('section');
     session.currentSection = id;
     session.focusSeat = null;
@@ -96,6 +103,7 @@ export function createBuyerNavigation({
 
   /** @param {string} id */
   function chooseSeat(id) {
+    if (window.maps2d?.host?.active && window.maps2d.host.onSeat(id)) { focusSeat(buyerUnit(id)); return; } // host mode: the page decides what a tapped seat does and the player opens no card, but it keeps its own focus: the ring and the blur around the seat, and no camera move
     mobileShell?.close();
     setPopupVisible($('map-hover-card'), false);
     const s = session.map.seatById.get(id);
@@ -119,6 +127,26 @@ export function createBuyerNavigation({
     }
     session.focusSeat = id;
     refresh();
+  }
+
+  /** Host mode (runtime/host-bridge.js): the page picked this seat, these seats (an array) or cleared the pick (null). Shows the player's own focus, the ring and the blur around the seat, without touching
+   *  the cart, opening a card or moving the camera. */
+  function focusSeat(target) {
+    const ids = (Array.isArray(target) ? target : target ? [target] : []).filter((id) => session.map.seatById.has(id)),
+      id = ids[0];
+    if (!id) {
+      if (session.focusSeat || session.focusIds) { session.focusSeat = null; session.focusIds = null; refresh(); }
+      return;
+    }
+    const section = session.map.seatById.get(id).sectionId, focusIds = ids.length > 1 ? ids : null;
+    // the same focus again (the page sends it once more after the camera has arrived): nothing to redraw but the focus itself, below
+    const same = session.focusSeat === id && session.currentSection === section && String(session.focusIds || '') === String(focusIds || '');
+    session.currentSection = section;
+    session.focusSeat = id;
+    session.focusIds = focusIds; // several seats: the focus wraps them all (buyer-popup-controller.js, groupFocus)
+    if (!same) refresh();
+    // the camera has only just stopped: the seats' places on screen settle a frame or two later, so the focus is drawn again once they have
+    for (const wait of [60, 220, 600]) setTimeout(() => { if (session.focusSeat === id) updateFocusEffect(); }, wait);
   }
 
   function backToSection() {
@@ -184,6 +212,9 @@ export function createBuyerNavigation({
     session.lastPopupSeat = null;
     refresh();
   }
+
+  // 2026-12-02 a host page: the open section has been moved off the map (host-bridge.js sees the settled view) and is let go, the same as a tap outside it, so the page's list follows the map again
+  window.addEventListener('maps2d:section-out', () => { const id = session.currentSection; if (!id || !window.maps2d?.host?.active) return; dismissGeneralAdmission(); window.maps2d.host.onSectionCleared?.(id); });
 
   function dismissGeneralAdmission() {
     beginNavigation('general-admission-dismiss');
@@ -260,7 +291,10 @@ export function createBuyerNavigation({
       return;
     }
     if (hit.seatId) {
-      if (!buyerSeatInteractive(hit.seatId)) return;
+      // 2026-12-02 a host page with a section open, zoomed in so far that a tap lands on seats: a seat of ANOTHER section opens that section (the page's list follows), it is not a dead tap
+      const sec = session.map.seatById.get(hit.seatId)?.sectionId, other = !!(window.maps2d?.host?.active && session.currentSection && sec && sec !== session.currentSection);
+      if (!buyerSeatInteractive(hit.seatId)) { if (other) showSection(sec); return; }
+      if (other) window.maps2d.host.onSection?.(sec);
       chooseSeat(hit.seatId);
       return;
     }
@@ -268,8 +302,10 @@ export function createBuyerNavigation({
       showSection(hit.sectionId);
       return;
     }
-    if (session.focusSeat) backToSection();
+    if (session.focusSeat && !window.maps2d?.host?.active) backToSection();
     else if (session.map.sectionById.get(session.currentSection)?.ga || ['sold-out', 'killed'].includes(session.sectionAvailability?.[session.currentSection]?.state)) dismissGeneralAdmission();
+    // a host page: a tap outside the open section lets it go (its highlight goes, the camera stays put) and the page hears it, so its list widens again
+    else if (session.currentSection && window.maps2d?.host?.active) { const id = session.currentSection; dismissGeneralAdmission(); window.maps2d.host.onSectionCleared?.(id); }
   }
 
   function resetOverview() {
@@ -297,8 +333,8 @@ export function createBuyerNavigation({
     const switching = session.workspace === 'buyer' && mode !== session.buyerView,
       transition = $('map-transition');
     if (switching) {
-      /** @type {HTMLElement} */ (transition.querySelector('strong')).textContent =
-        mode === '3d' ? 'Preparing 3D view…' : 'Preparing 2D view…';
+      /** @type {HTMLElement} */ (transition.querySelector('.bt-sr')).textContent = mode === '3d' ? 'Loading the 3D view' : 'Loading the map';
+      showLoadOrb(transition);
       transition.hidden = false;
     }
     try {
@@ -438,6 +474,7 @@ export function createBuyerNavigation({
     recenter,
     showSection,
     chooseSeat,
+    focusSeat,
     backToSection,
     returnFromSeat,
     buyerPick,

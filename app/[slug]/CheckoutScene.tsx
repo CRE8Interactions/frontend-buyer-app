@@ -8,9 +8,10 @@ import Button from "@/components/atoms/Button";
 import { Alert, AlertContent, AlertDescription, AlertIndicator, AlertTitle } from "@/components/ui/alert";
 import { sectionImageIdentifiers } from "@/lib/seatView";
 import { ApplePayButton, LinkButton } from "./ExpressPay";
-import { DECLINED_LAST4, DEMO_EMAIL, Note, Roll, clock, money, useScene, useSiteDark, type CheckoutProps } from "./Checkout";
+import { DECLINED_LAST4, DEMO_EMAIL, Note, Roll, cardMethod, clock, money, useScene, useSiteDark, type CheckoutProps } from "./Checkout";
 import { EASE, Money } from "./SeasonMotion";
 import SeatPeek from "./SeatPeek";
+import { useSeatStill } from "@/lib/seat-still";
 import StripeCard, { type CardApi } from "./StripeCard";
 import TearToPay from "./TearToPay";
 
@@ -42,7 +43,7 @@ function SceneClock({ left, span, low, expired }: { left: number; span: number; 
   );
 }
 
-export default function CheckoutScene({ onBack, holdSeconds, onExpired, productTitle, productNote, logo, lines, total, onPaid }: CheckoutProps) {
+export default function CheckoutScene({ onBack, holdSeconds, onExpired, productTitle, productNote, logo, lines, total, onPaid, real }: CheckoutProps) {
   const still = !!useReducedMotion();
   const dark = useSiteDark();
   const [cardOk, setCardOk] = useState(false);
@@ -78,7 +79,9 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
   const plainLines = lines.filter((l) => !l.seat);
   const lead = seatLines.find((l) => l.seat?.venueSlug) ?? seatLines[0];
   const photoId = lead?.seat?.venueSlug ? sectionImageIdentifiers(null, lead.seat.section).find((x) => /^[a-z0-9-]+$/.test(x)) : undefined;
-  const photo = lead?.seat?.venueSlug && photoId ? `/api/seat-view/?venue=${encodeURIComponent(lead.seat.venueSlug)}&section=${encodeURIComponent(photoId)}&type=seat-view&w=1400` : null;
+  /* the page behind everything is the 3D view from the seat chosen (the picture the buyer saw on the seat page), else the venue's own photo of the section */
+  const viewStill = useSeatStill(lead?.seat?.section ?? "", lead?.seat?.row ?? "", lead?.seat?.seats ?? "");
+  const photo = viewStill ?? (lead?.seat?.venueSlug && photoId ? `/api/seat-view/?venue=${encodeURIComponent(lead.seat.venueSlug)}&section=${encodeURIComponent(photoId)}&type=seat-view&w=1400` : null);
   /* one place is the big hero. More than one is a list grouped by section: each section has its own photo tile, its letter, and its rows (so the photo always belongs to the
      section beside it, and a long order stays short) */
   const blocks: { section: string; venueSlug?: string; rows: { key: string; row: string; seats: string; count: number; amount: number; note: string }[] }[] = [];
@@ -90,6 +93,7 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
   }
   const seatCount = seatLines.reduce((n, l) => n + (l.seat?.count ?? 0), 0);
   const [photoOk, setPhotoOk] = useState(true);
+  useEffect(() => { if (viewStill) setPhotoOk(true); }, [viewStill]);
   const [photoIn, setPhotoIn] = useState(false);
   const hasPhoto = !!photo && photoOk;
 
@@ -98,7 +102,7 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
   const g = 1 - level;
   const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
 
-  const finish = () => { setPaid(true); timer.current = setTimeout(onPaid, still ? 400 : 1600); };
+  const finish = (method: string) => { setPaid(true); timer.current = setTimeout(() => onPaid({ method }), still ? 400 : 1600); };
   /** Asked when the stub starts to tear: the card form has to be complete first. If it is not, the form marks what is wrong (and the stub shakes). */
   const attempt = () => {
     if (paying || paid || expired) return false;
@@ -115,15 +119,16 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
     await new Promise<void>((done) => { timer.current = setTimeout(done, rest); });
     if (!mounted.current) return;
     setPaying(false);
-    const declined = res.ok && res.last4 === DECLINED_LAST4;
+    const declined = !real && res.ok && res.last4 === DECLINED_LAST4;
     if (!res.ok || declined) {
-      setPayError(res.ok ? "Your card was declined. Nothing was charged. Check the number or try another card; a fresh stub is ready." : `${res.message} Nothing was charged; a fresh stub is ready.`);
+      /* a test payment never charges, so it can say so; a real one says only what the payment said */
+      setPayError(real ? (res.ok ? "The payment did not go through. Please try again." : res.message) : res.ok ? "Your card was declined. Nothing was charged. Check the number or try another card; a fresh stub is ready." : `${res.message} Nothing was charged; a fresh stub is ready.`);
       setFresh((n) => n + 1);
       requestAnimationFrame(() => notes.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
-    } else finish();
+    } else finish(cardMethod(res));
   };
   /** a wallet: no card to check, the payment goes straight through (a press while one is already going is ignored) */
-  const wallet = () => { if (paying || paid || expired) return; setPaying(true); timer.current = setTimeout(() => { setPaying(false); finish(); }, 900); };
+  const wallet = (method: string) => { if (paying || paid || expired) return; setPaying(true); timer.current = setTimeout(() => { setPaying(false); finish(method); }, 900); };
 
   const gone = paid ? "pointer-events-none translate-y-3 opacity-0" : "opacity-100";
 
@@ -176,14 +181,14 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
               {seatLines.length === 1 && (
                 <div className="grid gap-5">
                   {/* the photo tile above the seat: it opens the pictures (the view, then where the section is on the map) */}
-                  {lead?.seat?.venueSlug ? <SeatPeek venueSlug={lead.seat.venueSlug} section={lead.seat.section} row={lead.seat.row} /> : null}
+                  {lead?.seat?.venueSlug ? <SeatPeek venueSlug={lead.seat.venueSlug} section={lead.seat.section} row={lead.seat.row} seats={lead.seat.seats} /> : null}
                   {seatLines.map((l, n) => {
                     const s = l.seat!;
-                    const cells: [string, string][] = [["Section", s.section], ["Row", s.row], [s.count === 1 ? "Seat" : "Seats", s.seats]];
+                    const cells = ([["Section", s.section], ["Row", s.row], [s.count === 1 ? "Seat" : "Seats", s.seats]] as [string, string][]).filter(([, v]) => v); // general admission has no row or seats: only the section is shown
                     const chars = s.section.length + s.row.length + s.seats.length;
                     const size = chars <= 7 ? "text-[clamp(64px,9.5vw,140px)]" : chars <= 11 ? "text-[clamp(48px,6.6vw,96px)]" : "text-[clamp(34px,4.8vw,68px)]";
                     return (
-                      <div key={l.key ?? l.title} className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-6 sm:gap-x-10">
+                      <div key={l.key ?? l.title} className={`grid ${cells.length > 1 ? "grid-cols-[auto_auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)]"} gap-x-6 sm:gap-x-10`}>
                         {cells.map(([label, value], i) => (
                           <div key={label} className="min-w-0">
                             <p className="text-sm font-medium leading-none text-white/70">{label}</p>
@@ -199,7 +204,7 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
                 <div className="grid gap-5 pb-6 md:max-h-[max(220px,calc(100svh-300px))] md:overflow-y-auto md:overscroll-contain md:pr-3 md:[-webkit-mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)] md:[mask-image:linear-gradient(to_bottom,#000_calc(100%-28px),transparent)] md:[scrollbar-width:none]">
                   {blocks.map((b, n) => (
                     <div key={b.section} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4 sm:gap-5">
-                      {b.venueSlug ? <SeatPeek compact venueSlug={b.venueSlug} section={b.section} row={b.rows.length === 1 ? b.rows[0].row : undefined} /> : null}
+                      {b.venueSlug ? <SeatPeek compact venueSlug={b.venueSlug} section={b.section} row={b.rows.length === 1 ? b.rows[0].row : undefined} seats={b.rows.length === 1 ? b.rows[0].seats : undefined} /> : null}
                       <div className="min-w-0 [grid-column:2] max-sm:[&:only-child]:[grid-column:1]">
                         <p className="text-sm font-medium leading-none text-white/70">Section</p>
                         <p className={`mt-1.5 break-words ${b.section.length > 6 ? "text-[clamp(26px,2.8vw,38px)]" : "text-[clamp(38px,4.2vw,60px)]"} font-medium leading-[0.92] tracking-[-0.05em] [text-shadow:0_2px_24px_rgb(0_0_0/0.35)]`}><Roll text={b.section} delay={0.3 + n * 0.1} still={still} /></p>
@@ -207,7 +212,7 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
                           {b.rows.map((r) => (
                             <li key={r.key} className="flex items-baseline justify-between gap-4 text-[clamp(18px,1.7vw,24px)] font-medium leading-snug tracking-[-0.02em]">
                               <span className="min-w-0">
-                                <span className="break-words">Row {r.row} <span className="text-white/60">·</span> {r.count === 1 ? "Seat" : "Seats"} {r.seats}</span>
+                                <span className="break-words">{r.row || r.seats ? <>Row {r.row} <span className="text-white/60">·</span> {r.count === 1 ? "Seat" : "Seats"} {r.seats}</> : `${r.count} ${r.count === 1 ? "ticket" : "tickets"}`}</span>
                                 {/* more than one seat in the row: the sum that makes its price */}
                                 {r.count > 1 ? <span className="block text-sm font-normal text-white/60">{r.note}</span> : null}
                               </span>
@@ -222,19 +227,29 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
               )}
               {plainLines.length > 0 && (
                 <div className="grid gap-5">
-                  {plainLines.map((l) => (
+                  {plainLines.map((l) => {
+                    /* the name is the hero, so it steps down with the longest name (and with how many there are) and never overflows: a long offer name is a title, not a poster */
+                    const n = Math.max(...plainLines.map((x) => x.title.length)) + (plainLines.length > 2 ? 12 : 0); // one size for every line, set by the longest name, so the list reads as a list
+                    const size = n <= 22 ? "text-[clamp(44px,6.4vw,96px)]" : n <= 34 ? "text-[clamp(36px,4.8vw,68px)]" : n <= 50 ? "text-[clamp(28px,3.4vw,48px)]" : "text-[clamp(22px,2.5vw,34px)]";
+                    return (
                     <div key={l.key ?? l.title} className="grid gap-2">
-                      <span className="break-words text-[clamp(44px,6.4vw,96px)] font-medium leading-[0.95] tracking-[-0.05em] text-balance">{l.title}</span>
+                      <span className={`[overflow-wrap:anywhere] ${size} font-medium leading-[0.98] tracking-[-0.045em] text-balance`}>{l.title}</span>
                       <span className="text-base text-white/75">{l.note}</span>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
               <div className="grid gap-2.5">
                 <p className="text-sm font-medium leading-none text-white/70">Total due</p>
                 <Money value={total} className="text-[clamp(40px,4.4vw,64px)] font-medium leading-none tracking-[-0.045em] tabular-nums" />
-                <p className="text-sm leading-snug text-white/70">{seatLines.length === 1 ? `${seatLines[0].note} · ` : seatLines.length > 1 ? `${seatCount} seats in ${blocks.length === 1 ? "one section" : `${blocks.length} sections`} · ` : ""}taxes and fees included</p>
+                <p className="text-sm leading-snug text-white/70">{seatLines.length === 1 ? `${seatLines[0].note} · ` : seatLines.length > 1 ? `${seatCount} seats in ${blocks.length === 1 ? "one section" : `${blocks.length} sections`} · ` : ""}{real?.ledger?.length ? "what it is made of is below" : "taxes and fees included"}</p>
+                {real?.ledger?.length ? (
+                  <dl className="mt-1 flex max-w-[460px] flex-wrap gap-x-6 gap-y-1 border-t border-dashed border-white/30 pt-3 text-sm text-white/80">
+                    {real.ledger.map((r) => <div key={r.label} className="flex items-baseline gap-2"><dt className="text-white/65">{r.label}</dt><dd className={`tabular-nums ${r.strike ? "text-white/55 line-through" : ""}`}>{r.value}</dd></div>)}
+                  </dl>
+                ) : null}
               </div>
             </div>
           </motion.section>
@@ -248,21 +263,31 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
                 <Button className="mt-2 w-max" onClick={() => (onExpired ?? onBack)()}>Pick seats again</Button></AlertContent></Alert>
             )}
 
-            <div className={`grid gap-2.5 ${apple ? "grid-cols-2" : "grid-cols-1"}`}>
-              <ApplePayButton dark={dark} onPress={wallet} onShown={setApple} />
-              <LinkButton total={money(total)} email={DEMO_EMAIL} onPaid={wallet} />
-            </div>
-            <div className="my-5 flex items-center gap-3 text-[13px] text-h-muted before:h-px before:flex-1 before:bg-h-separator after:h-px after:flex-1 after:bg-h-separator">Or pay by card</div>
+            {/* the real form carries its own wallets (Apple Pay, Google Pay, Link) inside Stripe's element; the demo draws its own */}
+            {!real && (
+              <>
+                <div className={`grid gap-2.5 ${apple ? "grid-cols-2" : "grid-cols-1"}`}>
+                  <ApplePayButton dark={dark} onPress={() => wallet("Apple Pay")} onShown={setApple} />
+                  <LinkButton total={money(total)} email={DEMO_EMAIL} onPaid={() => wallet("Link")} />
+                </div>
+                <div className="my-5 flex items-center gap-3 text-[13px] text-h-muted before:h-px before:flex-1 before:bg-h-separator after:h-px after:flex-1 after:bg-h-separator">Or pay by card</div>
+              </>
+            )}
 
             <div className="flex flex-col">
-              <StripeCard amount={total} dark={dark} apiRef={cardApi} onComplete={(done) => { setCardOk(done); if (done) setPayError(null); }} onProgress={setSteps} />
+              {real
+                ? real.form({ dark, apiRef: cardApi, onComplete: (done) => { setCardOk(done); if (done) setPayError(null); }, onProgress: setSteps })
+                : <StripeCard amount={total} dark={dark} apiRef={cardApi} onComplete={(done) => { setCardOk(done); if (done) setPayError(null); }} onProgress={setSteps} />}
+              {real?.extras ? <div className="mt-4 grid gap-4">{real.extras}</div> : null}
               <div ref={notes} className="mt-3 grid gap-2 empty:hidden">
                 {low && !expired && <Note tone="danger">Under a minute left. Your seats are released when the clock runs out.</Note>}
                 {payError && <Note tone="danger">{payError}</Note>}
               </div>
             </div>
 
-            <div ref={tear} className="mt-5 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:bg-h-surface max-md:px-5 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pt-3 max-md:shadow-[0_-10px_16px_-12px_color-mix(in_srgb,var(--shade)_35%,transparent)]">
+            {/* On a phone the pay card stays at the bottom while the form scrolls under it. The strip behind it is the card's own colour, with no shadow edge (an edge made it read as a separate dark bar,
+                 thicker still where the phone has a home bar), and the form fades into it instead of being cut off. */}
+            <div ref={tear} className="mt-5 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:bg-h-surface max-md:px-5 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pt-3 max-md:before:pointer-events-none max-md:before:absolute max-md:before:inset-x-0 max-md:before:bottom-full max-md:before:h-8 max-md:before:bg-gradient-to-t max-md:before:from-h-surface max-md:before:to-transparent">
               <TearToPay
                 icon={<Lock weight="bold" className="size-[18px]" aria-hidden />}
                 label={`Pay ${money(total)}`}
@@ -276,7 +301,7 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
                 resetToken={fresh}
               />
             </div>
-            <p className="mt-4 text-pretty text-center text-xs leading-relaxed text-h-muted">By paying you agree to the Purchase Policy and Terms &amp; Conditions.<br /><span className="block opacity-80">Test mode, nothing is charged.</span><span className="block opacity-80 tabular-nums">4242 4242 4242 4242 pays · 4000 0000 0000 0002 declines</span></p>
+            <p className="mt-4 text-pretty text-center text-xs leading-relaxed text-h-muted">By paying you agree to the Purchase Policy and Terms &amp; Conditions.{real || process.env.NEXT_PUBLIC_DEMO === "true" ? null : <><br /><span className="block opacity-80">Test mode, nothing is charged.</span><span className="block opacity-80 tabular-nums">4242 4242 4242 4242 pays · 4000 0000 0000 0002 declines</span></>}</p>
           </motion.section>
         </div>
       </div>

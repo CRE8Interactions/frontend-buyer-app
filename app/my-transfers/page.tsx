@@ -253,7 +253,7 @@ export default function MyTransfersPage() {
           })}
           {tab === "sent" && (
             <p className="pt-1 text-[13px] text-ink2">
-              Pending transfers can be cancelled any time before the recipient claims them.
+              Pending transfers can be canceled any time before the recipient claims them.
             </p>
           )}
         </div>

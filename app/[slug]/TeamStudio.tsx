@@ -9,6 +9,8 @@ import Button from "@/components/atoms/Button";
 import TicketStrip from "@/components/organisms/TicketStrip";
 import { loadVenuePictures } from "@/lib/venuePictures";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogIcon, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { SearchField } from "@/components/ui/search-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Status } from "@/components/ui/status";
@@ -49,6 +51,8 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   const sportsHere = useMemo(() => Array.from(new Set(EVENTS.map((e) => e.sport))), [EVENTS]);
   const PASSES = venue ? ALL_PASSES.filter((p) => p.kicker === "All sports" || sportsHere.includes(p.kicker)) : ALL_PASSES;
   const [following, setFollowing] = useState(false);
+  const [notifyOpen, setNotifyOpen] = useState(false);
+  const [notifyEmail, setNotifyEmail] = useState("");
   const [shared, setShared] = useState(false);
   const [big, setBig] = useState(false);
   const [hot, setHot] = useState(false);
@@ -224,6 +228,49 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   ];
   const show = (t: string) => tab === t;
   let n = 0;
+  if (!f && EVENTS.length === 0 && !team.flex.length && !team.passes.length) {
+    return (
+      <>
+        <h1 className="tm-sr">{venue ? `${venue.name} events` : `${team.name} tickets`}</h1>
+        <section aria-label="No games on sale" className="mx-auto grid min-h-[78vh] w-full max-w-[1100px] place-items-center px-5 pb-20 pt-28" style={{ ["--t" as string]: team.color, ["--on-t" as string]: team.onColor ?? "#fff", ["--green" as string]: team.color, ["--on-green" as string]: team.onColor ?? "#fff", ["--color-primary" as string]: team.color, ["--color-primary-foreground" as string]: team.onColor ?? "#fff", ["--h-accent" as string]: team.color, ["--h-check-fg" as string]: team.onColor ?? "#fff", ["--h-accent-foreground" as string]: team.onColor ?? "#fff", ["--h-accent-hover" as string]: `color-mix(in oklab, ${team.color} 90%, white 10%)` }}>
+          <div className="relative w-full max-w-[560px] px-8 pb-8 pt-10 text-center max-sm:px-5">
+            {venue ? (
+              <span className="mx-auto grid size-32 place-items-center overflow-hidden rounded-[30px] bg-[var(--t)] text-[var(--on-t)] shadow-[0_14px_36px_-8px_color-mix(in_oklab,var(--t)_45%,transparent),0_0_0_1px_rgb(0_0_0/.06)]">
+                {venue.info.profile ? (
+                  <img src={venue.info.profile} alt="" className="size-full object-cover" />
+                ) : (
+                  <span aria-hidden className="text-[40px] font-semibold tracking-[-0.04em]">{venue.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("")}</span>
+                )}
+              </span>
+            ) : (
+              <span className="mx-auto grid size-24 place-items-center rounded-[26px] bg-white p-3 shadow-[0_8px_28px_rgba(0,0,0,.18)]">
+                <img src={team.crest ?? team.logo} alt="" className="size-full object-contain" />
+              </span>
+            )}
+            <h2 className="mt-6 text-balance text-[32px] font-semibold leading-[1.1] tracking-[-0.025em] max-sm:text-[26px]">{venue ? "Nothing scheduled yet" : "Game day is on its way"}</h2>
+            <p className="mx-auto mt-3 max-w-[40ch] text-pretty text-[15px] leading-relaxed opacity-65">{venue ? <>{venue.name} has no events on sale right now. Get notified and you&rsquo;ll hear first when one is announced here.</> : <>{team.name} hasn&rsquo;t opened its schedule yet. Follow the club and you&rsquo;ll hear first when tickets go on sale.</>}</p>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
+              <Button size="lg" onClick={() => { if (following) setFollowing(false); else if (process.env.NODE_ENV !== "production" || /(^|; )bt-session=1/.test(document.cookie)) setFollowing(true); else setNotifyOpen(true); }} aria-pressed={following}>{following ? <Check weight="bold" aria-hidden /> : <Bell weight="bold" aria-hidden />}{following ? "You\u2019ll be the first to know" : "Notify me"}</Button>
+              <Button href="/browse/" variant="ghost" size="lg">See what&rsquo;s on<ArrowRight weight="bold" aria-hidden /></Button>
+            </div>
+          </div>
+          <Dialog open={notifyOpen} onOpenChange={setNotifyOpen}>
+            <DialogContent size="sm" backdrop="blur" className="gap-0 pb-5" style={{ ["--t" as string]: team.color, ["--color-primary" as string]: team.color, ["--color-primary-foreground" as string]: team.onColor ?? "#fff", ["--h-accent" as string]: team.color, ["--h-accent-foreground" as string]: team.onColor ?? "#fff", ["--h-accent-hover" as string]: `color-mix(in oklab, ${team.color} 90%, white 10%)` , ["--h-focus" as string]: `color-mix(in oklab, ${team.color} 70%, transparent)`, ["--h-field-border-focus" as string]: team.color }}>
+              <DialogHeader align="center">
+                <DialogIcon><Bell weight="bold" aria-hidden /></DialogIcon>
+                <DialogTitle className="text-[20px] leading-tight tracking-[-0.02em]">Be first to know</DialogTitle>
+                <DialogDescription className="max-w-[32ch] text-balance">{venue ? <>Leave your email and we&rsquo;ll write the moment an event goes on sale at {venue.name}.</> : <>Leave your email and we&rsquo;ll write the moment {team.name} tickets go on sale.</>}</DialogDescription>
+              </DialogHeader>
+              <form className="mt-5 grid gap-3 px-6" onSubmit={(e) => { e.preventDefault(); setFollowing(true); setNotifyOpen(false); }}>
+                <Input type="email" size="lg" required autoComplete="email" inputMode="email" placeholder="you@example.com" value={notifyEmail} onChange={(e) => setNotifyEmail(e.target.value)} aria-label="Email address" />
+                <Button type="submit" size="lg" className="w-full">Notify me</Button>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </section>
+      </>
+    );
+  }
   return (
     <>
       <h1 className="tm-sr">{venue ? `${venue.name} tickets` : `${team.name} tickets`}</h1>
@@ -300,8 +347,7 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
           </div>
         </section>
       </div> : (
-        <div className="tm-hero-wrap"><section className="tm-hero tm-hero-empty" aria-label="Venue"><div className="tm-bg" aria-hidden><span className="tm-photo" /><span className="tm-a" /><span className="tm-scrim" /></div>
-          <div className="tm-hero-in"><div className="tm-title"><h2 className="tm-hl">{venue?.name}</h2><p className="tm-hm">No events on sale right now</p></div></div></section></div>
+        null
       )}
 
       {/* the ticker: every sport and how many home dates it has, twice over so the loop has no seam */}

@@ -21,6 +21,9 @@ import { Status } from "@/components/ui/status";
 import { Chips, GroupHeader, PageHead, PullLoadMore, ResponsiveDialog, SCREEN, Toolbar } from "@/components/organisms/WalletParts";
 import { cn } from "@/lib/utils";
 import { demoLog } from "@/lib/walletDemo";
+import { failure, linkBank, live as walletLive, unlinkBank } from "@/lib/walletLive";
+/* the bank account named in the copy: the real last four when signed in, the sample's otherwise */
+const acct = () => (walletLive.on ? (walletLive.bankLast4 ? `ending ${walletLive.bankLast4}` : "on file") : "ending 6021");
 import {
   ACTIVITY_ROWS, BANK_STATES, GIFTS, PAYOUTS, monthOf, shortDate, usd, type ActivityKind, type BankState, type Payout,
 } from "@/lib/walletMoneyDemo";
@@ -156,7 +159,7 @@ function BankPanel({ bank, setBank }: { bank: BankState; setBank: (b: BankState)
     none: { title: "No bank account linked", text: "Link a bank account to receive resale payouts.", action: "Link bank account", next: "incomplete" },
     incomplete: { title: "Setup isn’t finished", text: "You haven’t finished setting up your banking info. Continue to finish setting up your bank account.", action: "Continue setup", next: "verifying" },
     verifying: { title: "Verifying your account", text: "Check back in a few minutes.", action: "Check again", next: "linked" },
-    linked: { title: "U.S. Dollars, United States", text: "Depositing to the account ending 6021.", action: "Manage" },
+    linked: { title: "U.S. Dollars, United States", text: `Depositing to the account ${acct()}.`, action: "Manage" },
   };
   const c = copy[bank];
   return (
@@ -176,7 +179,7 @@ function BankPanel({ bank, setBank }: { bank: BankState; setBank: (b: BankState)
           {bank === "linked" ? (
             <Button variant="danger-soft" onClick={() => setDel(true)}>Remove</Button>
           ) : null}
-          {c.action && <Button onClick={() => (c.next ? (demoLog("bank", { from: bank, to: c.next }), setBank(c.next)) : toast("Opening your bank settings"))} variant={bank === "linked" ? "secondary" : "primary"}>{c.action}</Button>}
+          {c.action && <Button onClick={() => { if (walletLive.on) { linkBank().catch((e) => toast(failure(e, "We couldn\u2019t open the bank setup."))); return; } return c.next ? (demoLog("bank", { from: bank, to: c.next }), setBank(c.next)) : toast("Opening your bank settings"); }} variant={bank === "linked" ? "secondary" : "primary"}>{c.action}</Button>}
         </div>
       </div>
 
@@ -189,7 +192,7 @@ function BankPanel({ bank, setBank }: { bank: BankState; setBank: (b: BankState)
         footer={<>
           <Button variant="tertiary" onClick={() => setDel(false)}>Cancel</Button>
           {/* payouts stop landing and linking again means verification again, so deleting takes a hold */}
-          <HoldButton variant="danger" duration={1200} holdLabel="Keep holding…" onHoldComplete={() => { demoLog("bank", { to: "none", via: "delete" }); setBank("none"); setDel(false); toast("Bank account removed"); }}>Hold to delete</HoldButton>
+          <HoldButton variant="danger" duration={1200} holdLabel="Keep holding…" onHoldComplete={() => { if (walletLive.on) { unlinkBank().then(() => setBank("none"), (e) => toast(failure(e, "We couldn\u2019t remove the account."))); setDel(false); return; } demoLog("bank", { to: "none", via: "delete" }); setBank("none"); setDel(false); toast("Bank account removed"); }}>Hold to delete</HoldButton>
         </>} />
     </div>
   );
@@ -221,6 +224,7 @@ function Giving({ gifts }: { gifts: typeof GIFTS }) {
 
 /** The side column: where payouts land, and what is on its way. Three levels of text: the thing (foreground), what it is (muted), the state (a dot and a muted word). */
 const WHEN: Record<"hold" | "processing", string> = { hold: "After the event", processing: "In 1–2 days" };
+/* The payout summary beside the list. On a phone it is left out: stacked under the list it sat below the "pull up for more" control, so the page never ended where that gesture needs it to, and Payouts and Bank are already sections of this tab. */
 function MoneyAside({ bank, payouts, onBank, onPayouts }: { bank: BankState; payouts: Payout[]; onBank: () => void; onPayouts: () => void }) {
   const coming = payouts.filter((p): p is Payout & { status: "hold" | "processing" } => p.status === "hold" || p.status === "processing");
   /* short copy per state, so every state fits the 300px card beside its button; verifying has nothing to press */
@@ -228,10 +232,10 @@ function MoneyAside({ bank, payouts, onBank, onPayouts }: { bank: BankState; pay
     none: { title: "No account yet", sub: "Link one to get paid", cta: "Link" },
     incomplete: { title: "Almost there", sub: "Finish your setup", cta: "Finish" },
     verifying: { title: "Verifying", sub: "A few minutes" },
-    linked: { title: "U.S. dollars", sub: "Account ending 6021", cta: "Manage" },
+    linked: { title: "U.S. dollars", sub: `Account ${acct()}`, cta: "Manage" },
   };
   return (
-    <aside className="flex flex-col gap-4 xl:sticky xl:top-[104px]" aria-label="Payout summary">
+    <aside className="flex flex-col gap-4 max-md:hidden xl:sticky xl:top-[104px]" aria-label="Payout summary">
       <section className="flex flex-col gap-4 rounded-[28px] bg-card p-5" aria-label="Payout account">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Payout account</h2>
@@ -278,12 +282,12 @@ function MoneyAside({ bank, payouts, onBank, onPayouts }: { bank: BankState; pay
   );
 }
 
-export default function WalletMoney({ bank, setBank, empty = false }: { bank: BankState; setBank: (b: BankState) => void; empty?: boolean }) {
+export default function WalletMoney({ bank, setBank, empty = false, jump }: { bank: BankState; setBank: (b: BankState) => void; empty?: boolean; /** arriving from a sold listing: open Payouts and point at this payout */ jump?: { id: string; n: number } | null }) {
   const activity = empty ? [] : ACTIVITY_ROWS;
   const payouts = empty ? [] : PAYOUTS;
   const gifts = empty ? [] : GIFTS;
-  const [section, setSection] = useState<Section>("activity");
-  const [spot, setSpot] = useState<{ id: string; n: number } | null>(null);
+  const [section, setSection] = useState<Section>(jump ? "payouts" : "activity");
+  const [spot, setSpot] = useState<{ id: string; n: number } | null>(jump ?? null);
   const clearSpot = useCallback(() => setSpot(null), []);
   const onWay = payouts.filter((p) => p.status === "hold" || p.status === "processing").reduce((a, p) => a + p.amount, 0);
   const failedList = payouts.filter((p) => p.status === "failed");
@@ -301,8 +305,15 @@ export default function WalletMoney({ bank, setBank, empty = false }: { bank: Ba
             <p className="-mt-2 text-[17px] leading-snug text-ink2">on its way to you after each event</p>
           </div>
           {failed > 0 && (
-            <button type="button" onClick={() => { setSection("payouts"); setSpot({ id: failedList[0].id, n: Date.now() }); }} className="flex w-fit items-center gap-2 rounded-full bg-card px-4 py-2 text-[14px] font-medium transition-transform duration-150 ease-[var(--e-out)] hover:-translate-y-0.5 active:scale-[0.97]">
-              <Warning weight="fill" className="size-4 text-warn" /> {failed} payout needs attention
+            <button type="button" onClick={() => { setSection("payouts"); setSpot({ id: failedList[0].id, n: Date.now() }); }} className={cn(
+              "group flex w-fit touch-manipulation select-none items-center gap-2 rounded-full bg-card px-4 py-2 text-[14px] font-medium outline-none",
+              /* the fill warms toward the warning colour and a hairline of it draws in, together, on one curve; nothing changes size or position, so nothing jumps */
+              "transition-[background-color,box-shadow,transform] duration-300 ease-[var(--e-out)] active:scale-[0.97] active:duration-100 focus-visible:ring-2 focus-visible:ring-[var(--h-focus)]",
+              "[@media(hover:hover)]:hover:bg-[color-mix(in_srgb,var(--color-warn)_13%,var(--color-card))] [@media(hover:hover)]:hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-warn)_38%,transparent)]",
+            )}>
+              <Warning weight="fill" className="size-4 text-warn transition-transform duration-300 ease-[var(--e-out)] [@media(hover:hover)]:group-hover:scale-110" />
+              {failed} payout needs attention
+              <CaretRight weight="bold" aria-hidden className="size-3.5 text-ink2 transition-transform duration-300 ease-[var(--e-out)] [@media(hover:hover)]:group-hover:translate-x-0.5" />
             </button>
           )}
         </div>

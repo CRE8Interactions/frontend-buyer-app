@@ -43,6 +43,8 @@ export function createBuyerInventory({ getMap, getStore }) {
     return ['available', 'locked'].includes(getStore().status(id)) || selectedIDs().has(id);
   }
   function buyerUnit(id) {
+    const hosted = window.maps2d?.host?.active ? window.maps2d.host.unitFor(id) : null; // inside a page: the party-sized group (runtime/host-bridge.js)
+    if (hosted?.length) return hosted;
     const unit = getStore().unit(id);
     return unit.length ? unit : [id];
   }

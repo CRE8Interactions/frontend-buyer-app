@@ -1,3 +1,4 @@
+import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/nextjs-vite"
 import { Button } from "./button"
 import { Drawer, DrawerClose, DrawerContent, DrawerBody, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from "./drawer"
@@ -33,6 +34,20 @@ export const Bottom: Story = {
       <DrawerContent>{body}</DrawerContent>
     </Drawer>
   ),
+}
+/* a themed page passes its own root as portalContainer so the drawer takes the page's colours; here the container is the story's own wrapper */
+export const InThemedRoot: Story = {
+  render: () => {
+    const [root, setRoot] = React.useState<HTMLElement | null>(null)
+    return (
+      <div ref={setRoot} style={{ minHeight: 380 }}>
+        <Drawer open>
+          <DrawerTrigger asChild><Button variant="outline">Open order</Button></DrawerTrigger>
+          <DrawerContent portalContainer={root}>{body}</DrawerContent>
+        </Drawer>
+      </div>
+    )
+  },
 }
 export const Right: Story = {
   render: () => (

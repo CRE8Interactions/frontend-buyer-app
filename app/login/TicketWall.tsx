@@ -1,12 +1,12 @@
-/* What waits behind the login: real upcoming games from the storefront (Ogden Raptors, New Mexico State), as ticket stubs drifting past in rows.
+/* What waits behind the login: real upcoming games from the storefront (Niagara IceDogs, New Mexico State), as ticket stubs drifting past in rows.
    Hand-drawn on purpose (the page's own background, not the library's TicketStrip). Static, no requests, no images: the dates are baked in so the wall renders with the page. */
 const GAMES = [
-  { dow: "Tue", d: "28", t: "Ogden Raptors vs. Long Beach Coast", v: "Lindquist Field" },
-  { dow: "Wed", d: "29", t: "Ogden Raptors vs. Long Beach Coast", v: "Lindquist Field" },
-  { dow: "Thu", d: "30", t: "Ogden Raptors vs. Long Beach Coast", v: "Lindquist Field" },
-  { dow: "Fri", d: "31", t: "Ogden Raptors vs. Long Beach Coast", v: "Lindquist Field" },
-  { dow: "Sat", d: "1", t: "Ogden Raptors vs. Long Beach Coast", v: "Lindquist Field" },
-  { dow: "Sun", d: "2", t: "Ogden Raptors vs. Long Beach Coast", v: "Lindquist Field" },
+  { dow: "Tue", d: "28", t: "Niagara IceDogs vs. Erie Otters", v: "Meridian Centre" },
+  { dow: "Wed", d: "29", t: "New Mexico State Basketball vs. Grand Canyon", v: "Pan American Center" },
+  { dow: "Thu", d: "30", t: "Niagara IceDogs vs. Erie Otters", v: "Meridian Centre" },
+  { dow: "Fri", d: "31", t: "New Mexico State Volleyball vs. Utah Valley", v: "Pan American Center" },
+  { dow: "Sat", d: "1", t: "Niagara IceDogs vs. Erie Otters", v: "Meridian Centre" },
+  { dow: "Sun", d: "2", t: "New Mexico State Soccer vs. Grand Canyon", v: "NMSU Soccer Field" },
   { dow: "Thu", d: "6", t: "New Mexico State Soccer vs. Grand Canyon", v: "NMSU Soccer Field" },
 ];
 const ROWS = 5;

@@ -121,8 +121,12 @@ function QuickLook({ hit, reduce, onGo }: { hit: Hit; reduce: boolean; onGo: () 
   );
 }
 
-export default function NavSearch({ left, right }: { left: React.ReactNode; right: React.ReactNode }) {
+export default function NavSearch({ left, right, scope }: { left: React.ReactNode; right: React.ReactNode; /** a team account: search that team first (its games, venues and itself), with a switch to search everything */ scope?: { slug: string; name: string } }) {
   const reduce = !!useReducedMotion();
+  const [wide, setWide] = useState(false);
+  const sc = scope && !wide ? scope.slug : undefined;
+  /* the words the trigger rotates through and the empty state offers: a team account's are about its own games */
+  const SUGG = scope ? ["this weekend", "tomorrow", "football", "soccer"] : SUGGESTIONS;
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"All" | HitKind>("All");
@@ -160,11 +164,11 @@ export default function NavSearch({ left, right }: { left: React.ReactNode; righ
   /* the sport chips count what the current search found, not everything on sale, and a sport with nothing in this search is not offered */
   const sports = useMemo(() => {
     const c = new Map<string, number>();
-    searchHits(q).events.forEach((e) => e.tag && c.set(e.tag, (c.get(e.tag) ?? 0) + 1));
+    searchHits(q, "", 5, sc).events.forEach((e) => e.tag && c.set(e.tag, (c.get(e.tag) ?? 0) + 1));
     return [...c].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
   }, [q, ver]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (sport && !sports.some((s) => s.name === sport)) setSport(""); }, [sports, sport]);
-  const groups = useMemo(() => searchHits(q, sport), [q, sport, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => searchHits(q, sport, 5, sc), [q, sport, ver, sc]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => ({
     Team: kind === "All" || kind === "Team" ? groups.teams : [],
     Venue: kind === "All" || kind === "Venue" ? groups.venues : [],
@@ -174,8 +178,8 @@ export default function NavSearch({ left, right }: { left: React.ReactNode; righ
   const hit = flat[Math.min(active, flat.length - 1)];
   const typed = q.trim().length > 0;
   /* the rest of what is being typed, shown as ghost text (Tab or → takes it), and a nearby spelling when nothing matches */
-  const ghost = useMemo(() => (open && typed ? complete(q) : ""), [open, typed, q, ver]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dym = useMemo(() => (open && typed && flat.length === 0 ? didYouMean(q) : ""), [open, typed, q, flat.length, ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ghost = useMemo(() => (open && typed ? complete(q, sc) : ""), [open, typed, q, ver, sc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dym = useMemo(() => (open && typed && flat.length === 0 ? didYouMean(q, sc) : ""), [open, typed, q, flat.length, ver, sc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = useCallback(() => { setOpen(false); requestAnimationFrame(() => trigger.current?.focus()); }, []);
   const remember = useCallback(() => {
@@ -234,7 +238,7 @@ export default function NavSearch({ left, right }: { left: React.ReactNode; righ
   /* the trigger's hint rotates through things worth typing, only while the palette is shut */
   useEffect(() => {
     if (open || reduce) return;
-    const t = setInterval(() => setWord((w) => (w + 1) % SUGGESTIONS.length), 2600);
+    const t = setInterval(() => setWord((w) => (w + 1) % SUGG.length), 2600);
     return () => clearInterval(t);
   }, [open, reduce]);
 
@@ -279,7 +283,7 @@ export default function NavSearch({ left, right }: { left: React.ReactNode; righ
             <span className="sp-ph-w">
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.span key={word} initial={reduce ? false : { opacity: 0, y: 8, filter: "blur(3px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={reduce ? undefined : { opacity: 0, y: -8, filter: "blur(3px)" }} transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}>
-                  {SUGGESTIONS[word]}
+                  {SUGG[word % SUGG.length]}
                 </motion.span>
               </AnimatePresence>
             </span>
@@ -305,7 +309,7 @@ export default function NavSearch({ left, right }: { left: React.ReactNode; righ
                     <input
                       ref={input} value={q} onChange={(e) => { setQ(e.target.value); setActive(0); }} onKeyDown={onKeys}
                       type="text" role="combobox" aria-expanded="true" aria-controls="sp-list" aria-activedescendant={hit ? `sp-r-${active}` : undefined} aria-autocomplete="both"
-                      autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="Search events, teams, venues" aria-label="Search events, teams and venues"
+                      autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={sc && scope ? `Search ${scope.name}` : "Search events, teams, venues"} aria-label="Search events, teams and venues"
                     />
                     </span>
                     {ghost && <span className="sp-accept" aria-hidden><Kbd keys={["Tab"]} /></span>}
@@ -315,9 +319,9 @@ export default function NavSearch({ left, right }: { left: React.ReactNode; righ
 
                   <div className="sp-chips" data-settled={settled || undefined}>
                     {<>
-                    {/* the library's Tabs (soft, neutral): one pill slides between the choices instead of each chip toggling on its own. A kind with nothing in this search stays put but dims, so the row never reflows while you type. */}
+                    {/* the library's Tabs (soft, inverse): one pill slides between the choices instead of each chip toggling on its own. A kind with nothing in this search stays put but dims, so the row never reflows while you type. */}
                     <Tabs value={kind} onValueChange={(v) => { setKind(v as "All" | HitKind); setActive(0); }} className="sp-seg" key={settled ? "s" : "m"}>
-                      <TabsList size="sm" tone="accent" aria-label="Show">
+                      <TabsList aria-label="Show">
                         {KINDS.map((k) => (
                           <TabsTrigger key={k.v} value={k.v} disabled={k.v !== "All" && count(k.v) === 0 && kind !== k.v} aria-label={`${k.label}, ${count(k.v)}`}>
                             {k.label}<span className="tabular-nums opacity-60" aria-hidden>{count(k.v)}</span>
@@ -331,14 +335,19 @@ export default function NavSearch({ left, right }: { left: React.ReactNode; righ
                         <motion.div key="sport" className="sp-seg-wrap" initial={reduce ? false : { opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={reduce ? { opacity: 0 } : { opacity: 0, x: -8 }} transition={{ duration: reduce ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] }}>
                           <span className="sp-sep" aria-hidden />
                           <Tabs value={sport || ANY} onValueChange={(v) => { setSport(v === ANY ? "" : v); setActive(0); }} className="sp-seg" key={settled ? "s" : "m"}>
-                            <TabsList size="sm" tone="accent" aria-label="Narrow events by sport">
-                              <TabsTrigger value={ANY} aria-label={`Any sport, ${searchHits(q).events.length} events`}>Any</TabsTrigger>
+                            <TabsList aria-label="Narrow events by sport">
+                              <TabsTrigger value={ANY} aria-label={`Any sport, ${searchHits(q, "", 5, sc).events.length} events`}>Any</TabsTrigger>
                               {sports.map((s2) => <TabsTrigger key={s2.name} value={s2.name} aria-label={`${s2.name}, ${s2.n} events`}>{s2.name}<span className="tabular-nums opacity-60" aria-hidden>{s2.n}</span></TabsTrigger>)}
                             </TabsList>
                           </Tabs>
                         </motion.div>
                       )}
                     </AnimatePresence>
+                    {scope && (
+                      <button type="button" className="sp-scope" aria-pressed={wide} onClick={() => { setWide((w) => !w); setSport(""); setActive(0); input.current?.focus(); }}>
+                        {wide ? `Back to ${scope.name}` : "Search all of Blocktickets"}
+                      </button>
+                    )}
                     {!typed && recent.length > 0 && (
                       <span className="sp-recent">
                         <span>Recent</span>
@@ -358,7 +367,7 @@ export default function NavSearch({ left, right }: { left: React.ReactNode; righ
                           <strong>Nothing matches “{q.trim()}”</strong>
                           {dym && <button type="button" className="sp-dym" onClick={() => { setQ(dym); setActive(0); input.current?.focus(); }}>Did you mean <b>{dym}</b>?</button>}
                           <span>Try one of these, or look through every event.</span>
-                          <span className="sp-try">{SUGGESTIONS.slice(0, 4).map((s) => <button key={s} type="button" onClick={() => { setQ(s); setKind("All"); setActive(0); input.current?.focus(); }}>{s}</button>)}</span>
+                          <span className="sp-try">{SUGG.slice(0, 4).map((s) => <button key={s} type="button" onClick={() => { setQ(s); setKind("All"); setActive(0); input.current?.focus(); }}>{s}</button>)}</span>
                           <a href={`/search?query=${encodeURIComponent(q.trim())}`} onClick={close}>Search all events for “{q.trim()}”</a>
                         </div>
                       ) : sections.filter((s) => s.items.length).map((s) => {

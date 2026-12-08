@@ -2,7 +2,8 @@
 
 /** Small parts the wallet screens share: a sliding filter row, a sticky group header, a page heading. */
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { teamVars } from "@/lib/teamProfile";
 import { MagnifyingGlass, Rows, SquaresFour } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
@@ -104,7 +105,8 @@ export function Chips<T extends string>({
   items: { id: T; label: string; count?: number; badge?: number }[];
 }) {
   return (
-    <div className={cn("-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0", className)}>
+    /* it scrolls sideways when the tabs do not fit and never up and down: the underline of the line variant reaches a few px below the tabs, so it gets that room as padding (taken back with a negative margin, so nothing moves) instead of making the strip scroll */
+    <div className={cn("-mx-4 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] sm:mx-0 sm:px-0", variant === "line" && "-mb-[3px] pb-[3px]", className)}>
       <Tabs value={value} onValueChange={(v) => onChange(v as T)}>
         <TabsList variant={variant} size={size} aria-label={label} className="w-max">
           {items.map((c) => (
@@ -165,12 +167,16 @@ export const SHEET_PAD = "px-(--sheet-x) pt-(--sheet-top)";
  * with a grab handle, padded for the home bar, its own scroll that never chains to the page); on a computer it slides
  * in from the right. The content sits in a container so it can lay itself out by the sheet's width.
  */
-export function ResponsiveSheet({ open, onOpenChange, title, description = "Details", bare, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string; /** the content is a full-height screen of its own (a flow): no padding, no scroll here */ bare?: boolean; children: React.ReactNode }) {
+/* On a phone these are vaul drawers. By default vaul re-measures and shrinks a drawer when the keyboard opens, and a field that opens with the drawer made it measure itself
+   during its own slide-in, which left the drawer a sliver. repositionInputs={false} leaves the drawer's size alone: the keyboard covers its lower part, and its own
+   scroll area brings the tapped field into view. */
+export function ResponsiveSheet({ open, onOpenChange, title, description = "Details", bare, narrow, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string; /** the content is a full-height screen of its own (a flow): no padding, no scroll here */ bare?: boolean; /** a slimmer sheet on a computer (560px, not 780px), for a short flow */ narrow?: boolean; children: React.ReactNode }) {
   const mobile = useIsMobile();
+  const theme = useTeamTheme();
   if (mobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="h-[94dvh] max-h-[94dvh] gap-0 rounded-t-[28px] px-0 pb-0">
+      <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
+        <DrawerContent className="h-[94dvh] max-h-[94dvh] gap-0 rounded-t-[28px] px-0 pb-0" {...theme}>
           <DrawerTitle className="sr-only">{title}</DrawerTitle>
           <DrawerDescription className="sr-only">{description}</DrawerDescription>
           <div className={cn("@container min-h-0 flex-1", bare ? "flex flex-col" : cn(SHEET_VARS, SHEET_PAD, "touch-pan-y overflow-y-auto overscroll-contain pb-0"))}>{children}</div>
@@ -180,7 +186,7 @@ export function ResponsiveSheet({ open, onOpenChange, title, description = "Deta
   }
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-[min(780px,100vw)] max-w-none rounded-l-[28px]">
+      <SheetContent side="right" className={cn("max-w-none rounded-l-[28px]", narrow ? "w-[min(560px,100vw)]" : "w-[min(780px,100vw)]")} {...theme}>
         <SheetTitle className="sr-only">{title}</SheetTitle>
         <SheetDescription className="sr-only">{description}</SheetDescription>
         <div className={cn("@container min-h-0 flex-1", bare ? "flex flex-col" : cn(SHEET_VARS, SHEET_PAD, "overflow-y-auto overscroll-contain pb-0"))}>{children}</div>
@@ -188,6 +194,10 @@ export function ResponsiveSheet({ open, onOpenChange, title, description = "Deta
     </Sheet>
   );
 }
+
+/** The team whose account this is. Dialogs, sheets and drawers are drawn outside the page frame, so they read it here and bring the team theme with them. */
+export const TeamThemeContext = createContext<string | undefined>(undefined);
+function useTeamTheme() { const t = useContext(TeamThemeContext); return t ? ({ "data-team-vars": "", style: teamVars(t) } as const) : {}; }
 
 /**
  * A short task or a code: a bottom sheet on a phone (full-width buttons stacked above the home bar), a dialog on a
@@ -197,15 +207,16 @@ export function ResponsiveDialog({ open, onOpenChange, title, description, align
   open: boolean; onOpenChange: (o: boolean) => void; title: React.ReactNode; description?: React.ReactNode; align?: "center"; size?: "sm" | "md"; footer?: React.ReactNode; /** on a phone, put the buttons side by side on one line (the first one smaller) instead of stacked */ footerInline?: boolean; children?: React.ReactNode;
 }) {
   const mobile = useIsMobile();
+  const theme = useTeamTheme();
   if (mobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="gap-0 rounded-t-[28px] px-0 pb-0">
+      <Drawer open={open} onOpenChange={onOpenChange} repositionInputs={false}>
+        <DrawerContent className="gap-0 rounded-t-[28px] px-0 pb-0" {...theme}>
           <div className={cn("px-5 pt-1", align === "center" && "text-center")}>
             <DrawerTitle className="text-[20px] font-semibold tracking-[-0.02em]">{title}</DrawerTitle>
             {description && <DrawerDescription className="mt-1 text-[15px] text-ink2">{description}</DrawerDescription>}
           </div>
-          {children && <div className="max-h-[56dvh] touch-pan-y overflow-y-auto overscroll-contain px-5 py-5">{children}</div>}
+          {children && <div className={cn("max-h-[56dvh] touch-pan-y overflow-y-auto overscroll-contain px-5 py-5", align === "center" && "flex flex-col items-center gap-3")}>{children}</div>}
           {footer && <div className={cn("gap-2 px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-2", footerInline ? "flex [&>*]:min-w-0 [&>*:first-child]:flex-1 [&>*:last-child]:flex-[2] [&>*:only-child]:flex-1" : "flex flex-col-reverse [&>*]:w-full")}>{footer}</div>}
         </DrawerContent>
       </Drawer>
@@ -213,7 +224,7 @@ export function ResponsiveDialog({ open, onOpenChange, title, description, align
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size={size}>
+      <DialogContent size={size} {...theme}>
         <DialogHeader align={align}><DialogTitle>{title}</DialogTitle>{description && <DialogDescription>{description}</DialogDescription>}</DialogHeader>
         {children && <DialogBody className={align === "center" ? "flex flex-col items-center gap-3" : "flex flex-col gap-2"}>{children}</DialogBody>}
         {footer && <DialogFooter>{footer}</DialogFooter>}

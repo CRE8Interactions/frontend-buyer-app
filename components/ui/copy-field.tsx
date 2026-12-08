@@ -23,13 +23,15 @@ const copyButtonCopied = "gap-1 bg-h-success-soft px-2 text-h-success-soft-foreg
    check for 1.6s and announces "Copied" to screen readers. */
 type CopyFieldProps = Omit<InputProps, "value" | "defaultValue" | "readOnly" | "suffix"> & {
   value: string
+  /** Pressing the field itself copies the value too (the whole line is a copy target, not only the small button), with the same "Copied" feedback. */
+  copyOnClick?: boolean
   /** Mask the value with dots until it is copied or revealed by focusing the field. */
   masked?: boolean
 }
 
 /* The copy button used inside CopyField, on its own: a 24px icon button that grows leftwards into a "Copied" pill for
    1.6s (layout animation) and announces "Copied" to screen readers. Use it beside text that is not a field. */
-function CopyButton({ value, className }: { value: string; className?: string }) {
+function CopyButton({ value, className, copyRef }: { value: string; className?: string; /** lets the host of the button copy from elsewhere (the field itself) and get the same "Copied" feedback */ copyRef?: React.MutableRefObject<(() => void) | null> }) {
   const reduce = useReducedMotion()
   const [copied, setCopied] = React.useState(false)
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -44,6 +46,7 @@ function CopyButton({ value, className }: { value: string; className?: string })
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => setCopied(false), 1600)
   }
+  if (copyRef) copyRef.current = copy
   return (
     <>
       <motion.button
@@ -71,21 +74,23 @@ function CopyButton({ value, className }: { value: string; className?: string })
   )
 }
 
-function CopyField({ value, masked, className, ...props }: CopyFieldProps) {
+function CopyField({ value, masked, copyOnClick, className, onClick, ...props }: CopyFieldProps) {
+  const copyRef = React.useRef<(() => void) | null>(null)
   return (
     <Input
       {...props}
       readOnly
+      onClick={(e) => { onClick?.(e); if (copyOnClick) { (e.currentTarget as HTMLInputElement).select?.(); copyRef.current?.() } }}
       value={value}
       type={masked ? "password" : "text"}
-      className={cn("font-medium tabular-nums", className)}
+      className={cn("font-medium tabular-nums", copyOnClick && "cursor-pointer", className)}
       suffix={
         /* The button grows leftwards into the "Copied" pill (layout animation). The field's right padding follows
            the button's width with a matching transition, so the text is trimmed in step with the pill. */
         <span className="flex items-center justify-end gap-1.5">
           {/* Divider: the value ends at this line, so a trimmed value reads as intentional. */}
           <span aria-hidden className="h-4 w-px rounded-full bg-h-foreground/15" />
-          <CopyButton value={value} />
+          <CopyButton value={value} copyRef={copyRef} />
         </span>
       }
     />

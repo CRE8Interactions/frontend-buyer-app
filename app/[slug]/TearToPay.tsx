@@ -121,6 +121,8 @@ export default function TearToPay({ icon, label, description, stubLabel = "Tear"
     // The hand's recent movement, for the throw.
     px: 0, py: 0, pt: 0, pvx: 0, pvy: 0,
     auto: 0, flying: false, reduceMotion: false, bodyW: 0,
+    // Lifts the page's touch-scroll block (see handlePointerDown).
+    unblock: null as null | (() => void),
   });
   sim.current.bodyW = bodyWidth;
 
@@ -257,7 +259,7 @@ export default function TearToPay({ icon, label, description, stubLabel = "Tear"
     s.reduceMotion = query.matches;
     const onChange = () => { s.reduceMotion = query.matches; };
     query.addEventListener("change", onChange);
-    return () => { query.removeEventListener("change", onChange); cancelAnimationFrame(s.raf); s.raf = 0; };
+    return () => { query.removeEventListener("change", onChange); cancelAnimationFrame(s.raf); s.raf = 0; s.unblock?.(); };
   }, []);
 
   // A fresh stub when the page asks for one.
@@ -266,7 +268,7 @@ export default function TearToPay({ icon, label, description, stubLabel = "Tear"
     if (firstReset.current) { firstReset.current = false; return; }
     const s = sim.current;
     cancelAnimationFrame(s.raf);
-    s.raf = 0; s.last = 0; s.angle = 0; s.speed = 0; s.target = 0; s.hole = 0; s.flying = false; s.auto = 0; s.held = false;
+    s.raf = 0; s.last = 0; s.angle = 0; s.speed = 0; s.target = 0; s.hole = 0; s.flying = false; s.auto = 0; s.held = false; s.unblock?.();
     if (bodyRef.current) bodyRef.current.style.clipPath = "";
     setGeneration((g) => g + 1);
     setPhase("idle");
@@ -301,6 +303,21 @@ export default function TearToPay({ icon, label, description, stubLabel = "Tear"
     if (phase === "flying" || phase === "torn") return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.preventDefault();
+    /* On a phone, preventDefault on a pointer event does not stop the page from scrolling, and the stub's own no-scroll rule is not always honoured inside a scrolling area
+       (the checkout's pay bar sits in one). So from the moment a finger lands on the stub, touch-scroll is blocked with a non-passive touchmove listener, and it lifts at the end of
+       that touch wherever the finger is (a refused tear, with no pointer capture, is covered too). */
+    if (event.pointerType !== "mouse") {
+      s.unblock?.();
+      const block = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+      const off = () => {
+        window.removeEventListener("touchmove", block);
+        for (const t of ["pointerup", "pointercancel", "touchend", "touchcancel"]) window.removeEventListener(t, off);
+        s.unblock = null;
+      };
+      window.addEventListener("touchmove", block, { passive: false });
+      for (const t of ["pointerup", "pointercancel", "touchend", "touchcancel"]) window.addEventListener(t, off);
+      s.unblock = off;
+    }
     if (!allowed()) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const h = hinge();
@@ -330,6 +347,7 @@ export default function TearToPay({ icon, label, description, stubLabel = "Tear"
 
   const handlePointerUp = () => {
     const s = sim.current;
+    s.unblock?.();
     if (!s.held) return;
     s.held = false;
     // Pulled past the last hole when let go (a flick): the stub finishes the tear by itself. Otherwise it swings back and the perforation holds.

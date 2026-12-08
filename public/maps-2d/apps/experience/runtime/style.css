@@ -214,7 +214,7 @@ body.flat-map #canvas-host{transform:none!important;transition:opacity .4s ease}
 body.flat-map .map-entering #canvas-host{animation:flat-map-arrive .4s ease-out both}
 @keyframes flat-map-arrive{from{opacity:0}to{opacity:1}}
 
-.flat-vector-artwork{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:0}body.flat-map #canvas-host canvas{position:absolute;inset:0;z-index:1}.flat-section-outline{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:2}.flat-section-outline path,.flat-selected-identifier{transition:opacity .34s cubic-bezier(.4,0,.2,1),fill .3s cubic-bezier(.4,0,.2,1),stroke .3s cubic-bezier(.4,0,.2,1)}
+.flat-vector-artwork{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:0}body.flat-map #canvas-host canvas{position:absolute;inset:0;z-index:1}
 .flat-warmup-snapshot{position:absolute!important;inset:0;width:100%!important;height:100%!important;z-index:1!important;pointer-events:none}
 
 /* Shared buyer/admin availability, offer, and transition treatments. */

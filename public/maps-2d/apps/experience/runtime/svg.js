@@ -6,8 +6,11 @@ export function findSectionArtworkGroups(root,section,seatElements=[],classIndex
  // authoritative for v3 projects because renaming a section intentionally does
  // not rewrite the immutable source SVG's old sec-* classes.
  groups.push(...root.querySelectorAll(`[data-section-id="${CSS.escape(section.id)}"]:not([data-seat-id])`));
- if(classIndex)groups.push(...(classIndex.get(`sec-${section.number}`)||[]));
- else for(const el of root.querySelectorAll('[class]'))if(hasClass(el,`sec-${section.number}`))groups.push(el);
+ // the id too: a name with spaces ("CLUB SEATING") cannot be a class token, so its group is written sec-CLUB_SEATING, which is the id
+ for(const key of new Set([section.number,section.id])){
+  if(classIndex)groups.push(...(classIndex.get(`sec-${key}`)||[]));
+  else for(const el of root.querySelectorAll('[class]'))if(hasClass(el,`sec-${key}`))groups.push(el);
+ }
  // Cache the nearest identifier-bearing ancestor for every visited node.
  // Seats in one row share this walk even when the section was renamed.
  const ancestors=new Map();
@@ -64,7 +67,8 @@ export function prepareSVG(text,map,{seatSource='auto'}={}){
  // Studio rename cannot disconnect the immutable SVG artwork from its JSON data.
  for(const section of map.sections)for(const group of findSectionArtworkGroups(root,section,seatElementsBySection.get(section.id)||[],classIndex)){
   group.setAttribute('data-section-id',section.id);
-  if(section.ga)continue;
+  // a GA section's cover is its area: tagged like the standing areas a hand-made SVG marks itself (data-section-boundary), so it takes the section colour by availability and the hover step
+  if(section.ga){const area=group.querySelector('g.identifier path');if(area&&!root.querySelector(`[data-section-boundary="${CSS.escape(section.id)}"]`))area.setAttribute('data-section-boundary',section.id);continue;}
   const identifier=[...group.querySelectorAll('g.identifier')][0];if(!identifier)continue;
   identifier.setAttribute('data-flat-identifier',section.id);
   const paths=[...identifier.querySelectorAll('path')],cover=paths.shift();
@@ -121,7 +125,7 @@ export function presentationFromSVG(root){
  if(f){
   const ring=points(candidates[0]),xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
   const art=surfaceArtworkSVG(svg,f,{x,y,width:w,height:h});
-  Object.assign(surface,{focus:{cx:x+w/2,cy:y+h/2,width:w,height:h},rink:{ring,art:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(art))},sport:token(f,/^surface_type_/).slice(13)});
+  Object.assign(surface,{focus:{cx:x+w/2,cy:y+h/2,width:w,height:h},playingSurface:{ring,art:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(art))},sport:token(f,/^surface_type_/).slice(13)});
  }
  const lines=elements.map(e=>{const name=token(e,/^elevation_line(?:_\d+)?$/);if(!name)return null;const geometry=e.getTotalLength?e:[...e.querySelectorAll('path,polyline,polygon')].find(child=>child.getTotalLength);return geometry?{id:e.id||name,token:name,points:points(geometry)}:null;}).filter(Boolean);
  const decks={},boxes={},gaHeights={};for(const el of elements){const name=token(el,/^deck_\d+rise[\d.]+_rake[\d.]+$/),box=token(el,/^box_.+_height[\d.]+$/);if(!name&&!box)continue;

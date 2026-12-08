@@ -11,7 +11,6 @@ const LOGOS = [
   { src: "/clients/nmstate.png", alt: "NM State Athletics" },
   { src: "/clients/buccaneers.svg", alt: "Des Moines Buccaneers" },
   { src: "/clients/houston-bulls.png", alt: "Houston Bulls" },
-  { src: "/clients/raptors.svg", alt: "Ogden Raptors" },
   { src: "/clients/iowa-bulls.png", alt: "North Iowa Bulls" },
 ];
 

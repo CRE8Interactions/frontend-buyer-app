@@ -89,7 +89,7 @@ const SeatmapSeat = memo(function SeatmapSeat({
     const locked = Boolean(
       ticketGroup.offer?.accessCode && !ticketGroup.offer?.unlocked,
     );
-    if (locked || window.innerWidth <= 768 || hasMultipleOffers) {
+    if (locked || hasMultipleOffers) {
       onTooltip({
         kind: "seat",
         seatId: seat.seatId,

@@ -46,7 +46,8 @@ export const BR_CSS = `
 @keyframes br-fade{to{opacity:1}}
 .br-hl{margin:0;text-shadow:0 2px 36px rgb(0 0 0 / .4);/* long matchups step the headline down and widen its measure (--k and --mw come from the title length in BrowseStudio), so it holds to three lines and stays clear of the nav */
   font-size:clamp(calc(36px - (1 - var(--k,1)) * 18px),calc(min(7.2vw,13svh) * var(--k,1)),110px);line-height:.94;letter-spacing:-.055em;font-weight:500;text-wrap:balance;max-width:var(--mw,13ch)}
-.br-w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.08em;margin-right:.2em}
+/* each word is clipped so it can rise into place; the bottom padding (given back with the negative margin, so the lines keep their spacing) leaves room for descenders like the g in "Chicago" */
+.br-w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.24em;margin-bottom:-.24em;margin-right:.2em}
 .br-w>span{display:inline-block;transform:translateY(110%);animation:br-word .95s var(--out) forwards}
 @keyframes br-word{to{transform:none}}
 .br-hm{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:clamp(16px,1.5vw,21px);color:rgb(255 255 255 / .88);opacity:0;animation:br-fade .9s var(--out) .45s forwards}
@@ -86,9 +87,10 @@ export const BR_CSS = `
 /* sections */
 .br-sec{margin-top:56px;scroll-margin-top:96px}
 @media(min-width:960px){.br-sec{margin-top:64px}}
-.br-sh{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:20px;padding-inline:4px}
+.br-sh{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:20px}
+@media(min-width:640px){.br-sh{padding-inline:4px}}
 .br-sh h2{font-size:clamp(22px,2.4vw,30px);font-weight:600;letter-spacing:-.03em;line-height:1.1}
-.br-more{display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:500;color:var(--ink2);transition:color .15s}
+.br-more{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:14px;font-weight:500;color:var(--ink2);transition:color .15s}
 .br-more svg{width:14px;height:14px;transition:transform .25s var(--out)}
 @media(hover:hover) and (pointer:fine){.br-more:hover{color:var(--ink)}.br-more:hover svg{transform:translate(2px,-2px)}}
 .br-count{font-size:14px;color:var(--ink2);font-variant-numeric:tabular-nums}
@@ -98,7 +100,8 @@ export const BR_CSS = `
 .br-orgbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .br-rc{display:flex;align-items:center;gap:12px}
 .br-rb{display:none;gap:6px}
-@media(hover:hover) and (pointer:fine){.br-rb{display:flex}}
+/* the arrows are for a mouse on a wide screen; on a phone (touch, or just a narrow window) the rail is swiped */
+@media(hover:hover) and (pointer:fine) and (min-width:640px){.br-rb{display:flex}}
 .br-rail{display:flex;gap:10px;list-style:none;margin:0 -16px;padding:2px 16px 8px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
 .br-rail[data-prev="0"]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
 .br-rail[data-next="0"]{-webkit-mask-image:linear-gradient(90deg,transparent,#000 24px);mask-image:linear-gradient(90deg,transparent,#000 24px)}
@@ -118,26 +121,27 @@ export const BR_CSS = `
 .br-chip{position:absolute;right:14px;top:16px}
 
 .br-tx{display:grid;gap:4px;padding-right:44px;min-width:0}
-.br-tx small{font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.br-tx small{font-size:14.5px;font-weight:500;color:color-mix(in srgb,var(--ink) 82%,transparent);font-variant-numeric:tabular-nums}
 .br-tx h3{font-size:18px;font-weight:600;letter-spacing:-.02em;line-height:1.2;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 /* the whole card is the link: a stretched pseudo-element, so the text stays selectable and screen readers hear one clear name */
 .br-tile-a::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit}
 .br-tile-a:focus-visible{outline:none}
 .br-tile-a:focus-visible::after{outline:2px solid var(--ink);outline-offset:-3px}
 /* light theme: flat and clean. The team colour is a thin ring, not a gradient or a glow. */
-:root[data-nt="light"] .br-tile{background:radial-gradient(150% 130% at 0 0,color-mix(in srgb,var(--t) 8%,transparent) 0%,color-mix(in srgb,var(--t) 4.5%,transparent) 25%,color-mix(in srgb,var(--t) 2%,transparent) 50%,transparent 80%),var(--paper2);box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .07)}
-:root[data-nt="light"] .br-vm{background:var(--paper);color:var(--ink);box-shadow:0 0 28px 4px color-mix(in srgb,var(--t) 14%,transparent),0 1px 2px rgb(0 0 0 / .06),inset 0 0 0 1.5px color-mix(in srgb,var(--t) 40%,transparent)}
+:root[data-nt="light"] .br-tile{background:radial-gradient(150% 130% at 0 0,color-mix(in srgb,var(--t) 24%,transparent) 0%,color-mix(in srgb,var(--t) 13%,transparent) 25%,color-mix(in srgb,var(--t) 5%,transparent) 50%,transparent 80%),var(--paper2);box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .07)}
+:root[data-nt="light"] .br-vm{background:var(--paper);color:var(--ink);box-shadow:0 6px 30px 2px color-mix(in srgb,var(--t) 42%,transparent),0 1px 2px rgb(0 0 0 / .06),inset 0 0 0 1.5px color-mix(in srgb,var(--t) 70%,transparent)}
 :root[data-nt="light"] .br-vm img{filter:none}
 @media(prefers-color-scheme:light){
-  :root:not([data-nt="dark"]) .br-tile{background:radial-gradient(150% 130% at 0 0,color-mix(in srgb,var(--t) 8%,transparent) 0%,color-mix(in srgb,var(--t) 4.5%,transparent) 25%,color-mix(in srgb,var(--t) 2%,transparent) 50%,transparent 80%),var(--paper2);box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .07)}
-  :root:not([data-nt="dark"]) .br-vm{background:var(--paper);color:var(--ink);box-shadow:0 0 28px 4px color-mix(in srgb,var(--t) 14%,transparent),0 1px 2px rgb(0 0 0 / .06),inset 0 0 0 1.5px color-mix(in srgb,var(--t) 40%,transparent)}
+  :root:not([data-nt="dark"]) .br-tile{background:radial-gradient(150% 130% at 0 0,color-mix(in srgb,var(--t) 24%,transparent) 0%,color-mix(in srgb,var(--t) 13%,transparent) 25%,color-mix(in srgb,var(--t) 5%,transparent) 50%,transparent 80%),var(--paper2);box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .07)}
+  :root:not([data-nt="dark"]) .br-vm{background:var(--paper);color:var(--ink);box-shadow:0 6px 30px 2px color-mix(in srgb,var(--t) 42%,transparent),0 1px 2px rgb(0 0 0 / .06),inset 0 0 0 1.5px color-mix(in srgb,var(--t) 70%,transparent)}
   :root:not([data-nt="dark"]) .br-vm img{filter:none}
 }
 .br-go2{position:absolute;right:12px;bottom:12px;display:grid}
 
 /* the finder: search, type and price in one panel. Only the layout is ours; the chips are the library's Tag group. */
-.br-finder{display:grid;gap:12px;padding:12px;border-radius:28px;background:var(--paper2)}
-@media(min-width:640px){.br-finder{padding:14px}}
+/* the search and the filters sit in a box from 640px up; on a phone there is no box, they sit straight on the page */
+.br-finder{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:640px){.br-finder{padding:14px;border-radius:28px;background:var(--paper2)}}
 
 /* events as an agenda: the month is a sticky rail on the left, each event a full row with a perforated price stub */
 .br-mo{display:grid;gap:16px;margin-top:40px}
@@ -148,7 +152,7 @@ export const BR_CSS = `
 .br-mo-h small b{font-weight:inherit;font-variant-numeric:tabular-nums}
 /* phone: the month pins as a slim frosted bar just under the floating nav (two rows now, with the section links), and the next month pushes it away */
 @media(max-width:959px){
-  .br-mo-h{position:sticky;top:108px;z-index:6;margin-top:-4px;padding:10px 14px;border-radius:16px;background:color-mix(in srgb,var(--paper) 82%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .06)}
+  .br-mo-h{position:sticky;top:76px;z-index:6;margin-top:-4px;padding:10px 14px;border-radius:16px;background:color-mix(in srgb,var(--paper) 82%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .06)}
   .br-mo-h span:first-child{font-size:26px}
 }
 @media(min-width:960px){

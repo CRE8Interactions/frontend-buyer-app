@@ -53,8 +53,9 @@ export function createBuyerUiHelpers({
     return `Sec ${esc(s.sectionNumber)} · Row ${esc(s.rowNumber)} · Seat ${esc(seatNumberLabel(ids))}`;
   }
 
-  function seatDeckLabel(section) {
-    return session.presentation?.sectionLevels?.[section?.id] || '';
+  // a row can name its own level (a section that spans two bowls): with a seat given, its row's level wins over the section's
+  function seatDeckLabel(section, seat) {
+    return session.map?.rowById.get(seat?.rowId)?.level || session.presentation?.sectionLevels?.[section?.id] || '';
   }
 
   return { offerOptions, sectionOptions, levelColor, tiers, changed, seatInfoLabel, seatDeckLabel };

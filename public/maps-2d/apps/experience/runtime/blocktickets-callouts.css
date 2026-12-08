@@ -16,7 +16,7 @@ body.player-only {
   --seat-available: #051b35;
   --seat-selected: #97dd62;
   --seat-focused: #f5a524;
-  --seat-locked: color-mix(in oklab, #051b35 62%, white);
+  --seat-locked: #3f3f46; /* dark grey, with a white lock on the map */
   --seat-unavailable: #d4d4d8;
   --seat-accessible: #087f5b;
   --h-foreground: oklch(0.2103 0.0059 285.89);
@@ -55,11 +55,11 @@ body.player-only {
   --h-overlay-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.06), 0 -6px 12px 0 rgba(0, 0, 0, 0.03), 0 14px 28px 0 rgba(0, 0, 0, 0.08);
   --e-out: cubic-bezier(0.23, 1, 0.32, 1);
   /* surfaces that differ between themes */
-  --bt-pass: oklch(0.9524 0.0013 286.37);
+  --bt-pass: oklch(0.976 0.0008 286.37);
   --bt-dot: rgb(10 10 10 / .11);
   --bt-hair: rgb(10 10 10 / .1);
   --bt-chip-bg: #fff;
-  --bt-card: color-mix(in oklab, var(--h-default) 55%, white);
+  --bt-card: color-mix(in oklab, var(--h-default) 28%, white);
   --bt-chosen: color-mix(in oklab, var(--h-accent) 20%, white);
   --bt-field: #fff;
   --bt-wash: #fff;
@@ -205,13 +205,15 @@ body.player-only .bt-chip--offer i { flex: 0 0 8px; width: 8px; height: 8px; bor
 body.player-only .bt-chip--danger { background: color-mix(in oklab, var(--h-danger) 14%, var(--bt-wash)); color: var(--h-danger); }
 
 /* section, row, seat: large numerals, small muted labels, hairline between */
+/* three equal columns; a longer name (bt-ids--wide, set in buyer-popups.js) takes the room that is left and row and seat only what they need, so it wraps between words instead of inside one; a long single word also steps down (--fit) */
 body.player-only .bt-ids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.player-only .bt-ids--wide { grid-template-columns: minmax(0, 1fr) auto auto; }
 body.player-only .bt-ids > div { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 0 12px; border-left: 1px solid var(--bt-hair); text-align: center; }
 body.player-only .bt-ids > div:first-child { justify-items: start; padding-left: 0; border-left: 0; text-align: left; }
 body.player-only .bt-ids > div:last-child { justify-items: end; padding-right: 0; text-align: right; }
 body.player-only .bt-ids small { font: 400 13px/16px var(--bt-sans); color: var(--h-muted); }
-body.player-only .bt-ids b { font: 500 28px/32px var(--bt-sans); letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--h-foreground); overflow-wrap: anywhere; }
-body.player-only .bt-pass--hover .bt-ids b { font-size: 22px; line-height: 28px; }
+body.player-only .bt-ids b { --fs: 28px; font: 500 calc(var(--fs) * var(--fit, 1))/1.15 var(--bt-sans); letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--h-foreground); overflow-wrap: anywhere; white-space: normal; /* the hover card is nowrap */ }
+body.player-only .bt-pass--hover .bt-ids b { --fs: 22px; }
 body.player-only .bt-title { margin: 0; font: 500 22px/28px var(--bt-sans); letter-spacing: -.02em; color: var(--h-foreground); text-wrap: balance; }
 body.player-only .bt-sub { margin: 2px 0 0; font: 400 14px/20px var(--bt-sans); color: var(--h-muted); text-wrap: pretty; }
 
@@ -448,43 +450,44 @@ body.player-only #seat-popup .bt-link:hover { background: var(--h-default); }
 body.player-only #seat-popup .bt-link:active { scale: .97; }
 /* The top of the seat popover: two pictures to swipe between, set in like the cards below (the popover's padding all round, the cards' 20px corners).
    Picture one is the view from the seat and is a button that opens the full 3D view; picture two shows where the seat is on the map. */
-body.player-only #seat-popup .bt-view { order: -1; position: relative; overflow: hidden; border-radius: 20px; background: color-mix(in oklab, var(--h-foreground) 8%, transparent); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view { order: -1; position: relative; overflow: hidden; border-radius: 20px; background: color-mix(in oklab, var(--h-foreground) 8%, transparent); }
 /* sideways only: it cannot be pulled up, down or diagonally */
-body.player-only #seat-popup .bt-view-track { display: flex; aspect-ratio: 16 / 9; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; touch-action: pan-x; scroll-snap-type: x mandatory; scrollbar-width: none; }
-body.player-only #seat-popup .bt-view-track::-webkit-scrollbar { display: none; }
-body.player-only #seat-popup .bt-view-slide { position: relative; flex: 0 0 100%; display: block; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; scroll-snap-align: start; scroll-snap-stop: always; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-track { display: flex; aspect-ratio: 16 / 9; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; touch-action: pan-x; scroll-snap-type: x mandatory; scrollbar-width: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-track::-webkit-scrollbar { display: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-slide { position: relative; flex: 0 0 100%; display: block; width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; scroll-snap-align: start; scroll-snap-stop: always; }
 body.player-only #seat-popup button.bt-view-slide { cursor: pointer; }
 body.player-only #seat-popup button.bt-view-slide:focus-visible { outline: 2px solid var(--h-accent); outline-offset: -2px; }
-body.player-only #seat-popup .bt-view-shot { position: absolute; inset: 0; background: center / cover no-repeat; animation: bt-view-wait 1.2s ease-in-out infinite alternate; transform: perspective(700px) rotateX(0deg) rotateY(0deg) scale(1.001); transition: transform 700ms cubic-bezier(.22,1,.36,1); will-change: transform; }
-body.player-only #seat-popup .bt-view-shot[data-ready="true"] { animation: none; }
-body.player-only #seat-popup .bt-view-shot[data-empty="true"] { animation: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-shot { position: absolute; inset: 0; background: center / cover no-repeat; animation: bt-view-wait 1.2s ease-in-out infinite alternate; transform: perspective(700px) rotateX(0deg) rotateY(0deg) scale(1.001); transition: transform 700ms cubic-bezier(.22,1,.36,1); will-change: transform; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-shot[data-ready="true"] { animation: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-shot[data-empty="true"] { animation: none; }
 body.player-only #seat-popup button.bt-view-slide:hover .bt-view-shot[data-ready="true"] { transform: perspective(700px) rotateX(calc(var(--bt-tilt-y, 0) * -3deg)) rotateY(calc(var(--bt-tilt-x, 0) * 4deg)) translate(calc(var(--bt-tilt-x, 0) * -6px), calc(var(--bt-tilt-y, 0) * -4px)) scale(1.09); transition-duration: 450ms; }
-body.player-only #seat-popup .bt-view-label { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; height: 32px; max-width: calc(100% - 72px); padding: 0 12px; overflow: hidden; border-radius: 36px; background: var(--glass-fill); color: var(--h-foreground); font: 500 13px/16px var(--bt-sans); white-space: nowrap; text-overflow: ellipsis; -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); transition: background 150ms var(--e-out); }
-body.player-only #seat-popup .bt-view-label svg { flex: none; }
-body.player-only #seat-popup .bt-view-nav { position: absolute; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in oklab, var(--h-background) 86%, transparent); color: var(--h-foreground); cursor: pointer; backdrop-filter: blur(10px); transition: scale 150ms var(--e-out), background-color 150ms var(--e-out); }
-body.player-only #seat-popup .bt-view-nav[data-view-go="-1"] { left: 8px; }
-body.player-only #seat-popup .bt-view-nav[data-view-go="1"] { right: 8px; }
-body.player-only #seat-popup .bt-view-nav[hidden] { display: none; }
-body.player-only #seat-popup .bt-view-nav:hover { background: var(--h-background); }
-body.player-only #seat-popup .bt-view-nav:active { scale: .94; }
-body.player-only #seat-popup .bt-view-dots { position: absolute; right: 14px; bottom: 25px; display: flex; gap: 5px; pointer-events: none; }
-body.player-only #seat-popup .bt-view-dots i { width: 6px; height: 6px; border-radius: 6px; background: color-mix(in oklab, var(--h-background) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--h-foreground) 14%, transparent); transition: width 200ms var(--e-out), background-color 200ms var(--e-out); }
-body.player-only #seat-popup .bt-view-dots i[data-on] { width: 16px; background: var(--h-background); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-label { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; height: 32px; max-width: calc(100% - 72px); padding: 0 12px; overflow: hidden; border-radius: 36px; background: var(--glass-fill); color: var(--h-foreground); font: 500 13px/16px var(--bt-sans); white-space: nowrap; text-overflow: ellipsis; -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); transition: background 150ms var(--e-out); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-label svg { flex: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-nav { position: absolute; top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in oklab, var(--h-background) 86%, transparent); color: var(--h-foreground); cursor: pointer; backdrop-filter: blur(10px); transition: scale 150ms var(--e-out), background-color 150ms var(--e-out); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-nav[data-view-go="-1"] { left: 8px; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-nav[data-view-go="1"] { right: 8px; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-nav[hidden] { display: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-nav:hover { background: var(--h-background); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-nav:active { scale: .94; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-dots { position: absolute; right: 14px; bottom: 25px; display: flex; gap: 5px; pointer-events: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-dots i { width: 6px; height: 6px; border-radius: 6px; background: color-mix(in oklab, var(--h-background) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--h-foreground) 14%, transparent); transition: width 200ms var(--e-out), background-color 200ms var(--e-out); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-dots i[data-on] { width: 16px; background: var(--h-background); }
 /* the plan of the building */
-body.player-only #seat-popup .bt-view-map { background: color-mix(in oklab, var(--h-foreground) 4%, var(--h-background)); }
-body.player-only #seat-popup .bt-loc { display: block; width: 100%; height: 100%; }
-body.player-only #seat-popup .bt-loc-sec { fill: color-mix(in oklab, var(--h-foreground) 13%, transparent); stroke: color-mix(in oklab, var(--h-foreground) 4%, var(--h-background)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-body.player-only #seat-popup .bt-loc-sec[data-current] { fill: var(--h-accent); }
-body.player-only #seat-popup .bt-loc-ice { fill: var(--h-background); stroke: color-mix(in oklab, var(--h-foreground) 26%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-body.player-only #seat-popup .bt-loc-b0 { stop-color: var(--h-accent); stop-opacity: .75; }
-body.player-only #seat-popup .bt-loc-b1 { stop-color: var(--h-accent); stop-opacity: 0; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-map { background: color-mix(in oklab, var(--h-foreground) 4%, var(--h-background)); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc { display: block; width: 100%; height: 100%; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-sec { fill: color-mix(in oklab, var(--h-foreground) 13%, transparent); stroke: color-mix(in oklab, var(--h-foreground) 4%, var(--h-background)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-sec[data-current] { fill: var(--h-accent); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-ice { fill: var(--h-background); stroke: color-mix(in oklab, var(--h-foreground) 26%, transparent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-b0 { stop-color: var(--h-accent); stop-opacity: .55; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-bm { stop-color: var(--h-accent); stop-opacity: .6; } /* softer where the beam leaves the seat, as before further out */
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-b1 { stop-color: var(--h-accent); stop-opacity: 0; }
 /* a ripple: two rings leave the seat one after the other, quick at first, then slowing and fading as they spread */
-body.player-only #seat-popup .bt-loc-halo { fill: var(--h-accent); opacity: 0; transform-box: fill-box; transform-origin: center; animation: bt-loc-pulse 2.4s cubic-bezier(.16,1,.3,1) infinite; }
-body.player-only #seat-popup .bt-loc-halo-2 { animation-delay: 1.2s; }
-body.player-only #seat-popup .bt-loc-dot { fill: var(--h-foreground); stroke: var(--h-background); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-halo { fill: var(--h-accent); opacity: 0; transform-box: fill-box; transform-origin: center; animation: bt-loc-pulse 2.4s cubic-bezier(.16,1,.3,1) infinite; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-halo-2 { animation-delay: 1.2s; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-dot { fill: var(--h-foreground); stroke: var(--h-background); }
 @keyframes bt-loc-pulse { 0% { scale: .35; opacity: 0; } 12% { opacity: .7; } 100% { scale: 1.2; opacity: 0; } }
 @keyframes bt-view-wait { from { opacity: .55; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { body.player-only #seat-popup .bt-view-shot, body.player-only #seat-popup .bt-loc-halo { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { body.player-only :is(#seat-popup, #map-hover-card) .bt-view-shot, body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-halo { animation: none; transition: none; } }
 
 /* ───────────── Selecting an offer: the check pops and one soft ring leaves it ───────────── */
 @keyframes bt-check { 0% { scale: .6; } 60% { scale: 1.12; } 100% { scale: 1; } }
@@ -495,7 +498,6 @@ body.player-only #seat-popup .bt-offer.is-chosen i { animation: bt-check 260ms v
 body.player-only #boot-loader, #boot-loader { font-family: var(--bt-sans, "Geist", system-ui, sans-serif); }
 #boot-loader[role="alert"]:not([hidden]) { padding: 24px; text-align: center; font: 400 14px/20px "Geist", system-ui, sans-serif; color: oklch(0.5517 0.0138 285.94); }
 body.player-only #loading, body.player-only #map-transition { font-family: var(--bt-sans); color: var(--h-muted); }
-body.player-only #loading strong, body.player-only #loading h2, body.player-only #loading b { font: 500 16px/24px var(--bt-sans) !important; color: var(--h-foreground); }
 @media (prefers-reduced-motion: reduce) { body.player-only .section-annotation-badge.fits-party, body.player-only #seat-popup .bt-offer.is-chosen i { animation: none; transition: none; } }
 
 /* ───────────── Hold timer: a calm pill with a draining bar ───────────── */
@@ -552,9 +554,9 @@ body.player-only #map-area:has(#availability-legend details[open]) #map-navigato
 @media (prefers-reduced-motion: reduce) { body.player-only #map-area #map-navigator { transition: none; } }
 
 /* "View in 3D": a small neutral pill on the photo, cube icon plus label; it brightens when the photo is hovered */
-body.player-only #seat-popup .bt-view-label { gap: 6px; height: 28px; padding: 0 10px 0 8px; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-label { gap: 6px; height: 28px; padding: 0 10px 0 8px; }
 body.player-only #seat-popup button.bt-view-slide:hover .bt-view-label { background: var(--h-background); }
-@media (prefers-reduced-motion: reduce) { body.player-only #seat-popup .bt-view-label { transition: none; } }
+@media (prefers-reduced-motion: reduce) { body.player-only :is(#seat-popup, #map-hover-card) .bt-view-label { transition: none; } }
 
 /* Minimap card on the library tokens: glass surface, token type and separators, info-blue viewport frame */
 body.player-only #map-area > #map-navigator { width: 160px; padding: 8px; border: 0; border-radius: 20px; background: var(--glass-fill); -webkit-backdrop-filter: blur(40px) saturate(1.5); backdrop-filter: blur(40px) saturate(1.5); box-shadow: inset 0 2px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); }
@@ -588,7 +590,7 @@ body.player-only #map-area .map-control-rail button.active { background: var(--h
 
 
 /* Minimap sections on tokens (the script still writes fixed fills; these override them), so the picture follows light and dark by itself:
-   sections a quiet grey, the section in focus in the accent green. The rink picture stays as authored. */
+   sections a quiet grey, the section in focus in the accent green. The playing-surface picture stays as authored. */
 body.player-only #map-navigator-stage svg path[data-mini-section] { fill: color-mix(in oklab, var(--h-foreground) 14%, transparent); stroke: var(--h-default); }
 body.player-only #map-navigator-stage svg path[data-mini-section][fill="#4e8ce8"] { fill: var(--h-accent); }
 /* Accessibility and notice banners in the seat card: icon and text centred */
@@ -668,7 +670,7 @@ body.player-only:not(.bt-map-dark) .flat-vector-artwork [fill="#2563EB" i] { fil
    Every element floating over the map is the library's .glass: a translucent fill, blur(40px) saturate(1.5), a 2px reflection along the top
    edge, a 1px rim and the soft wide shadow. Cards that hold text use the fuller fill; bars, pills and tips use the float fill. */
 body.player-only :is(#seat-popup:not(.seat-view-dock), #map-area > #map-navigator, #map-area > #availability-legend, #toast, .bt-sv-sheet) { background: var(--glass-fill); -webkit-backdrop-filter: blur(40px) saturate(1.5); backdrop-filter: blur(40px) saturate(1.5); box-shadow: inset 0 2px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); }
-body.player-only :is(.map-control-rail, .bt-section-chip, .bt-hold, .bt-theme-switch, #minimap-toggle, .section-annotation-badge.is-pill), body.player-only #map-hover-card:is(.section-popover, .ga-section-popover, .locked-section-popover), body.player-only #seat-popup .bt-view-label { background: var(--glass-fill-float) !important; -webkit-backdrop-filter: blur(40px) saturate(1.5); backdrop-filter: blur(40px) saturate(1.5); box-shadow: inset 0 2px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow) !important; }
+body.player-only :is(.map-control-rail, .bt-section-chip, .bt-hold, .bt-theme-switch, #minimap-toggle, .section-annotation-badge.is-pill), body.player-only #map-hover-card:is(.section-popover, .ga-section-popover, .locked-section-popover), body.player-only :is(#seat-popup, #map-hover-card) .bt-view-label { background: var(--glass-fill-float) !important; -webkit-backdrop-filter: blur(40px) saturate(1.5); backdrop-filter: blur(40px) saturate(1.5); box-shadow: inset 0 2px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow) !important; }
 
 /* Map controls: one frosted pill. Home sits apart from the zoom pair by a hairline; buttons are bare icons that take a soft fill on hover
    and shrink a touch when pressed. Neutral by design: green stays for the things a buyer picks. */
@@ -679,9 +681,46 @@ body.player-only #map-area .map-control-rail button:hover { background: color-mi
 body.player-only #map-area .map-control-rail button:active { scale: .94; background: color-mix(in oklab, var(--h-foreground) 12%, transparent); }
 body.player-only #map-area .map-control-rail button:focus-visible { outline: 2px solid var(--h-focus); outline-offset: 1px; }
 body.player-only #map-area .map-control-rail button.active { background: var(--h-accent); color: var(--h-accent-foreground); }
-body.player-only #map-area .map-control-rail #overview { margin-bottom: 5px; }
-body.player-only #map-area .map-control-rail #overview::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: -4px; height: 1px; background: color-mix(in oklab, var(--h-foreground) 12%, transparent); pointer-events: none; }
+body.player-only #map-area .map-control-rail #recenter { margin-bottom: 5px; }
+body.player-only #map-area .map-control-rail #recenter::after { content: ""; position: absolute; left: 9px; right: 9px; bottom: -4px; height: 1px; background: color-mix(in oklab, var(--h-foreground) 12%, transparent); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { body.player-only #map-area .map-control-rail button { transition: none; } }
+/* the controls are those of the event page's own map: find my seats (off until seats are picked), zoom in, zoom out; a round "whole map" button under them, only while the map is away from the whole view */
+body.player-only #map-area .map-control-rail { right: 16px; }
+body.player-only #map-area .map-control-rail button:disabled { opacity: .35; pointer-events: none; }
+body.player-only #map-area .map-control-rail button svg { width: 18px; height: 18px; }
+body.player-only #map-area .bt-whole { position: absolute; z-index: 6; right: 16px; top: calc(50% + 7.25rem); display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; color: var(--h-foreground); background: var(--glass-fill-float) !important; -webkit-backdrop-filter: blur(40px) saturate(1.5); backdrop-filter: blur(40px) saturate(1.5); box-shadow: inset 0 2px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow); cursor: pointer; opacity: 0; scale: .9; pointer-events: none; transition: opacity 200ms cubic-bezier(.23, 1, .32, 1), scale 200ms cubic-bezier(.23, 1, .32, 1); }
+body.player-only #map-area .bt-whole svg { width: 20px; height: 20px; }
+body.player-only #map-area .bt-whole.is-away { opacity: 1; scale: 1; pointer-events: auto; }
+body.player-only #map-area .bt-whole.is-away:active { scale: .95; }
+body.player-only #map-area .bt-whole:focus-visible { outline: 2px solid var(--h-focus); outline-offset: 2px; }
+body.player-only.seat-view-active #map-area .bt-whole { display: none; }
+/* a phone zooms by pinch: only "find my seats" stays, and only once seats are picked; the whole-map button sits above it. "Phone" is the player's own test (body.mobile-studio) when it
+   has the whole window; inside a page (host mode) it is the page's word (body.host-phone, from the layout message), because a narrow map card on a wide page keeps the full controls. */
+body.player-only:is(.host-phone, .mobile-studio:not(.host-mode)) #map-area .map-control-rail :is(#zoom-in, #zoom-out) { display: none; }
+body.player-only:is(.host-phone, .mobile-studio:not(.host-mode)) #map-area .map-control-rail #recenter { margin-bottom: 0; }
+body.player-only:is(.host-phone, .mobile-studio:not(.host-mode)) #map-area .map-control-rail #recenter::after { display: none; }
+body.player-only:is(.host-phone, .mobile-studio:not(.host-mode)) #map-area .map-control-rail.bt-no-seats { display: none; }
+body.player-only:is(.host-phone, .mobile-studio:not(.host-mode)) #map-area .bt-whole { top: auto; bottom: 70px; right: 10px; }
+/* inside a page on a wide screen the controls stay in the middle of the right edge, as on the page's own map, whatever the width of the frame */
+/* A page can name the colour of a light map's floor (theme message, background): its own panel colour, so the map and the listing beside it read as one surface. */
+html.host-bg body.player-only:not(.bt-map-dark) :is(.map-area, #map-area), html.host-bg:has(body.player-only:not(.bt-map-dark)), html.host-bg body.player-only:not(.bt-map-dark) { background: var(--host-map-bg) !important; }
+
+/* On a phone with the page's sheet over the map, the seat key and the minimap wait: they only crowd the little map that is left, and come back when the sheet is folded and the map has the whole screen. */
+body.player-only.host-phone #map-area :is(#availability-legend, #minimap-toggle, #map-navigator, .bt-whole) { transition: opacity .2s ease, scale .2s ease; }
+body.player-only.host-phone.host-covered #map-area :is(#availability-legend, #minimap-toggle, #map-navigator, .bt-whole) { opacity: 0 !important; pointer-events: none !important; }
+/* Phone, map has the whole screen: the seat key and the minimap button are one quiet pair on the bottom edge, the key left and the map right, the same 40px height, the same frosted
+   fill and one hairline, no heavy shadow. The key's button is only its words and a small arrow (the dots are in the list when it opens). */
+body.player-only.host-phone #map-area > #availability-legend { left: 12px; bottom: 12px; max-width: calc(100% - 76px); border-radius: 20px; box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 3px rgb(0 0 0 / .08); }
+body.player-only.host-phone #map-area > #availability-legend summary { min-height: 40px; padding: 0 14px; gap: 6px; border-radius: 20px; font: 500 13px/1 var(--bt-sans); letter-spacing: -.005em; }
+body.player-only.host-phone #map-area > #availability-legend summary .legend-preview { display: none; }
+body.player-only.host-phone #map-area > #availability-legend summary svg { margin-left: 2px; width: 11px; height: 11px; }
+body.player-only.host-phone #map-area #minimap-toggle { left: auto; right: 12px; bottom: 12px; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; color: var(--h-foreground); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 3px rgb(0 0 0 / .08); -webkit-backdrop-filter: blur(40px) saturate(1.5); backdrop-filter: blur(40px) saturate(1.5); }
+body.player-only.host-phone #map-area #minimap-toggle svg { width: 18px; height: 18px; }
+
+body.player-only.host-mode:not(.host-phone) #map-area .map-control-rail { top: 50%; bottom: auto; right: 16px; transform: translateY(-50%); max-height: none; overflow: visible; gap: 2px; padding: 4px; }
+body.player-only.host-mode:not(.host-phone) #map-area .map-control-rail button { width: 40px; height: 40px; min-height: 40px; }
+body.player-only.host-mode:not(.host-phone) #map-area .bt-whole { top: calc(50% + 7.25rem); bottom: auto; right: 16px; }
+}
 
 /* Popovers that appear over the map (seat card, seat and section hover cards, control tips): the glass rim plus a deeper soft drop shadow so
    they lift clearly off the map. Fixed chrome (minimap, seat key, controls) keeps the library's standard glass shadow. */
@@ -703,7 +742,7 @@ body.player-only .bt-control-tip[hidden] { display: none; }
 
 /* "View in 3D" sits on a photo, which can be bright ice or dark seats: it takes the fuller tip fill and the theme's own ink, so it is a
    clean white pill with dark text in light and a dark pill with light text in dark, whatever is behind it */
-body.player-only #seat-popup .bt-view-label { background: var(--glass-fill-tip) !important; color: var(--h-foreground); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 2px rgb(0 0 0 / .12), 0 6px 16px -4px rgb(0 0 0 / .28) !important; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-label { background: var(--glass-fill-tip) !important; color: var(--h-foreground); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 2px rgb(0 0 0 / .12), 0 6px 16px -4px rgb(0 0 0 / .28) !important; }
 body.player-only #seat-popup button.bt-view-slide:hover .bt-view-label { background: var(--h-background) !important; }
 
 /* light theme: the lines between sections are a lighter shade of the section navy rather than white (the seated sections get the same colour in flat-webgl.js) */
@@ -712,14 +751,31 @@ body.player-only:not(.bt-map-dark) .flat-vector-artwork .schematic-tile { stroke
 /* ───────────── Picking a seat ─────────────
    The ring round a picked seat arrives quietly: it eases in from slightly wider, with no overshoot and no ripple, then settles into its slow breathing.
    Its colour eases from amber (looking at this seat) to green (chosen) instead of switching. */
-body.player-only #seat-focus-ring { transition: opacity .2s ease-out, visibility 0s linear .2s, border-color .25s ease; }
-body.player-only #seat-focus-ring.is-visible { transition: opacity .16s ease-in, visibility 0s linear 0s, border-color .25s ease; }
-body.player-only #seat-focus-ring.bt-land { animation: bt-ring-land .28s cubic-bezier(.22, 1, .36, 1) both, seat-breathe 2.4s ease-in-out .35s infinite; }
-@keyframes bt-ring-land { from { scale: 1.28; opacity: 0; } to { scale: 1; } }
-@media (prefers-reduced-motion: reduce) { body.player-only #seat-focus-ring.bt-land { animation: none; } }
+body.player-only #seat-focus-ring { transition: opacity .22s ease-out, visibility 0s linear .22s, border-color .25s ease; }
+body.player-only #seat-focus-ring.is-visible { transition: opacity .14s cubic-bezier(.2, .8, .2, 1), visibility 0s linear 0s, border-color .25s ease; }
+/* the ring settles in: a short fade and a small, unhurried scale down to size, no overshoot; then a slow, shallow breath. Only a seat that has just joined lands; the others keep breathing undisturbed. */
+body.player-only #seat-focus-ring { animation: none; } /* 2026-11-29 the base style.css breathes the ring's box-shadow forever, hidden or not */
+body.player-only :is(#seat-focus-ring, .bt-focus-extra).bt-land { animation: bt-ring-land .18s cubic-bezier(.2, .8, .2, 1) both; } /* 2026-11-29 quicker landing, fast out */
+/* 2026-11-29 the breathing glow, drawn once and moved by the graphics card: a soft disc behind the ring that only scales and fades. It used to animate the ring's
+   box-shadow, which makes the browser repaint every ring on every frame for as long as seats are picked (measured: about 10% of the main thread, idle) */
+body.player-only :is(#seat-focus-ring, .bt-focus-extra)::after { content: ""; position: absolute; inset: calc(var(--pulse-spread, 8px) * -1.8 - 2px); z-index: -1; border-radius: 50%; pointer-events: none; background: color-mix(in srgb, var(--pulse-color) 34%, transparent); transform: scale(.78); opacity: .55; will-change: transform, opacity; }
+body.player-only :is(#seat-focus-ring, .bt-focus-extra).bt-land::after { animation: bt-breathe 2.4s ease-in-out var(--breathe-delay, .2s) infinite; }
+@keyframes bt-breathe { 0%, 100% { transform: scale(.78); opacity: .55; } 50% { transform: scale(1); opacity: 1; } } /* the delay is the shared clock's phase (buyer-popup-controller.js): all rings breathe in step */
+/* the rings of a second, third... picked seat: the same ring as the first, which the group focus lays out (and reuses, one per seat) */
+body.player-only .bt-focus-extra { position: absolute; z-index: 4; pointer-events: none; opacity: 0; visibility: hidden; border: 2px solid var(--pulse-color); border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 var(--pulse-spread, 8px) color-mix(in srgb, var(--pulse-color) 20%, transparent); transition: opacity .22s ease-out, visibility 0s linear .22s, border-color .25s ease; }
+body.player-only .bt-focus-extra.is-visible { opacity: 1; visibility: visible; transition: opacity .14s cubic-bezier(.2, .8, .2, 1), visibility 0s linear 0s, border-color .25s ease; }
+@media (prefers-reduced-motion: reduce) { body.player-only :is(#seat-focus-ring, .bt-focus-extra).bt-land, body.player-only :is(#seat-focus-ring, .bt-focus-extra).bt-land::after { animation: none; } }
+/* the blur behind the focus fades in and out gently */
+body.player-only #seat-focus-veil { transition: opacity .2s ease-out, visibility 0s linear .2s; }
+body.player-only #seat-focus-veil.is-visible { transition: opacity .2s cubic-bezier(.2, .8, .2, 1), visibility 0s linear 0s; }
+/* the view from the row, at the top of the hover card (host mode: the page sends the pictures) */
+body.player-only #map-hover-card .bt-hover-photo { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 18px; background: color-mix(in oklab, var(--h-foreground) 8%, transparent); }
+@keyframes bt-ring-land { from { scale: 1.04; opacity: 0; } to { scale: 1; } }
+/* the breath of the ring: a clear swell that eases both ways (no bounce); the pulse must be seen on the map, on light and on dark */
+@keyframes seat-breathe { 0%, 100% { box-shadow: 0 0 0 var(--pulse-spread, 8px) color-mix(in srgb, var(--pulse-color) 20%, transparent); } 50% { box-shadow: 0 0 0 calc(var(--pulse-spread, 8px) * 1.8) color-mix(in srgb, var(--pulse-color) 34%, transparent); } }
 
 /* the seat card's little plan of the building: the playing surface keeps the map's own markings, so it is clear which end is which; the outline is drawn over them */
-body.player-only #seat-popup .bt-loc-ice.bt-loc-edge { fill: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-loc-ice.bt-loc-edge { fill: none; }
 
 /* minimap: the chosen section stays green with a thin white edge, just enough to set its shape apart from its neighbours */
 body.player-only #map-navigator-stage svg path[data-mini-section][fill="#4e8ce8"] { stroke: #fff; stroke-width: 1.25px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
@@ -758,18 +814,265 @@ body.player-only #seat-popup .bt-sheet-grab { display: none; }
 @media (prefers-reduced-motion: reduce) { body.player-only #seat-popup.bt-sheet { animation: none !important; transition: none !important; } body.player-only #seat-popup.bt-sheet .bt-view { transition: none; } }
 
 /* the 3D picture while the arena is being made ready: its label breathes, so a tap is seen to have registered */
-body.player-only #seat-popup .bt-view-slide[aria-busy="true"] .bt-view-label { animation: bt-view-busy 1s ease-in-out infinite; }
-body.player-only #seat-popup .bt-view-slide[aria-busy="true"] { cursor: progress; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-slide[aria-busy="true"] .bt-view-label { animation: bt-view-busy 1s ease-in-out infinite; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-slide[aria-busy="true"] { cursor: progress; }
 @keyframes bt-view-busy { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { body.player-only #seat-popup .bt-view-slide[aria-busy="true"] .bt-view-label { animation: none; opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { body.player-only :is(#seat-popup, #map-hover-card) .bt-view-slide[aria-busy="true"] .bt-view-label { animation: none; opacity: .7; } }
 
 /* ───────────── The picture slot while the view is made ready ─────────────
    Until the 3D still arrives the slot holds the site's thinking orb (the thinking-orbs package, drawn by runtime/thinking-orb.js), centred, with no text. When
    the still is there the orb fades out; if no still can be made the orb goes and a short line says so. */
-body.player-only #seat-popup .bt-view-shot { animation: none; opacity: 0; transition: opacity 420ms ease, transform 700ms cubic-bezier(.22,1,.36,1); }
-body.player-only #seat-popup .bt-view-shot[data-ready="true"] { opacity: 1; }
-body.player-only #seat-popup .bt-view-orb { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: block; pointer-events: none; transition: opacity 320ms ease; }
-body.player-only #seat-popup .bt-view-shot[data-ready="true"] ~ .bt-view-orb { opacity: 0; }
-body.player-only #seat-popup .bt-view-shot[data-empty="true"] ~ .bt-view-orb { display: none; }
-body.player-only #seat-popup .bt-view-wait { position: absolute; left: 0; right: 0; top: calc(50% - 9px); text-align: center; font: 500 13px/18px var(--bt-sans); color: var(--h-muted); pointer-events: none; }
-body.player-only #seat-popup .bt-view-wait[hidden] { display: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-shot { animation: none; opacity: 0; transition: opacity 420ms ease, transform 700ms cubic-bezier(.22,1,.36,1); }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-shot[data-ready="true"] { opacity: 1; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-orb { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: block; pointer-events: none; transition: opacity 320ms ease; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-shot[data-ready="true"] ~ .bt-view-orb { opacity: 0; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-shot[data-empty="true"] ~ .bt-view-orb { display: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-wait { position: absolute; left: 0; right: 0; top: calc(50% - 9px); text-align: center; font: 500 13px/18px var(--bt-sans); color: var(--h-muted); pointer-events: none; }
+body.player-only :is(#seat-popup, #map-hover-card) .bt-view-wait[hidden] { display: none; }
+
+/* the loading layers: the thinking orb alone, its words for screen readers only (load-orb.js) */
+/* the orb sits in the middle of the visible part of the map: a host page's top overlays and its cropped bottom are padded out */
+body.player-only #map-area :is(#loading, #map-transition) { box-sizing: border-box; padding-top: var(--host-top, 0px) !important; padding-bottom: var(--host-bottom, 0px) !important; }
+#loading .bt-sr, #map-transition .bt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 2026-11-27 phone inside a host page: no minimap (pinch and the recenter button do that job), and the seat key is one thin row of the map's own marks, no prices (the page shows
+   prices); it scrolls sideways when it does not fit and fades at the edge */
+body.player-only.host-mode #map-area :is(#minimap-toggle, #map-navigator) { display: none !important; } /* no minimap in a host page: pinch or scroll to zoom, and the whole-venue button, do its job */
+body.player-only.host-mode #map-area > #availability-legend { right: 12px; max-width: none; border-radius: 999px; overflow: hidden; }
+body.player-only.host-mode #map-area > #availability-legend summary { display: none; }
+body.player-only.host-mode #map-area > #availability-legend .map-legend-items { position: static; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; height: 24px; padding: 0 10px; margin: 0; overflow-x: auto; scrollbar-width: none; background: none; box-shadow: none; border: 0; border-radius: 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+body.player-only.host-mode #map-area > #availability-legend .map-legend-items::-webkit-scrollbar { display: none; }
+body.player-only.host-mode #map-area > #availability-legend .legend-item { flex: none; padding: 0; gap: 4px; font: 500 12px/1 var(--bt-sans); white-space: nowrap; min-height: 0; }
+body.player-only.host-mode #map-area > #availability-legend .legend-item i { width: 6px; height: 6px; }
+body.player-only.host-mode #map-area > #availability-legend .legend-price { display: none; }
+body.player-only:not(.host-mode) #availability-legend .legend-phone-only { display: none; }
+/* the loading layer on a dark map is the dark map's own floor, not the light grey */
+:is(html.bt-map-dark, body.bt-map-dark) body.player-only #loading, body.player-only.bt-map-dark #loading, html.bt-map-dark body.player-only #map-transition { background: #18191b !important; }
+/* the phone seat key on a dark map: dark glass, light words (the light glass read as a grey slab on the dark floor) */
+:is(html.bt-map-dark, body.bt-map-dark) body.player-only.host-mode #map-area > #availability-legend, body.player-only.host-mode.bt-map-dark #map-area > #availability-legend { background: rgb(28 28 31 / .78) !important; color: #e6e6ea !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 1px 3px rgb(0 0 0 / .3) !important; -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+:is(html.bt-map-dark, body.bt-map-dark) body.player-only.host-mode #map-area > #availability-legend .legend-item, body.player-only.host-mode.bt-map-dark #map-area > #availability-legend .legend-item { color: #e6e6ea !important; }
+/* phone in a host page: the whole-venue button sits on the seat key's row (bottom right) instead of floating over the map, and the key leaves it room */
+body.player-only.host-phone #map-area > #availability-legend { right: 52px; }
+body.player-only.host-phone #map-area .bt-whole { top: auto !important; bottom: 8px !important; right: 12px !important; width: 32px; height: 32px; }
+body.player-only.host-phone #map-area .bt-whole svg { width: 16px; height: 16px; }
+/* host page overlays along the top (an offer row): the section chip starts below them */
+body.player-only.host-mode #map-area .bt-section-chip { top: calc(16px + var(--host-top, 0px)) !important; }
+/* a phone in a host page: the section chip says what the page's drawer already says (section, seats left, from price) and would sit over the picked seats, so it stays hidden */
+body.player-only.host-phone #map-area .bt-section-chip { display: none !important; }
+/* 2026-11-27 phone in a host page: the two map buttons have fixed places on the seat key's row, right end, side by side ("find my seats" then "whole venue"),
+   both 32px; the key ends before them. Nothing floats over the map, and the two never stack on each other. */
+body.player-only.host-phone #map-area .map-control-rail { top: auto !important; bottom: 8px !important; right: 52px !important; left: auto !important; transform: none !important; flex-direction: row; gap: 0; padding: 0 !important; background: none !important; box-shadow: none !important; }
+body.player-only.host-phone #map-area .map-control-rail #recenter { margin: 0 !important; width: 32px; height: 32px; min-height: 32px; background: var(--bt-chip-bg); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--h-foreground) 10%, transparent); }
+body.player-only.host-phone #map-area .map-control-rail #recenter svg { width: 16px; height: 16px; }
+body.player-only.host-phone #map-area > #availability-legend { right: 92px !important; }
+/* "find my seats" keeps the corner (it is the one that shows while the drawer covers the key); "whole venue" sits beside it */
+body.player-only.host-phone #map-area .map-control-rail { right: 12px !important; }
+body.player-only.host-phone #map-area .bt-whole { right: 52px !important; }
+
+/* 2026-11-27 the seat key in a host page is the same thin row at every size. On a desktop it sits bottom left at its own width; on a phone it spans to the two buttons
+   and keeps to the marks that need saying: no "Selected" (a picked seat carries its own green check), and short words ("Taken", the wheelchair symbol) so it fits in one row */
+body.player-only #availability-legend .legend-short { display: none; }
+body.player-only.host-mode:not(.host-phone) #map-area > #availability-legend { left: 16px !important; right: auto !important; bottom: 16px !important; max-width: calc(100% - 96px); }
+body.player-only.host-phone #map-area > #availability-legend .legend-long { display: none; }
+body.player-only.host-phone #map-area > #availability-legend .legend-short { display: inline; }
+/* the key shows only what is on the map, so it can have two entries or six: centred with even gaps, never spread edge to edge; "safe" keeps a full row from being cut on the left */
+body.player-only.host-phone #map-area > #availability-legend .map-legend-items { -webkit-mask-image: none; mask-image: none; justify-content: flex-start; gap: 16px; } /* left aligned on every screen (2026-11-28) */
+/* 2026-11-27 phone in a host page, final places: the seat key spans the map's whole width along the bottom and stays (the drawer no longer hides it); the two map
+   buttons ("find my seats", "whole venue") are small (28px) and sit side by side in the top-right corner, under the page's top overlays (--host-top). The map is fitted
+   between them (host-bridge.js adds their room to the insets). */
+body.player-only.host-phone #map-area > #availability-legend { left: 12px !important; right: 12px !important; bottom: 10px !important; }
+body.player-only.host-phone #map-area .map-control-rail { top: calc(var(--host-top, 0px) + 6px) !important; bottom: auto !important; right: 12px !important; }
+body.player-only.host-phone #map-area .bt-whole { top: calc(var(--host-top, 0px) + 6px) !important; bottom: auto !important; right: 46px !important; width: 28px; height: 28px; }
+body.player-only.host-phone #map-area .map-control-rail #recenter { width: 28px; height: 28px; min-height: 28px; }
+body.player-only.host-phone #map-area :is(.bt-whole, .map-control-rail #recenter) svg { width: 14px; height: 14px; }
+body.player-only.host-phone.host-covered #map-area #availability-legend { opacity: 1 !important; pointer-events: auto !important; }
+body.player-only.host-phone.host-covered #map-area .bt-whole.is-away { opacity: 1 !important; pointer-events: auto !important; }
+/* the base stylesheet pins the key to the top (style.css .map-area>.legend top:16px) and only a narrow frame (mobile-studio) frees it: in a host page the key is a bottom
+   row at every width, so the top is always free (with both set, a wide frame stretched the key over the whole map) */
+body.player-only.host-mode #map-area > #availability-legend { top: auto !important; height: auto !important; width: auto; }
+/* 2026-11-27 phone in a host page (final): the two map buttons are back on the right side, stacked just above the seat key row so they never meet it:
+   "find my seats" right above the key, "whole venue" above that. 32px each. The map is fitted above them (host-bridge.js adds their room to the bottom inset). */
+body.player-only.host-phone #map-area .map-control-rail { top: auto !important; bottom: 42px !important; right: 12px !important; }
+body.player-only.host-phone #map-area .bt-whole { top: auto !important; bottom: 80px !important; right: 12px !important; width: 32px; height: 32px; }
+body.player-only.host-phone #map-area .map-control-rail #recenter { width: 32px; height: 32px; min-height: 32px; }
+body.player-only.host-phone #map-area :is(.bt-whole, .map-control-rail #recenter) svg { width: 16px; height: 16px; }
+body.player-only.host-phone #map-area .map-control-rail { width: 32px !important; min-width: 0 !important; height: 32px !important; padding: 0 !important; gap: 0 !important; background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 0 !important; }
+body.player-only.host-phone #map-area .map-control-rail #recenter { background: var(--glass-fill, var(--bt-chip-bg)) !important; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px var(--glass-edge, rgb(255 255 255 / .12)), 0 1px 3px rgb(0 0 0 / .12) !important; }
+
+/* 2026-11-27 phone in a host page: the two map buttons as one matching pair, 36px frosted circles stacked on the right above the seat key (8px apart), icons 18px */
+body.player-only.host-phone #map-area .map-control-rail { bottom: 44px !important; width: 36px !important; height: 36px !important; }
+body.player-only.host-phone #map-area :is(.bt-whole, .map-control-rail #recenter) { width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; border: 0 !important; border-radius: 50% !important; display: grid; place-items: center; color: var(--h-foreground) !important;
+  background: rgb(255 255 255 / .72) !important; -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06), 0 2px 8px rgb(0 0 0 / .12) !important; }
+:is(html.bt-map-dark) body.player-only.host-phone #map-area :is(.bt-whole, .map-control-rail #recenter), body.player-only.host-phone.bt-map-dark #map-area :is(.bt-whole, .map-control-rail #recenter) { background: rgb(40 40 44 / .72) !important; color: #f2f2f4 !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 2px 8px rgb(0 0 0 / .35) !important; }
+body.player-only.host-phone #map-area .bt-whole { bottom: 88px !important; right: 12px !important; }
+body.player-only.host-phone #map-area :is(.bt-whole, .map-control-rail #recenter) svg { width: 18px !important; height: 18px !important; }
+body.player-only.host-phone #map-area :is(.bt-whole, .map-control-rail #recenter):active { scale: .94; }
+/* the rail around "find my seats" is only a position: it never clips or paints the button */
+body.player-only.host-phone #map-area .map-control-rail { overflow: visible !important; width: auto !important; height: auto !important; display: flex !important; }
+body.player-only.host-phone #map-area .map-control-rail #recenter { min-width: 36px !important; max-width: 36px !important; margin: 0 !important; flex: 0 0 36px !important; }
+body.player-only.host-phone #map-area .map-control-rail #recenter::after, body.player-only.host-phone #map-area .map-control-rail #recenter::before { display: none !important; }
+/* 2026-11-27 a tall player (the page crops its bottom, --host-bottom): the seat key and the two buttons ride on the visible edge, gliding there after a drawer move */
+body.player-only.host-phone #map-area > #availability-legend { bottom: calc(4px + var(--host-bottom, 0px)) !important; transition: bottom .28s cubic-bezier(.23,1,.32,1), opacity .2s; }
+body.player-only.host-phone #map-area .map-control-rail { bottom: calc(38px + var(--host-bottom, 0px)) !important; transition: bottom .28s cubic-bezier(.23,1,.32,1); }
+body.player-only.host-phone #map-area .bt-whole { bottom: calc(82px + var(--host-bottom, 0px)) !important; transition: bottom .28s cubic-bezier(.23,1,.32,1), opacity .2s; }
+/* they follow the visible edge frame by frame with the drawer, so no transition of their own (a glide lagged behind the edge) */
+body.player-only.host-phone #map-area :is(#availability-legend, .map-control-rail, .bt-whole) { transition: opacity .2s !important; }
+/* host page: "find my seats" fades in and out like the reset button (it shows only once the map has moved off what it was sent to) */
+body.player-only.host-mode #map-area .map-control-rail { display: flex !important; transition: opacity .2s ease, scale .2s ease !important; }
+body.player-only.host-mode #map-area .map-control-rail.bt-no-seats { opacity: 0; scale: .9; pointer-events: none; }
+/* 2026-11-27 rule: a section with nothing to sell (sold out, disabled, or no inventory for this event) is grey and shows no dot; green is "available", amber "few left" */
+body.player-only .section-annotation-badge:is([data-availability="sold-out"], [data-availability="killed"], [data-availability="unavailable"]) .section-badge-name::before { display: none !important; }
+body.player-only .section-annotation-badge[data-availability="unavailable"] { --badge-ink: var(--h-muted); text-shadow: none; }
+/* 2026-11-27 the reveal in a host page: when loading ends the map and its labels fade in and settle (98.5% to full size); no turn, no fly-in */
+body.player-only.host-mode #map-area :is(#canvas-host, .section-annotation-layer) { transition: opacity .42s cubic-bezier(.23,1,.32,1), transform .52s cubic-bezier(.23,1,.32,1); transform-origin: 50% 45%; }
+body.player-only.host-mode.map-loading #map-area :is(#canvas-host, .section-annotation-layer) { opacity: 0; transform: scale(.985); }
+@media (prefers-reduced-motion: reduce) { body.player-only.host-mode #map-area :is(#canvas-host, .section-annotation-layer) { transition: opacity .2s; transform: none !important; } }
+/* 2026-11-27 order on a phone: reset (whole venue) sits right above the seat key, "find my seats" above it */
+body.player-only.host-phone #map-area .bt-whole { bottom: calc(38px + var(--host-bottom, 0px)) !important; }
+body.player-only.host-phone #map-area .map-control-rail { bottom: calc(82px + var(--host-bottom, 0px)) !important; }
+/* 2026-11-27 section names as map text (flat-webgl.js updateSectionBadges): no pill, a soft halo the colour of the floor, sized and turned per label, the full name on one or two lines */
+body.player-only .section-annotation-badge.is-text { padding: 0 !important; background: transparent !important; box-shadow: none !important; border: 0 !important;
+  transform: translate3d(var(--badge-x, 0px), var(--badge-y, 0px), 0) translate(-50%, -50%) rotate(var(--badge-rot, 0rad)) !important;
+  font: 600 var(--badge-fs, 13px)/1.18 var(--bt-sans) !important; letter-spacing: -.005em; white-space: pre-line; text-shadow: 0 0 3px rgb(255 255 255 / .55), 0 0 1px rgb(255 255 255 / .5) !important; }
+body.player-only.bt-map-dark .section-annotation-badge.is-text, html.bt-map-dark body.player-only .section-annotation-badge.is-text { text-shadow: 0 0 3px rgb(0 0 0 / .6), 0 0 1px rgb(0 0 0 / .55) !important; }
+body.player-only .section-annotation-badge.is-text .section-badge-name { white-space: pre-line; text-align: center; gap: .35em; }
+body.player-only .section-annotation-badge.is-text .section-badge-name::before { width: .5em; height: .5em; }
+body.player-only .section-annotation-badge.is-text .section-stock-caption { display: none !important; }
+body.player-only .section-annotation-badge.is-text:active { transform: translate3d(var(--badge-x, 0px), var(--badge-y, 0px), 0) translate(-50%, -50%) rotate(var(--badge-rot, 0rad)) scale(.96) !important; }
+/* the halo follows the ink: white names (on the coloured sections) get a soft dark halo, muted names on grey sold-out blocks a soft light one */
+body.player-only .section-annotation-badge.is-text { text-shadow: 0 0 3px rgb(0 0 0 / .45), 0 0 1px rgb(0 0 0 / .4) !important; }
+body.player-only:not(.bt-map-dark) .section-annotation-badge.is-text:is([data-availability="sold-out"], [data-availability="killed"], [data-availability="unavailable"]) { text-shadow: 0 0 3px rgb(255 255 255 / .7) !important; }
+/* 2026-11-27 no availability dots on section names: the section's own colour says it (on sale in the team colour, grey with nothing to sell) */
+body.player-only .section-annotation-badge.is-text .section-badge-name::before { display: none !important; }
+/* 2026-11-27 desktop in a host page, matched to the phone: the controls sit bottom right as one column (zoom in and out, then "find my seats" and reset, which show
+   only when they do something), clear of the seat key bottom left; nothing floats in the middle of the map */
+body.player-only.host-mode:not(.host-phone) #map-area .map-control-rail { top: auto !important; bottom: 16px !important; right: 16px !important; transform: none !important; }
+body.player-only.host-mode:not(.host-phone) #map-area .map-control-rail.bt-no-seats { opacity: 1 !important; scale: 1 !important; pointer-events: auto !important; }
+body.player-only.host-mode:not(.host-phone) #map-area .map-control-rail.bt-no-seats #recenter { display: none !important; }
+body.player-only.host-mode:not(.host-phone) #map-area .bt-whole { top: auto !important; right: 16px !important; bottom: calc(16px + var(--rail-h, 92px) + 8px) !important; width: 40px; height: 40px; }
+/* one colour on the map: the key's "Available" mark is that colour (the team's), not the offers' own colours */
+body.player-only #availability-legend .legend-offers i { background: var(--team-strong, #051b35) !important; }
+body.player-only #availability-legend .legend-offers i + i { display: none; }
+body.player-only.bt-map-dark #availability-legend .legend-offers i, html.bt-map-dark body.player-only #availability-legend .legend-offers i { background: var(--team-strong-dark, #fafafa) !important; }
+/* names on grey blocks with nothing to sell read in a muted grey, never white on light grey */
+/* a name's colour follows the surface under it (data-surface, flat-webgl.js): white with a faint dark halo on the coloured sections, a quiet grey with no halo on grey blocks */
+/* names on the team colour: the ink worked out for that colour (white, or near-black on a pale colour), with a faint halo of the opposite tone */
+body.player-only .section-annotation-badge.is-text[data-surface="team"] { --badge-ink: var(--team-ink, #fff) !important; color: var(--team-ink, #fff) !important; text-shadow: 0 0 3px rgb(0 0 0 / .35) !important; }
+body.player-only.bt-map-dark .section-annotation-badge.is-text[data-surface="team"], html.bt-map-dark body.player-only .section-annotation-badge.is-text[data-surface="team"] { --badge-ink: var(--team-ink-dark, #fff) !important; color: var(--team-ink-dark, #fff) !important; }
+body.player-only[style*="--team-ink: #18181b"]:not(.bt-map-dark) .section-annotation-badge.is-text[data-surface="team"] { text-shadow: 0 0 3px rgb(255 255 255 / .5) !important; }
+body.player-only:not(.bt-map-dark) .section-annotation-badge.is-text[data-surface="grey"] { --badge-ink: #6b6b73 !important; color: #6b6b73 !important; text-shadow: none !important; }
+body.player-only.bt-map-dark .section-annotation-badge.is-text[data-surface="grey"], html.bt-map-dark body.player-only .section-annotation-badge.is-text[data-surface="grey"] { --badge-ink: #a1a1aa !important; color: #a1a1aa !important; text-shadow: none !important; }
+/* 2026-11-27 desktop controls: more solid (they sit over busy map art), and the reset button stands clear of the control column */
+body.player-only.host-mode:not(.host-phone) #map-area :is(.map-control-rail, .bt-whole) { background: rgb(255 255 255 / .92) !important; -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .07), 0 2px 10px rgb(0 0 0 / .14) !important; color: #18181b !important; }
+body.player-only.host-mode:not(.host-phone).bt-map-dark #map-area :is(.map-control-rail, .bt-whole), html.bt-map-dark body.player-only.host-mode:not(.host-phone) #map-area :is(.map-control-rail, .bt-whole) { background: rgb(36 36 40 / .92) !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 2px 10px rgb(0 0 0 / .4) !important; color: #f4f4f5 !important; }
+body.player-only.host-mode:not(.host-phone) #map-area .map-control-rail button { color: inherit !important; }
+body.player-only.host-mode:not(.host-phone) #map-area .bt-whole { bottom: calc(16px + var(--rail-h, 92px) + 12px) !important; }
+/* the loading orb in a host page: unseen until the page's layout has placed it, then a short fade (load-orb.js) */
+html.host-waiting #loading canvas.bt-load-orb { opacity: 0; transition: opacity .25s ease; }
+html.host-waiting.host-laid #loading canvas.bt-load-orb { opacity: 1; }
+/* covers off (zoomed in to seats): names sit on the bare floor, so dark ink on the light map and light ink on the dark one */
+body.player-only:not(.bt-map-dark) .section-annotation-badge.is-text[data-surface="floor"] { --badge-ink: #18181b !important; color: #18181b !important; text-shadow: 0 0 3px rgb(255 255 255 / .8) !important; }
+body.player-only.bt-map-dark .section-annotation-badge.is-text[data-surface="floor"], html.bt-map-dark body.player-only .section-annotation-badge.is-text[data-surface="floor"] { --badge-ink: #f4f4f5 !important; color: #f4f4f5 !important; text-shadow: 0 0 3px rgb(0 0 0 / .7) !important; }
+/* a name bent along its band (flat-webgl.js): drawn as SVG text on the band's centre line; the straight name is hidden */
+body.player-only .section-annotation-badge.is-curved .section-badge-name { visibility: hidden; }
+body.player-only .section-annotation-badge svg.badge-curve { position: absolute; left: 50%; top: 50%; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+body.player-only .section-annotation-badge svg.badge-curve text { fill: currentColor; font: inherit; font-size: inherit; dominant-baseline: central; paint-order: stroke; stroke: rgb(0 0 0 / .28); stroke-width: 2px; stroke-linejoin: round; }
+body.player-only:not(.bt-map-dark) .section-annotation-badge[data-surface="floor"] svg.badge-curve text, body.player-only:not(.bt-map-dark) .section-annotation-badge[data-surface="grey"] svg.badge-curve text { stroke: rgb(255 255 255 / .7); }
+
+/* 2026-11-27 seat hover card picture: the same rule as the page's listings: the 3D still of the section (when the venue has 3D), else the venue's photo, else the section
+   preview (the locator: plan, beam toward the surface, pulsing light) */
+body.player-only #map-hover-card .bt-hover-shot { background-size: cover; background-position: center; }
+body.player-only #map-hover-card .bt-hover-loc { display: grid; place-items: center; padding: 6px; background: color-mix(in oklab, var(--h-foreground) 4%, var(--h-background)); }
+body.player-only #map-hover-card .bt-hover-loc .bt-loc { width: 100%; height: 100%; }
+
+/* 2026-11-28 the hover card's picture is the seat card's frame (shared rules above): a still preview, no buttons; the plan fills the frame when it stands in */
+body.player-only #map-hover-card .bt-view--hover .bt-view-track { overflow: hidden; }
+body.player-only #map-hover-card .bt-view-fill { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; }
+body.player-only #map-hover-card .bt-view-fill .bt-loc { width: 100%; height: 100%; }
+
+/* 2026-11-28 the seat hover card in a host page is the seat card (Storybook: Map player / Seat card), read-only: the same 360px glass card, 8px padding and 8px gaps,
+   28px corners; the picture first (the 3D still, else the venue photo, else the plan), full width at 16:9 with 20px corners and only its label (no arrows, no dots);
+   then the same pass (level and offer chips, 28px numbers) and the price as one offer-style row */
+body.player-only.host-mode #map-hover-card.seat-popover:has(.bt-pass--card) { width: 360px; gap: 8px; border-radius: 28px; padding: 8px; }
+body.player-only.host-mode #map-hover-card .bt-view--hover { order: -1; margin: 0; border-radius: 20px; }
+body.player-only.host-mode #map-hover-card .bt-view--hover .bt-view-dots { display: none; }
+body.player-only.host-mode #map-hover-card .bt-pass--card { padding: 12px 16px 14px; border-radius: 20px; }
+body.player-only.host-mode #map-hover-card .bt-pass--card .bt-pass-top { display: flex; gap: 8px; margin-bottom: 12px; }
+body.player-only.host-mode #map-hover-card .bt-pass--card .bt-ids b { --fs: 28px; }
+body.player-only.host-mode #map-hover-card .bt-pass--card ~ .bt-price { min-height: 52px; padding: 14px 16px; border-radius: 16px; background: var(--bt-pass); /* same fill as the ticket above it, light and dark */ }
+body.player-only.host-mode #map-hover-card .bt-pass--card ~ .bt-price > span { color: var(--h-foreground); }
+/* dark: the ticket fill is almost the card's own colour, so the boxes ran into the card; in this card both boxes take one lighter fill instead */
+body.player-only.host-mode.bt-map-dark #map-hover-card :is(.bt-pass--card, .bt-pass--card ~ .bt-price) { background: color-mix(in oklab, var(--h-foreground) 7%, transparent); }
+
+/* 2026-11-28 one soft shadow for everything that floats over the map (hover cards, section tips, the seat card, the section chip, the hold bar): a close contact
+   shadow and a wide soft one, so they lift off the map without a hard edge; the glass keeps its own inner highlight and edge */
+body.player-only { --bt-pop-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 8px 24px -6px rgb(0 0 0 / .16), 0 22px 44px -14px rgb(0 0 0 / .14); }
+body.player-only.bt-map-dark { --bt-pop-shadow: 0 1px 2px rgb(0 0 0 / .32), 0 10px 28px -6px rgb(0 0 0 / .5), 0 24px 48px -14px rgb(0 0 0 / .45); }
+body.player-only #map-hover-card:not([hidden]),
+body.player-only #map-hover-card:is(.seat-popover, .section-popover, .ga-section-popover, .locked-section-popover),
+body.player-only #seat-popup:not(.seat-view-dock):not(.bt-sheet),
+body.player-only :is(.bt-section-chip, .bt-hold) {
+  box-shadow: inset 0 2px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--bt-pop-shadow) !important;
+}
+
+/* 2026-11-28 wide host page: the map buttons centre on the part of the map that is not covered (a top inset for the offer chips, a bottom one for the seats bar that
+   floats over the map when the listings are folded away), gliding when that changes */
+body.player-only.host-mode:not(.host-phone) #map-area .map-control-rail { top: calc(50% + (var(--host-top, 0px) - var(--host-bottom, 0px)) / 2) !important; transition: top .28s cubic-bezier(.23,1,.32,1), opacity .2s ease, scale .2s ease !important; }
+body.player-only.host-mode:not(.host-phone) #map-area .bt-whole { top: calc(50% + 7.25rem + (var(--host-top, 0px) - var(--host-bottom, 0px)) / 2) !important; transition: top .28s cubic-bezier(.23,1,.32,1), opacity .2s; }
+
+
+/* 2026-11-28 Map controls, final word (overrides the rail and whole-map rules above; #map-area#map-area outranks their !important rules, which carry more classes). One column on the right edge, centred in the part of the map the page leaves
+   visible: a zoom pill (+ over -) and under it a view pill (find my seats, whole map). Each pill is only as tall as its buttons; a view button shows only while it would do
+   something, and the view pill fades away when neither would. A phone pinches to zoom: no zoom pill there, and the view pill sits bottom right, on the seat key's line. */
+body.player-only #map-area#map-area .bt-controls { position: absolute; z-index: 6; right: 16px; top: calc(50% + (var(--host-top, 0px) - var(--host-bottom, 0px)) / 2); transform: translateY(-45px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; } /* the zoom pill (90px tall) is what sits at the middle: the column hangs from it, so the view pill appearing or changing size underneath never moves the zoom buttons (it was centred as a whole, and jumped on every click) */
+body.player-only #map-area#map-area .bt-controls > :is(.map-control-rail, .bt-view-pill).map-control-rail,
+body.player-only #map-area#map-area .bt-controls > .bt-view-pill.bt-view-pill { position: static !important; inset: auto !important; transform: none !important; display: flex; flex-direction: column; gap: 2px; padding: 4px; margin: 0; height: auto !important; max-height: none !important; border: 0; border-radius: 999px; pointer-events: auto; overflow: visible;
+  background: var(--glass-fill-float) !important; -webkit-backdrop-filter: blur(40px) saturate(1.5); backdrop-filter: blur(40px) saturate(1.5); box-shadow: inset 0 2px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--bt-pop-shadow, var(--glass-shadow)); }
+body.player-only #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill) > button { position: relative; display: grid; place-items: center; width: 40px !important; height: 40px !important; min-height: 40px !important; padding: 0 !important; margin: 0 !important; border: 0; border-radius: 50%; background: transparent !important; color: var(--h-foreground); box-shadow: none !important; opacity: 1 !important; scale: 1; inset: auto !important; position: relative !important; transform: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; pointer-events: auto !important; transition: background-color 150ms var(--e-out), scale 100ms var(--e-out); }
+body.player-only #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill) > button[hidden] { display: none !important; }
+body.player-only #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill) > button::after { display: none !important; }
+body.player-only #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill) > button svg { width: 18px; height: 18px; }
+@media (hover: hover) { body.player-only #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill) > button:hover { background: color-mix(in oklab, var(--h-foreground) 8%, transparent) !important; } }
+body.player-only #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill) > button:active { scale: .94; background: color-mix(in oklab, var(--h-foreground) 12%, transparent) !important; }
+body.player-only #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill) > button:focus-visible { outline: 2px solid var(--h-focus); outline-offset: 1px; }
+/* the view pill comes and goes as one piece */
+body.player-only #map-area#map-area .bt-controls > .bt-view-pill.bt-view-pill { transition: opacity 180ms var(--e-out), scale 180ms var(--e-out); }
+body.player-only #map-area#map-area .bt-controls > .bt-view-pill:not(.is-on) { opacity: 0; scale: .9; pointer-events: none; }
+body.player-only.seat-view-active #map-area#map-area .bt-controls { display: none; }
+@media (prefers-reduced-motion: reduce) { body.player-only #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill, button) { transition: none !important; } }
+/* phone: no zoom pill (pinch), the view pill top right under the page's bar, and out of the way while the page's sheet covers the map */
+body.player-only:is(.host-phone, .mobile-studio:not(.host-mode)) #map-area#map-area .bt-controls { top: auto; bottom: calc(4px + var(--host-bottom, 0px)); right: 12px; transform: none; transition: bottom .28s cubic-bezier(.23,1,.32,1), opacity .2s; } /* bottom right, on the seat key's line, above the part of the frame the page's card hides (2026-11-28) */
+body.player-only:is(.host-phone, .mobile-studio:not(.host-mode)) #map-area#map-area .bt-controls > .map-control-rail { display: none !important; }
+body.player-only:is(.host-phone, .mobile-studio:not(.host-mode)) #map-area#map-area .bt-controls :is(.map-control-rail, .bt-view-pill) > button { width: 36px !important; height: 36px !important; min-height: 36px !important; }
+body.player-only.host-phone.host-covered #map-area#map-area .bt-controls { opacity: 0; pointer-events: none; }
+/* 2026-11-28 the seat key hugs what it holds on every screen (it no longer stretches edge to edge on a phone); a key too long for the width stops 12px short of the
+   right edge and scrolls sideways. Items left aligned. */
+body.player-only #map-area#map-area > #availability-legend { right: auto !important; width: max-content !important; max-width: calc(100% - 24px) !important; }
+body.player-only #map-area#map-area > #availability-legend .map-legend-items { justify-content: flex-start !important; }
+/* 2026-11-29 the seat card when no side of the hovered seats has room for it: no picture, so it is short enough to sit clear of them */
+body.player-only .seat-popover.bt-card-compact .bt-view--hover { display: none; }
+/* 2026-11-29 the seat card from a distance (the row zoom): the view and the price only, without the section / row / seat breakdown */
+body.player-only .seat-popover.bt-card-distant .bt-pass--hover { display: none; }
+/* 2026-11-29 the card's price line: a small kicker ("New pick") over the count, and a quiet "from" before the price */
+body.player-only .bt-price .bt-price-what { display: grid; gap: 1px; line-height: 1.2; }
+body.player-only .bt-price .bt-price-what small { font: 500 12px/16px var(--bt-sans); color: var(--h-muted); letter-spacing: .01em; }
+body.player-only .bt-price .bt-price-what b { font: 500 15px/20px var(--bt-sans); color: var(--h-foreground); }
+body.player-only .bt-price > strong small { margin-right: 5px; font: 400 13px/20px var(--bt-sans); letter-spacing: 0; color: var(--h-muted); }
+body.player-only .bt-price--kicker > span > i { align-self: flex-end; margin-bottom: 6px; } /* the dot sits by the count, not the kicker */
+
+/* 2026-11-29 anything pressable shows the hand, never the arrow; disabled ones the not-allowed cursor (one rule so new buttons need nothing) */
+:where(button, [role="button"], a[href], summary, select, label[for], input[type="checkbox"], input[type="radio"], input[type="range"]):not(:disabled, [aria-disabled="true"]) { cursor: pointer; }
+:where(button, [role="button"]):is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
+
+/* 2026-11-30 a phone page (host-static): the map is a fixed overview inside a scrolling page, so a vertical swipe over it belongs to the page and a tap picks a section */
+body.host-static canvas, body.host-static #canvas-host { touch-action: pan-y !important; }
+
+/* 2026-11-30 phone: while the page's deck moves, the seat key and the map buttons ride its top edge frame by frame (host-bridge deckLive), so no easing of their own */
+body.player-only.host-live #map-area :is(#availability-legend, .map-control-rail, .bt-whole, .bt-controls) { transition: none !important; }
+
+/* 2026-11-30 phone: a blur over a map that redraws as it moves is computed again on every frame. The small controls keep their frosted look at a fraction of the cost (a smaller radius, no saturation pass). */
+body.player-only.host-phone :is(#map-area > #availability-legend, #map-area > #map-navigator, #map-area .map-control-rail, #map-area #recenter, #map-area .bt-whole, #map-area #minimap-toggle, #map-area .bt-section-chip, #map-area .bt-hold, #toast) { -webkit-backdrop-filter: blur(12px) !important; backdrop-filter: blur(12px) !important; }
+
+/* 2026-12-01 section names carry no halo on a section's own colour or on a grey block: at map size the dark halo closed up into a box behind the name (the owner:
+   "labels now have a background which should not"). Only a name on the bare floor, over the seats, keeps its soft halo so it stays readable. */
+html body.player-only .section-annotation-badge.is-text:not([data-surface="floor"]) { text-shadow: none !important; }

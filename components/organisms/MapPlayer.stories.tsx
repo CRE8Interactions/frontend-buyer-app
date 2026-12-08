@@ -22,6 +22,13 @@ const hover = (win: PlayerWindow, x: number, y: number) => {
 const intoSection: PlayerSetup = async (_win, api) => { api.showSection(seated(api)[0].sectionId); await wait(1400) }
 const sectionHover: PlayerSetup = async (win, api) => { const at = api.player().projectSeat(seated(api)[0].id); hover(win, at.x, at.y) }
 const seatHover: PlayerSetup = async (win, api) => { await intoSection(win, api); const seat = openSeat(api, () => true); const at = api.player().projectSeat(seat.id); hover(win, at.x, at.y) }
+/* in a page (host mode): a seat already picked, pointed at again. A wheelchair space when the venue has one, so the card carries a notice too */
+const pickedHover: PlayerSetup = async (win, api) => {
+  const seats = api.map().seats, seat = seats.find((s: any) => s.accessible) || seated(api)[0], ref = { id: seat.id, section: seat.sectionNumber, row: seat.rowNumber, number: seat.number }
+  api.showSection(seat.sectionId); await wait(1400)
+  win.postMessage({ target: "maps2d", v: 1, type: "selection", seats: [ref] }, window.location.origin); await wait(500)
+  const at = api.player().projectSeat(seat.id); hover(win, at.x, at.y)
+}
 const seatCard: PlayerSetup = async (win, api) => { await intoSection(win, api); api.chooseSeat(openSeat(api, (seat) => tiersOf(api, seat.id) > 1).id) }
 const lockedCard: PlayerSetup = async (win, api) => { await intoSection(win, api); api.chooseSeat(seated(api).find((seat: any) => /lock/i.test(statusOf(api, seat.id))).id) }
 const standingCard: PlayerSetup = async (_win, api) => { const section = [...api.map().sectionById.values()].find((s: any) => s.ga && !s.killed) as any; api.showSection(section.id) }
@@ -66,6 +73,11 @@ export const SeatHover: Story = {
   name: "Seat hover card",
   parameters: about("Pointing at a seat rings it and shows a small card with section, row, seat and price."),
   args: { setup: seatHover },
+}
+export const PickedSeatHover: Story = {
+  name: "Seat hover card, in a page (picked seat)",
+  parameters: about("The card a page's map shows on hover (host mode, as on the event page): the section plan, the seat's notices, the pass, and one action row. Here the seat is already picked, so the row offers to remove it. In dark mode the row is a step lighter than the card, never the near-black page colour."),
+  args: { setup: pickedHover, host: true },
 }
 export const SeatCard: Story = {
   name: "Seat card (popover)",

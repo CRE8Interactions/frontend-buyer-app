@@ -1,32 +1,50 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Buildings, MagnifyingGlass, Users, X } from "@phosphor-icons/react";
+import { ArrowRight, Bell, CaretRight, Buildings, Users } from "@phosphor-icons/react";
 import { ThinkingOrb } from "thinking-orbs";
-import { Kbd } from "@/components/ui/kbd";
+import { Loader } from "@/components/ui/loader";
+import Button from "@/components/atoms/Button";
+import TicketStrip from "@/components/organisms/TicketStrip";
+import { Badge } from "@/components/ui/badge";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ScrollShadow } from "@/components/ui/scroll-shadow";
+import { SearchField } from "@/components/ui/search-field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Status } from "@/components/ui/status";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SUGGESTIONS, complete, didYouMean, loadLiveIndex, priceFor, searchHits, type Hit, type HitKind } from "../concept/search-index";
 
-const KINDS: { v: "All" | HitKind; label: string }[] = [{ v: "All", label: "Everything" }, { v: "Event", label: "Events" }, { v: "Team", label: "Teams" }, { v: "Venue", label: "Venues" }];
+/* /search: the same live index as the search palette, on the same parts as /browse (the event rows, the month headings) and the wallet's look (rounded
+   fills, library controls, one size for each role). One field, one row of what to show, two native pickers to narrow, then the results: teams and
+   venues as a short list, events as rows under their month. The address follows what is typed, so a results page can be shared. */
+
+const KINDS: { v: "All" | HitKind; label: string }[] = [{ v: "All", label: "All" }, { v: "Team", label: "Teams" }, { v: "Venue", label: "Venues" }, { v: "Event", label: "Events" }];
 const WHEN = ["today", "tomorrow", "this weekend", "next week"];
 const PAGE = 30;
-/* the site's own light/dark choice: the data-nt attribute when the visitor has set one, otherwise the system's; the orb is told it explicitly because it cannot see data-nt */
+const ORGS_SHOWN = 4;
+const monogram = (n: string) => n.split(" ").filter((w) => /^[A-Za-z]/.test(w)).slice(0, 3).map((w) => w[0].toUpperCase()).join("");
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/* The lowest price is not in the live events, so a row asks for it when it scrolls into view. */
+/* the site's own light/dark choice, for the orb (it cannot see data-nt) */
 function useSiteDark() {
   const [dark, setDark] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const read = () => { const nt = document.documentElement.dataset.nt; setDark(nt ? nt === "dark" : mq.matches); };
     read();
+    mq.addEventListener("change", read);
     const mo = new MutationObserver(read);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-nt"] });
-    mq.addEventListener("change", read);
-    return () => { mo.disconnect(); mq.removeEventListener("change", read); };
+    return () => { mq.removeEventListener("change", read); mo.disconnect(); };
   }, []);
   return dark;
 }
 
-/* The lowest price is not in the live events, so a strip asks for it when it scrolls into view. */
 function useLazyPrice(hit: Hit) {
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLLIElement>(null);
   const [asked, setAsked] = useState<number>();
   useEffect(() => {
     if (hit.price || !ref.current) return;
@@ -38,30 +56,26 @@ function useLazyPrice(hit: Hit) {
   return { ref, price: hit.price || asked };
 }
 
-function Strip({ hit }: { hit: Hit }) {
+function EventRow({ hit }: { hit: Hit }) {
   const { ref, price } = useLazyPrice(hit);
-  const dow = hit.meta.split(",")[0];
   const soon = hit.status === "Presale";
+  const status = <Status color={soon ? "purple" : hit.status === "Resale only" ? "info" : "success"}>{soon ? "Presale" : hit.status === "Resale only" ? "Resale only" : "On sale"}</Status>;
   return (
-    <li>
-      <article ref={ref} className="sr-st" style={{ ["--ac" as string]: hit.accent ?? "var(--green)" }}>
-        <span className="sr-st-d" aria-hidden><i>{dow}</i><b>{hit.day}</b></span>
-        <span className="sr-st-pic" aria-hidden>
-          {hit.art
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={hit.art} alt="" decoding="async" />
-            : <em>{(hit.tag ?? "").slice(0, 2)}</em>}
-        </span>
-        <div className="sr-st-m">
-          <p className="sr-st-e">{hit.tag}<i aria-hidden />{soon ? "Presale" : hit.status === "Resale only" ? "Resale only" : "On sale"}</p>
-          <h3><a href={hit.href}>{hit.title}</a></h3>
-          <p className="sr-st-v">{hit.time} · {hit.venue}</p>
-        </div>
-        <span className="sr-st-s">
-          {price ? <span className="sr-st-pr"><small>From</small><b>${price}</b></span> : <span />}
-          <span className="sr-st-go" aria-hidden>{soon ? "Remind me" : "Get tickets"}<ArrowRight weight="bold" /></span>
-        </span>
-      </article>
+    <li ref={ref}>
+      <TicketStrip
+        dow={hit.meta.split(",")[0]}
+        d={hit.day ?? ""}
+        img={hit.art}
+        mono={monogram(hit.venue ?? hit.title)}
+        chips={<>{hit.tag ? <span className="tk-cat">{hit.tag}</span> : null}{status}</>}
+        title={hit.title}
+        href={hit.href}
+        meta={`${hit.time} · ${hit.venue}`}
+        price={price ? `$${price}` : undefined}
+        cta={soon
+          ? <Button href={hit.href} variant="ghost" size="sm"><Bell weight="bold" aria-hidden />Remind me</Button>
+          : <Button href={hit.href} variant="ghost" size="sm">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>}
+      />
     </li>
   );
 }
@@ -69,29 +83,51 @@ function Strip({ hit }: { hit: Hit }) {
 function Mark({ text, q }: { text: string; q: string }) {
   const words = q.trim().split(/\s+/).filter((w) => w.length > 1).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (!words.length) return <>{text}</>;
-  return <>{text.split(new RegExp(`(${words.join("|")})`, "ig")).map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</>;
+  return <>{text.split(new RegExp(`(${words.join("|")})`, "ig")).map((p, i) => (i % 2 ? <mark key={i} className="rounded-[4px] bg-primary/30 text-inherit">{p}</mark> : p))}</>;
 }
 
-/* one choice in a filter row: a pill, filled solid when it is the chosen one */
-function Opt({ on, onClick, children, n }: { on: boolean; onClick: () => void; children: React.ReactNode; n?: number }) {
+/* a team or a venue: its crest, name, what it is, and a way in; a hairline between rows, like the wallet's lists */
+function OrgRow({ hit, q }: { hit: Hit; q: string }) {
   return (
-    <button type="button" className="sr-opt" data-on={on ? "1" : "0"} aria-pressed={on} onClick={onClick}>
-      <span>{children}</span>{n != null && <span className="sr-opt-n" aria-hidden>{n}</span>}
-    </button>
+    <li className="not-first:border-t not-first:border-h-foreground/[0.07]">
+      <a href={hit.href} className="flex min-h-14 items-center gap-3 px-4 py-2.5 outline-none transition-colors duration-150 focus-visible:[box-shadow:inset_0_0_0_2px_var(--h-focus)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-h-foreground/[0.04] active:bg-h-foreground/[0.06]">
+        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-background text-h-muted shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent)]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {hit.logo ? <img src={hit.logo} alt="" className="size-7 object-contain" /> : hit.kind === "Team" ? <Users weight="bold" className="size-5" aria-hidden /> : <Buildings weight="bold" className="size-5" aria-hidden />}
+        </span>
+        <span className="grid min-w-0 flex-1 leading-tight">
+          <strong className="truncate text-[15px] font-semibold tracking-[-0.01em]"><Mark text={hit.title} q={q} /></strong>
+          <small className="truncate text-[13px] text-h-muted">{hit.kind} · {plural(hit.count ?? 0, "event", "events")}</small>
+        </span>
+        <CaretRight weight="bold" className="size-4 shrink-0 text-h-muted" aria-hidden />
+      </a>
+    </li>
   );
 }
 
 export default function SearchStudio({ initial }: { initial: string }) {
+  const dark = useSiteDark();
   const [q, setQ] = useState(initial);
   const [kind, setKind] = useState<"All" | HitKind>("All");
   const [sport, setSport] = useState("");
   const [shown, setShown] = useState(PAGE);
+  const [orgsAll, setOrgsAll] = useState(false);
   const [ver, setVer] = useState(0);
   const [ready, setReady] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const dark = useSiteDark();
+  const field = useRef<HTMLDivElement>(null);
+  const [recent, setRecent] = useState<string[]>([]);
 
   useEffect(() => { loadLiveIndex().then((ok) => { if (ok) setVer((v) => v + 1); }).finally(() => setReady(true)); }, []);
+
+  /* the searches made in the palette (the same storage) */
+  useEffect(() => {
+    try { const r = JSON.parse(localStorage.getItem("bt-recent-searches") ?? "[]"); if (Array.isArray(r)) setRecent(r.filter((x): x is string => typeof x === "string").slice(0, 4)); } catch { /* none stored */ }
+  }, []);
+
+  /* a mouse user lands in the field; on a phone the keyboard would cover the page, so it waits to be tapped */
+  useEffect(() => {
+    if (!initial && window.matchMedia("(hover: hover) and (pointer: fine)").matches) field.current?.querySelector("input")?.focus();
+  }, [initial]);
 
   /* the address follows what is typed, so the page can be shared at any moment */
   useEffect(() => {
@@ -112,21 +148,23 @@ export default function SearchStudio({ initial }: { initial: string }) {
     return [...c].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
   }, [base]);
   useEffect(() => { if (sport && !sports.some((s) => s.name === sport)) setSport(""); }, [sports, sport]);
-  useEffect(() => setShown(PAGE), [q, sport, kind]);
+  useEffect(() => { setShown(PAGE); setOrgsAll(false); }, [q, sport, kind]);
 
   const teams = kind === "All" || kind === "Team" ? groups.teams : [];
   const venues = kind === "All" || kind === "Venue" ? groups.venues : [];
   const events = kind === "All" || kind === "Event" ? groups.events : [];
+  const orgs = [...teams, ...venues];
   const total = groups.teams.length + groups.venues.length + groups.events.length;
   const count = (v: "All" | HitKind) => (v === "All" ? total : v === "Team" ? groups.teams.length : v === "Venue" ? groups.venues.length : groups.events.length);
-  const none = typed && teams.length + venues.length + events.length === 0;
+  const none = typed && orgs.length + events.length === 0;
   const loading = !ready && !total;
 
+  /* the suggestion that finishes what is typed: Tab or the right arrow at the end of the field takes it, and on a phone it is a button under the field */
   const ghost = useMemo(() => (typed ? complete(q) : ""), [typed, q, ver]); // eslint-disable-line react-hooks/exhaustive-deps
   const dym = useMemo(() => (none ? didYouMean(q) : ""), [none, q, ver]); // eslint-disable-line react-hooks/exhaustive-deps
   const onKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const end = e.currentTarget.selectionStart === q.length && e.currentTarget.selectionEnd === q.length;
-    if (ghost && end && ((e.key === "Tab" && !e.shiftKey) || e.key === "ArrowRight")) { e.preventDefault(); setQ(ghost); }
+    if (ghost && ghost.toLowerCase() !== q.toLowerCase() && end && ((e.key === "Tab" && !e.shiftKey) || e.key === "ArrowRight")) { e.preventDefault(); setQ(ghost); }
   };
 
   /* a "when" choice is just its date word in the query: choosing one swaps the old one out */
@@ -158,129 +196,154 @@ export default function SearchStudio({ initial }: { initial: string }) {
     return out;
   }, [events, shown]);
 
-  const spot = (e: React.PointerEvent<HTMLElement>) => {
-    const st = (e.target as HTMLElement).closest<HTMLElement>(".sr-st");
-    if (!st) return;
-    const r = st.getBoundingClientRect();
-    st.style.setProperty("--px", `${e.clientX - r.left}px`); st.style.setProperty("--py", `${e.clientY - r.top}px`);
+  const glow = (e: React.PointerEvent<HTMLUListElement>) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>(".tk");
+    if (!row) return;
+    const r = row.getBoundingClientRect();
+    row.style.setProperty("--px", `${e.clientX - r.left}px`);
+    row.style.setProperty("--py", `${e.clientY - r.top}px`);
   };
 
-  const parts = [
-    groups.events.length ? `${groups.events.length} ${groups.events.length === 1 ? "event" : "events"}` : "",
-    groups.teams.length ? `${groups.teams.length} ${groups.teams.length === 1 ? "team" : "teams"}` : "",
-    groups.venues.length ? `${groups.venues.length} ${groups.venues.length === 1 ? "venue" : "venues"}` : "",
-  ].filter(Boolean);
+  const summary = [
+    groups.events.length ? plural(groups.events.length, "event", "events") : "",
+    groups.teams.length ? plural(groups.teams.length, "team", "teams") : "",
+    groups.venues.length ? plural(groups.venues.length, "venue", "venues") : "",
+  ].filter(Boolean).join(" · ");
+
+  const orgsVisible = orgsAll ? orgs : orgs.slice(0, ORGS_SHOWN);
 
   return (
     <div className="n-wrap sr-page">
-      <header className="sr-head" data-empty={none ? "1" : "0"}>
-        {/* nothing found: the "working" orb on its own (particles on tilted orbits; stock grayscale), drawn larger in CSS. Decorative, so hidden from assistive tech; the headline carries the meaning. */}
-        {none && <div className="sro" aria-hidden><ThinkingOrb state="working" size={64} speed={0.5} theme={dark ? "dark" : "light"} /></div>}
-        <h1>{!typed ? "Find your next game" : none ? <>No results for <span>“{q.trim()}”</span></> : <>Results for <span>“{q.trim()}”</span></>}</h1>
-        <p className="sr-sub" role="status" aria-live="polite">
-          {loading ? <span className="sr-busy"><ThinkingOrb state="searching" size={20} theme={dark ? "dark" : "light"} />Searching…</span> : !typed ? "Everything on sale, soonest first." : none ? "Nothing matched that search." : <><b>{total}</b> {total === 1 ? "result" : "results"}{parts.length > 1 ? <> · {parts.join(" · ")}</> : null}</>}
-          {ghost ? <span className="tm-sr">. Suggestion: {ghost}. Press Tab to accept.</span> : null}
+      <header className="grid gap-1">
+        <h1 className="text-[clamp(28px,5vw,40px)] font-semibold leading-[1.05] tracking-[-0.035em]">Search</h1>
+        <p className="text-[15px] leading-snug text-h-muted" role="status" aria-live="polite">
+          {loading ? <Loader state="searching" size="sm" caption label="Searching…" role={undefined} aria-live={undefined} />
+            : !typed ? "Events, teams and venues. Everything on sale, soonest first."
+            : none ? "Nothing matched that search."
+            : <><b className="font-semibold text-foreground">{plural(total, "result", "results")}</b>{summary && total !== count("Event") && total !== count("Team") && total !== count("Venue") ? <> · {summary}</> : null}</>}
+          {ghost && ghost.toLowerCase() !== q.toLowerCase() ? <span className="sr-only">. Suggestion: {ghost}. Press Tab to accept.</span> : null}
         </p>
       </header>
 
-      <form className="sr-top" role="search" onSubmit={(e) => e.preventDefault()}>
-        <MagnifyingGlass weight="bold" aria-hidden />
-        <span className="sr-field">
-          <span className="sr-ghost" aria-hidden><i>{q}</i>{ghost ? ghost.slice(q.length) : ""}</span>
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeys} type="search" name="query" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="Search events, teams, venues" aria-label="Search events, teams and venues" aria-autocomplete="both" autoFocus={!initial} />
-        </span>
-        {ghost && <span className="sr-accept" aria-hidden><Kbd keys={["Tab"]} /></span>}
-        {typed && <button type="button" className="sr-clear" onClick={() => { setQ(""); input.current?.focus(); }} aria-label="Clear search"><X weight="bold" aria-hidden /></button>}
-      </form>
+      <div className="grid gap-2" ref={field}>
+        <form role="search" onSubmit={(e) => e.preventDefault()}>
+          <SearchField variant="primary" size="lg" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeys} onClear={() => setQ("")} name="query" autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" inputMode="search" placeholder="Search events, teams, venues" aria-label="Search events, teams and venues" shortcutKey="" shortcutLabel="" />
+        </form>
+        {ghost && ghost.toLowerCase() !== q.toLowerCase() && (
+          <button type="button" onClick={() => setQ(ghost)} className="justify-self-start rounded-full px-1 text-left text-[14px] text-h-muted outline-none focus-visible:h-focus-ring [@media(hover:hover)_and_(pointer:fine)]:hover:text-foreground">
+            Did you mean <b className="font-semibold text-foreground">{ghost}</b>? <span className="hidden [@media(hover:hover)_and_(pointer:fine)]:inline">Press Tab.</span>
+          </button>
+        )}
+      </div>
 
-      {/* filters: labelled rows in two aligned columns (what it narrows, then the choices); the chosen pill is brand green. Not shown when there is nothing to narrow. */}
-      {!none && (
-        <div className="sr-filters" role="group" aria-label="Filters">
-          <div className="sr-row" role="group" aria-label="Show">
-            <span className="sr-gl">Show</span>
-            <div className="sr-opts">
-              {KINDS.filter((k) => k.v === "All" || count(k.v) > 0 || kind === k.v).map((k) => <Opt key={k.v} on={kind === k.v} n={count(k.v)} onClick={() => setKind(k.v)}>{k.label}</Opt>)}
-            </div>
-          </div>
-          {showSport && (
-            <div className="sr-row" role="group" aria-label="Narrow events by sport">
-              <span className="sr-gl">Sport</span>
-              <div className="sr-opts">
-                <Opt on={sport === ""} onClick={() => setSport("")}>Any sport</Opt>
-                {sports.map((s) => <Opt key={s.name} on={sport === s.name} n={s.n} onClick={() => setSport(s.name)}>{s.name}</Opt>)}
-              </div>
-            </div>
-          )}
-          <div className="sr-row" role="group" aria-label="When">
-            <span className="sr-gl">When</span>
-            <div className="sr-opts">
-              <Opt on={when === ""} onClick={() => pickWhen("")}>Any time</Opt>
-              {WHEN.map((w) => <Opt key={w} on={when === w} onClick={() => pickWhen(w)}>{w[0].toUpperCase() + w.slice(1)}</Opt>)}
-            </div>
-          </div>
+      {!typed && recent.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Recent searches" role="group">
+          <span className="text-[13px] font-medium text-h-muted">Recent</span>
+          {recent.map((r) => <Button key={r} size="sm" variant="tertiary" onClick={() => setQ(r)}>{r}</Button>)}
         </div>
       )}
-      {!none && filtered && <div className="sr-clearrow"><button type="button" className="sr-reset" onClick={clearFilters}>Clear filters</button></div>}
 
-      <div className="sr-res">
-        {loading && <ul className="sr-list" aria-hidden>{Array.from({ length: 6 }, (_, i) => <li key={i}><div className="sr-skel" /></li>)}</ul>}
+      {/* what to show, then two pickers to narrow; hidden while nothing matched, because the empty state offers its own way out */}
+      {!none && (
+        <div className="grid gap-3" role="group" aria-label="Filters">
+          <ScrollShadow orientation="horizontal" hideScrollBar className="-mx-4 px-4 sm:mx-0 sm:px-0">
+            <Tabs value={kind} onValueChange={(v) => setKind(v as "All" | HitKind)}>
+              <TabsList size="md" variant="soft" aria-label="What to show" className="w-max">
+                {KINDS.map((k) => (
+                  <TabsTrigger key={k.v} value={k.v} disabled={k.v !== "All" && count(k.v) === 0 && kind !== k.v} aria-label={`${k.label}, ${count(k.v)}`}>{k.label} <Badge size="sm" aria-hidden>{count(k.v)}</Badge></TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </ScrollShadow>
+          {(kind === "All" || kind === "Event") && (
+          <div className="grid grid-cols-2 gap-3 sm:max-w-[28rem]">
+            {showSport && (
+              <Select value={sport || "any"} onValueChange={(v) => setSport(v === "any" ? "" : v)}>
+                <SelectTrigger size="md" className="w-full" aria-label="Sport"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Any sport</SelectItem>
+                  {sports.map((s) => <SelectItem key={s.name} value={s.name}>{s.name} ({s.n})</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+            <Select value={when || "any"} onValueChange={(v) => pickWhen(v === "any" ? "" : v)}>
+              <SelectTrigger size="md" className="w-full" aria-label="When"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">Any time</SelectItem>
+                {WHEN.map((w) => <SelectItem key={w} value={w}>{w[0].toUpperCase() + w.slice(1)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          )}
+          {filtered && <div><Button variant="ghost" size="sm" className="-ms-3" onClick={clearFilters}>Clear filters</Button></div>}
+        </div>
+      )}
+
+      <div className="grid gap-8">
+        {loading && (
+          <div className="grid gap-3" aria-hidden>
+            {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[112px] w-full rounded-[24px]" />)}
+          </div>
+        )}
 
         {none && (
-          <section className="sr-none" aria-label="No results">
-            <div className="sr-none-t">
-              <p>
-                {hiddenByFilters ? `The search found ${baseTotal} ${baseTotal === 1 ? "match" : "matches"}, but the Show or Sport choice leaves none of them in view.`
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia><ThinkingOrb state="working" size={64} speed={0.5} theme={dark ? "dark" : "light"} /></EmptyMedia>
+              <EmptyTitle>No results for “{q.trim()}”</EmptyTitle>
+              <EmptyDescription>
+                {hiddenByFilters ? `The search found ${plural(baseTotal, "match", "matches")}, but the filters leave none of them in view.`
                   : when && relaxedN > 0 ? `There ${relaxedN === 1 ? "is 1 match" : `are ${relaxedN} matches`} on other dates.`
                   : "We could not find an event, team or venue by that name. Check the spelling, or try something broader."}
-              </p>
-              <div className="sr-acts">
-                {hiddenByFilters && <button type="button" className="sr-dym" onClick={clearFilters}>Clear filters</button>}
-                {!hiddenByFilters && when && relaxedN > 0 && <button type="button" className="sr-dym" onClick={() => pickWhen("")}>Show any date ({relaxedN})</button>}
-                {!hiddenByFilters && !(when && relaxedN > 0) && dym && <button type="button" className="sr-dym" onClick={() => setQ(dym)}>Did you mean <b>{dym}</b>?</button>}
-                <a className="sr-ghostbtn" href="/browse">Browse all events<ArrowRight weight="bold" aria-hidden /></a>
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <div className="flex flex-wrap justify-center gap-2">
+                {hiddenByFilters && <Button size="md" onClick={clearFilters}>Clear filters</Button>}
+                {!hiddenByFilters && when && relaxedN > 0 && <Button size="md" onClick={() => pickWhen("")}>Show any date ({relaxedN})</Button>}
+                {!hiddenByFilters && !(when && relaxedN > 0) && dym && <Button size="md" onClick={() => setQ(dym)}>Did you mean {dym}?</Button>}
+                <Button href="/browse" size="md" variant="secondary">Browse all events<ArrowRight weight="bold" aria-hidden /></Button>
               </div>
               {!hiddenByFilters && (
-                <div className="sr-sugg">
-                  <span className="sr-gl">Try</span>
-                  <div className="sr-opts">
-                    {SUGGESTIONS.map((x) => <button key={x} type="button" className="sr-opt" data-on="0" onClick={() => setQ(x)}>{x}</button>)}
+                <ScrollShadow orientation="horizontal" hideScrollBar className="max-w-full">
+                  <div className="flex w-max gap-2">
+                    {[...SUGGESTIONS.map((x) => ({ k: x, label: x, run: () => setQ(x), href: "" })), ...popular.map((t) => ({ k: t.id, label: t.title, run: () => {}, href: t.href }))].map((c) => (
+                      c.href
+                        ? <Button key={c.k} href={c.href} size="sm" variant="tertiary">{c.label}</Button>
+                        : <Button key={c.k} size="sm" variant="tertiary" onClick={c.run}>{c.label}</Button>
+                    ))}
                   </div>
-                </div>
+                </ScrollShadow>
               )}
-              {!hiddenByFilters && popular.length > 0 && (
-                <div className="sr-sugg">
-                  <span className="sr-gl">Teams</span>
-                  <div className="sr-opts">
-                    {popular.map((t) => <a key={t.id} className="sr-opt" data-on="0" href={t.href}>{t.title}</a>)}
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
+            </EmptyContent>
+          </Empty>
         )}
 
-        {teams.length + venues.length > 0 && (
-          <section className="sr-orgs" aria-label="Teams and venues">
-            <ul>
-              {[...teams, ...venues].map((h) => (
-                <li key={h.id}>
-                  <a className="sr-org" href={h.href}>
-                    <span className="sr-org-ic">{/* eslint-disable-next-line @next/next/no-img-element */}{h.logo ? <img src={h.logo} alt="" /> : h.kind === "Team" ? <Users weight="bold" aria-hidden /> : <Buildings weight="bold" aria-hidden />}</span>
-                    <span className="sr-org-t"><strong><Mark text={h.title} q={q} /></strong><small>{h.kind} · {h.count} events</small></span>
-                  </a>
-                </li>
-              ))}
+        {orgs.length > 0 && (
+          <section className="grid gap-3" aria-label="Teams and venues">
+            <h2 className="text-[20px] font-semibold tracking-[-0.025em]">Teams &amp; venues <span className="ms-1 text-[14px] font-medium text-h-muted tabular-nums">{orgs.length}</span></h2>
+            <ul className="m-0 grid list-none overflow-hidden rounded-[20px] bg-h-foreground/[0.05] p-0">
+              {orgsVisible.map((h) => <OrgRow key={h.id} hit={h} q={q} />)}
             </ul>
+            {orgs.length > ORGS_SHOWN && (
+              <div><Button variant="ghost" size="sm" className="-ms-3" onClick={() => setOrgsAll((v) => !v)}>{orgsAll ? "Show fewer" : `Show all ${orgs.length}`}</Button></div>
+            )}
           </section>
         )}
 
-        {months.map((m) => (
-          <section key={m.key} className="sr-mo" aria-label={m.label}>
-            <h2><span>{m.label}</span><small>{m.items.length} {m.items.length === 1 ? "event" : "events"}</small></h2>
-            <ul className="sr-list" onPointerMove={spot}>{m.items.map((h) => <Strip key={h.id} hit={h} />)}</ul>
-          </section>
-        ))}
-        {events.length > shown && <div className="sr-more"><button type="button" className="sr-morebtn" onClick={() => setShown((n) => n + PAGE)}>Show {Math.min(PAGE, events.length - shown)} more</button></div>}
+        {events.length > 0 && (
+          <div className="grid gap-8">
+            {months.map((m) => (
+              <section key={m.key} className="br-mo" aria-label={m.label}>
+                <h3 className="br-mo-h"><span>{m.label.slice(0, 3)}</span><small><b>{m.items.length}</b> {m.items.length === 1 ? "event" : "events"}</small></h3>
+                <ul className="br-ag" onPointerMove={glow}>{m.items.map((h) => <EventRow key={h.id} hit={h} />)}</ul>
+              </section>
+            ))}
+            {events.length > shown && (
+              <div className="flex justify-center"><Button variant="secondary" size="md" onClick={() => setShown((n) => n + PAGE)}>Show {Math.min(PAGE, events.length - shown)} more</Button></div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

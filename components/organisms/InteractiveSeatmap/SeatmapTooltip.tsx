@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { priceIncludes } from "@/lib/priceNote";
+import React, { useEffect, useMemo, useState } from "react";
+import FloatingCard from "./FloatingCard";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
 import { Check, Info, Lock, X } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
@@ -20,9 +22,16 @@ export type SeatmapTooltipTarget =
 type Props = {
   target: SeatmapTooltipTarget;
   onClose: () => void;
+  onPick?: (seatId: string) => void;
   onUnlock?: (offer: TicketGroup["offer"]) => void;
   /** the card as frosted glass (the site's glass recipe) instead of the opaque overlay */
   glass?: boolean;
+  /** the pictures of a section, drawn at the top of a card a click opened (the page supplies them: the venue's view from the seats and the section's place on the map) */
+  pictures?: (section: string) => React.ReactNode;
+  /** the seats a tap would pick together with this one (the page knows the party size): a hover card names them as a range */
+  hoverGroup?: (seatId: string) => string[] | null;
+  /** the address of the venue's view from a section: the picture at the top of a hover card, as in the map player (none: no picture) */
+  viewSrc?: (section: string) => string | null;
 };
 
 /* The card that opens on a seat (or a general-admission section): a raised overlay with the place at the top (Sec, Row, Seat, as small labels over the values, in one row),
@@ -33,8 +42,8 @@ const CARD_OPAQUE = "w-[264px] rounded-[22px] bg-h-overlay p-3.5 text-h-foregrou
 function Cell({ label, value, grow }: { label: string; value: string; grow?: boolean }) {
   return (
     <div className={`min-w-0 ${grow ? "flex-1" : "shrink-0"}`}>
-      <p className="text-xs font-semibold uppercase leading-none tracking-[0.06em]">{label}</p>
-      <p className="mt-1.5 truncate text-[17px] font-semibold leading-none tracking-[-0.01em] tabular-nums">{value}</p>
+      <p className="text-xs font-semibold leading-none">{label}</p>
+      <p className="mt-1.5 text-[17px] font-semibold leading-tight tracking-[-0.01em] tabular-nums [overflow-wrap:anywhere]">{value}</p>
     </div>
   );
 }
@@ -51,7 +60,7 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 function Pass({ cells, chips }: { cells: { label: string; value: string }[]; chips?: string[] }) {
   return (
-    <div className="relative isolate overflow-hidden rounded-[18px] bg-[color-mix(in_oklab,var(--h-foreground)_9%,var(--h-overlay))] px-3.5 pb-3.5 pt-3">
+    <div className="relative isolate overflow-hidden rounded-[18px] bg-[color-mix(in_oklab,var(--h-foreground)_4%,var(--h-overlay))] px-3.5 pb-3.5 pt-3">
       <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 [background-image:radial-gradient(circle,color-mix(in_srgb,currentColor_14%,transparent)_1.4px,transparent_1.8px)] [background-size:12px_12px] [background-position:6px_6px] [mask-image:linear-gradient(to_left,#000_0%,transparent_62%)]" />
       {chips && chips.length ? (
         <div className="mb-3 flex flex-wrap gap-2">
@@ -65,8 +74,8 @@ function Pass({ cells, chips }: { cells: { label: string; value: string }[]; chi
       <div className={`grid ${cells.length === 1 ? "grid-cols-1" : "grid-cols-3"}`}>
         {cells.map((c, i) => (
           <div key={c.label} className={`grid min-w-0 gap-0.5 ${i === 0 ? "justify-items-start" : i === cells.length - 1 ? "justify-items-end border-l border-foreground/10 pl-3" : "justify-items-center border-l border-foreground/10 px-3"}`}>
-            <small className="text-[13px] font-medium leading-4 text-h-foreground/75">{c.label}</small>
-            <b className="max-w-full truncate text-[22px] font-medium leading-7 tracking-[-0.02em] tabular-nums">{c.value}</b>
+            <small className="text-[13px] font-medium leading-4 text-h-foreground/75 [overflow-wrap:anywhere]">{c.label}</small>
+            <b className={`max-w-full ${c.value.length <= 9 ? "whitespace-nowrap" : ""} font-medium tracking-[-0.02em] tabular-nums [overflow-wrap:anywhere] ${c.value.length > 14 ? "text-[15px] leading-5" : c.value.length > 7 ? "text-[18px] leading-6" : "text-[22px] leading-7"}`}>{c.value}</b>
           </div>
         ))}
       </div>
@@ -106,9 +115,15 @@ function LockedPreview({ offerName }: { offerName?: string }) {
   );
 }
 
-function PriceRow({ price, offer, count, unit }: { price: number; offer: TicketGroup["offer"]; count: number; unit?: string }) {
+function PriceRow({ price, offer, count, unit, label }: { price: number; offer: TicketGroup["offer"]; count: number; unit?: string; /** a group of seats under the pointer: how many, in full ink, on the same line as the price */ label?: string }) {
   const amount = (
     <strong className="whitespace-nowrap text-lg font-medium leading-7 tracking-[-0.02em] tabular-nums">{formatOfferListPrice(price, offer)}{unit ? <span className="ml-1.5 text-xs font-medium text-h-foreground/75">{unit}</span> : null}</strong>
+  );
+  if (label && count <= 1) return (
+    <div className="flex items-center justify-between gap-3 px-3.5 pb-1 pt-1">
+      <span className="inline-flex min-w-0 items-center gap-2 text-[15px] font-semibold leading-6"><i className="size-2 shrink-0 rounded-full bg-[#97dd62]" /><span className="truncate">{label}</span></span>
+      <span className="flex items-baseline gap-1.5 whitespace-nowrap">{amount}<span className="text-xs font-medium text-h-foreground/70">each</span></span>
+    </div>
   );
   /* one offer is a fixed price: just the price. "From" only where there are several offers and it is the lowest. */
   return count > 1 ? (
@@ -118,6 +133,19 @@ function PriceRow({ price, offer, count, unit }: { price: number; offer: TicketG
     </div>
   ) : (
     <div className="flex items-center gap-2 px-3.5 pb-1 pt-1"><i className="size-2 shrink-0 rounded-full bg-[#97dd62]" />{amount}</div>
+  );
+}
+
+/* the hover card's picture, as the map player draws it: a 16:9 rounded frame with the view from the section; it appears only once it has loaded (no empty frame) */
+function HoverView({ src }: { src: string }) {
+  const [ok, setOk] = useState(false);
+  const [bad, setBad] = useState(false);
+  if (bad) return null;
+  return (
+    <div aria-hidden className={`relative aspect-video overflow-hidden rounded-[20px] bg-h-default ${ok ? "" : "hidden"}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={(el) => { if (el?.complete && el.naturalWidth) setOk(true); }} src={src} alt="" decoding="async" onLoad={() => setOk(true)} onError={() => setBad(true)} className="size-full object-cover" />
+    </div>
   );
 }
 
@@ -138,7 +166,7 @@ function HoverCard({ style, children, wide }: { style: React.CSSProperties; chil
   return (
     <motion.div
       style={{ ...style, transformOrigin: "0% 50%" }}
-      className={`grid ${wide ? "w-[min(360px,calc(100vw-24px))]" : "w-[264px]"} grid-cols-[minmax(0,1fr)] gap-1.5 rounded-[26px] glass glass-panel p-2 text-h-foreground [--glass-fill-panel:color-mix(in_oklab,var(--h-overlay)_96%,transparent)]`}
+      className={`grid ${wide ? "w-[min(360px,calc(100vw-24px))]" : "w-[264px]"} grid-cols-[minmax(0,1fr)] gap-1.5 rounded-[26px] glass glass-panel p-2 text-h-foreground [--glass-fill-panel:color-mix(in_oklab,var(--h-overlay)_96%,transparent)] [--glass-shadow:0_2px_6px_color-mix(in_srgb,var(--shade,#000)_14%,transparent),0_20px_44px_-10px_color-mix(in_srgb,var(--shade,#000)_34%,transparent)]`}
       onClick={(e) => e.stopPropagation()}
       initial={still ? false : "hidden"}
       animate="show"
@@ -151,45 +179,10 @@ function HoverCard({ style, children, wide }: { style: React.CSSProperties; chil
   );
 }
 
-/* Puts a card by the pointer where all of it can be seen. The card is measured, then placed below and to the right of the pointer, flipping above or to the left when
-   it would run out of the screen, and kept clear of the page's floating dock, its list of your seats and its header, so nothing sits on top of the card. */
-function Floating({ x, y, children }: { x: number; y: number; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const place = () => {
-      const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight, m = 12, gap = 16;
-      let bottom = vh - m;
-      for (const sel of ['[role="toolbar"][aria-label="Seat controls"]', "#dock-seats"]) {
-        const r = document.querySelector(sel)?.getBoundingClientRect();
-        if (r && r.height > 0) bottom = Math.min(bottom, r.top - 10);
-      }
-      const head = document.querySelector('[aria-label="Choose your seats"] header')?.getBoundingClientRect();
-      const topLimit = head && head.bottom < vh / 2 ? head.bottom + 10 : m;
-      let left = x + gap;
-      if (left + w > vw - m) left = x - gap - w;
-      left = Math.max(m, Math.min(left, vw - w - m));
-      let top = y + gap;
-      if (top + h > bottom) top = y - gap - h;
-      top = Math.max(topLimit, Math.min(top, bottom - h));
-      setPos((p) => (p && p.left === left && p.top === top ? p : { left, top }));
-    };
-    place();
-    const ro = new ResizeObserver(place);
-    ro.observe(el);
-    window.addEventListener("resize", place);
-    return () => { ro.disconnect(); window.removeEventListener("resize", place); };
-  }, [x, y]);
-  return (
-    <div ref={ref} style={{ position: "fixed", left: pos?.left ?? 0, top: pos?.top ?? 0, zIndex: 80, visibility: pos ? "visible" : "hidden" }}>
-      {children}
-    </div>
-  );
-}
+/* the card goes by the pointer on whichever side has the most room and is always fully on screen (see FloatingCard) */
+const Floating = FloatingCard;
 
-export default function SeatmapTooltip({ target, onClose, onUnlock, glass }: Props) {
+export default function SeatmapTooltip({ target, onClose, onPick, onUnlock, glass, pictures, hoverGroup, viewSrc }: Props) {
   const CARD = glass ? "w-[264px] rounded-[22px] glass glass-panel p-3.5 text-h-foreground" : CARD_OPAQUE;
   const data = useSeatmapStore((s) => s.data);
   const seatLookupTable = useSeatmapStore((s) => s.seatLookupTable);
@@ -197,6 +190,7 @@ export default function SeatmapTooltip({ target, onClose, onUnlock, glass }: Pro
   const sectionLookupTable = useSeatmapStore((s) => s.sectionLookupTable);
   const selectSpecificSeat = useSeatmapStore((s) => s.selectSpecificSeat);
   const selectSeatedOffers = useSeatmapStore((s) => s.selectSeatedOffers);
+  const unselectSeat = useSeatmapStore((s) => s.unselectSeat);
   const selectGASeats = useSeatmapStore((s) => s.selectGASeats);
   const selectedFromMap = useSeatmapStore((s) => s.selectedFromMap);
   const { unit, multiplier } = useSeatmapStore((s) => s.priceContext);
@@ -205,7 +199,7 @@ export default function SeatmapTooltip({ target, onClose, onUnlock, glass }: Pro
   const [offerQtys, setOfferQtys] = useState<Record<string, number>>({});
   /* the offer picked in the radio list, per seat (the first one until the buyer chooses) */
   const [chosen, setChosen] = useState<Record<string, string>>({});
-  const feesIn = useFiltersStore((s) => (s.event as { includeFees?: boolean } | null | undefined)?.includeFees !== false);
+  const included = useFiltersStore((s) => priceIncludes(s.event as Parameters<typeof priceIncludes>[0]));
 
   useEffect(() => {
     if (!target) return;
@@ -269,15 +263,20 @@ export default function SeatmapTooltip({ target, onClose, onUnlock, glass }: Pro
     const offerName = primary?.package?.name || primary?.offer?.name;
 
     const accessible = Boolean(seat?.accessible || primary?.accessible);
+    /* hovering a group: the card names all its seats ("12–21") and says how many, small; a click or a single seat shows the one seat */
+    const group = glass && !target.pinned && hoverGroup ? hoverGroup(target.seatId) : null;
+    const nums = group && group.length > 1 ? group.map((id) => data?.seats?.[id]?.seatNumber).filter((n) => n != null).map(String) : [];
+    const asNum = nums.map(Number);
+    const range = nums.length > 1 ? (asNum.every((n) => Number.isFinite(n)) ? `${Math.min(...asNum)}–${Math.max(...asNum)}` : `${nums[0]}–${nums[nums.length - 1]}`) : null;
     const seatHeader = glass ? (
       <>
         {accessible ? <Notice>Wheelchair space</Notice> : null}
         <Pass
-          chips={seatOffers.length > 1 ? [`${seatOffers.length} offers`] : offerName && offerName !== "Standard" && offerName !== "Standard Admission" ? [offerName] : undefined}
+          chips={seatOffers.length > 1 ? undefined : offerName && offerName !== "Standard" && offerName !== "Standard Admission" ? [offerName] : undefined}
           cells={[
             { label: "Section", value: String(primary?.sectionName || primary?.sectionNumber || "—") },
             { label: "Row", value: String(primary?.rowName || primary?.rowNumber || "—") },
-            { label: "Seat", value: String(seat?.seatNumber ?? "—") },
+            { label: range ? "Seats" : "Seat", value: range ?? String(seat?.seatNumber ?? "—") },
           ]} />
       </>
     ) : (
@@ -310,22 +309,26 @@ export default function SeatmapTooltip({ target, onClose, onUnlock, glass }: Pro
           /* hovering: what the seat is and what it starts at; the choice itself belongs to the click */
           <PriceRow price={Math.min(...seatOffers.map((o) => o.price ?? 0))} offer={primary?.offer} count={seatOffers.length} unit={unit} />
         ) : seatOffers.length > 1 && glass ? (
-          /* selected: one offer for this seat, as selectable cards (the library's radio cards), the fees note, one button */
+          /* the ticket types of the seat card in the map player: a row each (radio, name, price), 52px high; a tap picks the seat at that type, a tap on the chosen one takes it off. There is no button: the row is the choice. */
           (() => {
             const keyOf = (o: TicketGroup) => String(o.offer?.id ?? o.id);
-            const sel = chosen[target.seatId] ?? keyOf(seatOffers[0]);
-            const pick = seatOffers.find((o) => keyOf(o) === sel) ?? seatOffers[0];
+            const mine = selectedFromMap.find((g) => g.seatId === target.seatId);
+            const chosenKey = mine ? keyOf(mine) : null;
             return (
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-                <RadioGroup layout="card" variant="secondary" value={sel} onValueChange={(v) => setChosen((c) => ({ ...c, [target.seatId]: v }))} aria-label="Choose an offer" className="gap-2">
-                  {seatOffers.map((o) => (
-                    <RadioGroupItem key={keyOf(o)} value={keyOf(o)} label={o.offer?.name || "Offer"} meta={formatOfferListPrice(o.price ?? 0, o.offer)} />
-                  ))}
-                </RadioGroup>
-                <p className="px-1 text-right text-[13px] leading-5 text-h-foreground/70">{feesIn ? "Prices include taxes and fees" : "Fees are added at checkout"}</p>
-                <Button className="w-full" disabled={alreadySelected} onClick={() => { selectSeatedOffers(target.seatId, [{ ...pick, quantity: 1 }]); onClose(); }}>
-                  {alreadySelected ? <><Check weight="bold" aria-hidden />Selected</> : "Add seat"}
-                </Button>
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-2" role="group" aria-label="Choose a ticket type">
+                {seatOffers.map((o) => {
+                  const on = keyOf(o) === chosenKey;
+                  return (
+                    <button key={keyOf(o)} type="button" aria-pressed={on}
+                      onClick={() => { if (on && mine) unselectSeat(target.seatId, mine as never); else { selectSeatedOffers(target.seatId, [{ ...o, quantity: 1 }]); onPick?.(target.seatId); onClose(); } }}
+                      className={`grid min-h-[52px] grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-2.5 rounded-2xl px-4 py-3.5 text-left outline-none transition-[background-color,box-shadow,scale] duration-150 [transition-timing-function:var(--e-out)] active:scale-[0.985] focus-visible:shadow-[0_0_0_2px_var(--h-focus)] ${on ? "bg-[color-mix(in_oklab,var(--h-accent)_16%,transparent)] shadow-[inset_0_0_0_2px_var(--h-accent)]" : "bg-[color-mix(in_oklab,var(--h-foreground)_4%,transparent)] [@media(hover:hover)]:hover:bg-[color-mix(in_oklab,var(--h-foreground)_7%,transparent)]"}`}>
+                      <i aria-hidden className={`relative size-5 rounded-full transition-[background-color,box-shadow] duration-150 ${on ? "bg-h-accent after:absolute after:inset-[6px] after:rounded-full after:bg-h-accent-foreground" : "bg-h-field-background shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--h-foreground)_28%,transparent)]"}`} />
+                      <span className="min-w-0 text-[15px] font-medium leading-5 [overflow-wrap:anywhere]">{o.offer?.name || "Offer"}</span>
+                      <span className="text-[16px] font-semibold leading-6 tracking-[-0.015em] tabular-nums">{formatOfferListPrice(o.price ?? 0, o.offer)}</span>
+                    </button>
+                  );
+                })}
+                <p className="m-0 px-1.5 text-right text-[12px] leading-4 text-h-foreground/70">{included ? `Prices include ${included}` : "Fees and taxes are added at checkout"}</p>
               </div>
             );
           })()
@@ -335,7 +338,7 @@ export default function SeatmapTooltip({ target, onClose, onUnlock, glass }: Pro
             {seatOffers.map((offer) => {
               const key = String(offer.offer?.id ?? offer.id);
               return (
-                <div key={key} className="flex min-w-0 items-center justify-between gap-2.5 rounded-[16px] bg-h-default p-2.5 pl-3">
+                <div key={key} className="flex min-w-0 items-center justify-between gap-2.5 rounded-[16px] bg-[color-mix(in_oklab,var(--h-foreground)_4%,transparent)] p-2.5 pl-3">
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-sm font-semibold leading-[18px] text-balance break-words" title={offer.offer?.name || undefined}>{offer.offer?.name || "Offer"}</p>
                     <p className="mt-0.5 text-[13px] tabular-nums text-h-foreground/75">{formatOfferListPrice(offer.price ?? 0, offer.offer)}</p>
@@ -354,9 +357,10 @@ export default function SeatmapTooltip({ target, onClose, onUnlock, glass }: Pro
           </div>
         ) : (
           <>
-            {glass ? <PriceRow price={primary?.price ?? 0} offer={primary?.offer} count={seatOffers.length} unit={unit} /> : priceWell(primary?.price ?? 0, primary?.offer)}
+            {glass ? <PriceRow price={primary?.price ?? 0} offer={primary?.offer} count={seatOffers.length} unit={unit} label={group && group.length > 1 ? `${group.length} seats together` : undefined} /> : priceWell(primary?.price ?? 0, primary?.offer)}
             {!glass && offerName && offerName !== "Standard" && offerName !== "Standard Admission" && <div className="mt-2"><Badge variant="soft" color="default" size="md">{offerName}</Badge></div>}
-            {glass && window.innerWidth > 768 ? null : (
+            {/* one offer: the seat is chosen by tapping it, so there is nothing to add; the button is only for a choice between offers */}
+            {glass ? null : (
               <Button className="mt-3 w-full" disabled={alreadySelected || !primary} onClick={() => { if (!primary) return; selectSpecificSeat(target.seatId, primary); onClose(); }}>
                 {alreadySelected ? <><Check weight="bold" aria-hidden />Selected</> : "Select seat"}
               </Button>
@@ -368,7 +372,7 @@ export default function SeatmapTooltip({ target, onClose, onUnlock, glass }: Pro
     return (
       <Floating x={target.x} y={target.y}>
         {glass ? (
-          <HoverCard style={style} wide={Boolean(target.pinned)}>{seatHeader}{seatBody}</HoverCard>
+          <HoverCard style={style} wide>{target.pinned && pictures && primary?.sectionName != null ? pictures(String(primary.sectionName || primary.sectionNumber)) : !target.pinned && viewSrc && primary?.sectionName != null && !locked && viewSrc(String(primary.sectionName || primary.sectionNumber)) ? <HoverView key={viewSrc(String(primary.sectionName || primary.sectionNumber))!} src={viewSrc(String(primary.sectionName || primary.sectionNumber))!} /> : null}{seatHeader}{seatBody}</HoverCard>
         ) : (
           <div style={style} className={CARD} onClick={(e) => e.stopPropagation()}>
             {seatHeader}

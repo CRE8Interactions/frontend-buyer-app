@@ -1,192 +1,30 @@
-"use client";
+import type { Viewport } from "next";
+import { Geist } from "next/font/google";
+import Nav from "../../concept/Nav";
+import { CSS } from "../../concept/styles";
+import WalletGroup from "@/components/organisms/WalletGroup";
+import ThemeScript from "@/components/atoms/ThemeScript";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
-import AppShell from "@/components/templates/AppShell";
-import Button from "@/components/atoms/Button";
-import PageSkeleton from "@/components/molecules/PageSkeleton";
-import { cardCls } from "@/components/molecules/Card";
-import { Input } from "@/components/atoms/form";
-import { getGroupInvitation } from "@/lib/api";
-import { formatEventWhen, imageUrl } from "@/lib/helpers";
-
-type GroupInvite = {
-  groupCode?: string;
-  inviteLink?: string;
-  event?: {
-    data?: {
-      attributes?: {
-        name?: string;
-        start?: string;
-        image?: unknown;
-        venue?: { data?: { attributes?: { name?: string; timezone?: string } } };
-      };
-    };
-  };
-  [key: string]: unknown;
+/* Same phone baseline and the same top bar as /wallet: the group page is built from the wallet's own frame and parts. */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#0b0b0c" }],
 };
 
-export default function GroupManagePage() {
-  const params = useParams<{ groupCode: string }>();
-  const groupCode = params.groupCode;
+const sans = Geist({ subsets: ["latin"], display: "swap" });
 
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<GroupInvite | null>(null);
-  const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [friends, setFriends] = useState<
-    Array<{ id: string; name: string; status: string }>
-  >([
-    { id: "f1", name: "Alex Kim", status: "Going" },
-    { id: "f2", name: "Jordan Lee", status: "Invited" },
-  ]);
-  const [newName, setNewName] = useState("");
-
-  useEffect(() => {
-    if (!groupCode) return;
-    let cancelled = false;
-    getGroupInvitation(groupCode)
-      .then((res) => {
-        if (cancelled) return;
-        const invite = res?.data?.data?.[0]?.attributes as GroupInvite | undefined;
-        setData(invite || null);
-        if (!invite) setError("Invitation not found.");
-      })
-      .catch(() => {
-        if (!cancelled) setError("Unable to load this group invitation.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [groupCode]);
-
-  const event = data?.event?.data?.attributes;
-  const venue = event?.venue?.data?.attributes;
-  const inviteLink =
-    data?.inviteLink ||
-    (typeof window !== "undefined"
-      ? `${window.location.origin}/group/${groupCode}/`
-      : `/group/${groupCode}/`);
-
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteLink);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* ignore */
-    }
-  };
-
-  const addFriend = () => {
-    const name = newName.trim();
-    if (!name) return;
-    setFriends((cur) => [
-      ...cur,
-      { id: `f-${Date.now()}`, name, status: "Invited" },
-    ]);
-    setNewName("");
-  };
-
+export default async function GroupManagePage({ params }: { params: Promise<{ groupCode: string }> }) {
+  const { groupCode } = await params;
   return (
-    <AppShell search={false}>
-      {loading ? (
-        <PageSkeleton variant="detail" label="Loading group" className="min-h-[40vh]" />
-      ) : error || !data ? (
-        <div className={`${cardCls} mx-auto max-w-lg p-8 text-center`}>
-          <h1 className="text-[22px] font-semibold">Group not found</h1>
-          <p className="mt-2 text-ink2">{error}</p>
-        </div>
-      ) : (
-        <div className="mx-auto max-w-xl pb-16">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-ink2">
-            Group purchase
-          </p>
-          <h1 className="mt-2 text-[clamp(28px,4vw,36px)] font-semibold tracking-[-0.02em]">
-            Manage your group
-          </h1>
-          <p className="mt-2 text-[15px] text-ink2">
-            Code <span className="font-semibold text-white">{groupCode}</span>
-          </p>
-
-          <div className={`${cardCls} mt-8 overflow-hidden`}>
-            {event?.image ? (
-              <div className="aspect-[21/9] bg-card">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={imageUrl(event.image as never)}
-                  alt=""
-                  className="h-full w-full object-cover"
-                />
-              </div>
-            ) : null}
-            <div className="p-5">
-              <p className="text-[18px] font-semibold">
-                {event?.name || "Event"}
-              </p>
-              <p className="mt-1 text-[14px] text-ink2">
-                {[
-                  formatEventWhen(event?.start, venue?.timezone),
-                  venue?.name,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-          </div>
-
-          <div className={`${cardCls} mt-4 p-5`}>
-            <p className="text-[14px] font-semibold">Invite link</p>
-            <div className="mt-3 flex gap-2">
-              <Input readOnly value={inviteLink} className="flex-1 text-[13px]" />
-              <Button variant="outline" onClick={copyLink}>
-                {copied ? "Copied" : "Copy"}
-              </Button>
-            </div>
-          </div>
-
-          <div className={`${cardCls} mt-4 p-5`}>
-            <div className="flex items-center justify-between">
-              <p className="text-[14px] font-semibold">Friends</p>
-              <span className="text-[13px] text-ink2">
-                {friends.filter((f) => f.status === "Going").length + 1} going
-              </span>
-            </div>
-            <ul className="mt-4 space-y-3">
-              <li className="flex items-center justify-between text-[14px]">
-                <span>You (host)</span>
-                <span className="text-primary">Going</span>
-              </li>
-              {friends.map((f) => (
-                <li
-                  key={f.id}
-                  className="flex items-center justify-between text-[14px]"
-                >
-                  <span>{f.name}</span>
-                  <span className="text-ink2">{f.status}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-4 flex gap-2">
-              <Input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="Add a friend name"
-              />
-              <Button variant="outline" onClick={addFriend}>
-                Add
-              </Button>
-            </div>
-            <p className="mt-3 text-[12px] text-ink2">
-              Local manage UI — invite delivery APIs from the old app are not
-              fully wired here yet.
-            </p>
-          </div>
-        </div>
-      )}
-    </AppShell>
+    <div className={`n ${sans.className}`}>
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      <style dangerouslySetInnerHTML={{ __html: `.n{--land:cubic-bezier(.34,1.3,.64,1);--out:cubic-bezier(.23,1,.32,1)}.n button,.n [role=button],.n a,.n summary{-webkit-tap-highlight-color:transparent;touch-action:manipulation}.n{-webkit-text-size-adjust:100%}@media(pointer:coarse){.n input,.n textarea,.n select{font-size:16px}}` }} />
+      <ThemeScript />
+      <Nav variant="user" hideAccountOnPhone />
+      <WalletGroup groupCode={groupCode} />
+    </div>
   );
 }

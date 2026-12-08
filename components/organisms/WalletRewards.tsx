@@ -7,7 +7,7 @@
  * step (Basic, Bronze, Silver, Gold, Platinum). A backend can also send its own `levels`.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Crown, Diamond, Lock, LockKeyOpen, Medal, Ticket, type Icon } from "@phosphor-icons/react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { LoyaltyCard } from "@/components/ui/loyalty-card";
@@ -131,6 +131,9 @@ function TimelineVertical({ levels, points }: { levels: RewardLevel[]; points: n
 /** One club's card, progress and fine print. Everything it shows comes from the membership the backend sent. */
 function MembershipPanel({ name, m }: { name: string; m: Membership }) {
   const mobile = useIsMobile();
+  /* below xl the card spans the row, so it goes wide and low instead of tall */
+  const [stacked, setStacked] = useState(false);
+  useEffect(() => { const q = matchMedia("(max-width: 1279px)"); const f = () => setStacked(q.matches); f(); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, []);
   const { club, points, memberId, since, tier, earn, boost, activity } = m;
   const { sorted, next, current } = standing(m);
   /* the timeline starts after the first step: that one is just where everyone begins, so it has no badge */
@@ -142,7 +145,7 @@ function MembershipPanel({ name, m }: { name: string; m: Membership }) {
 
   return (
     <div className="grid items-start gap-5 rounded-[28px] bg-card p-4 sm:gap-6 sm:rounded-[32px] sm:p-6 xl:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] xl:gap-8">
-        <LoyaltyCard aspect={mobile ? 1.8 : undefined} theme={theme} club={club} status={label} points={points} name={name} since={since} memberId={memberId} />
+        <div className="w-full"><LoyaltyCard aspect={mobile ? 1.8 : stacked ? 2.8 : undefined} theme={theme} club={club} status={label} points={points} name={name} since={since} memberId={memberId} /></div>
         <div className="flex min-w-0 flex-col gap-5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
             {next ? (
@@ -218,7 +221,8 @@ export default function WalletRewards({ name, memberships }: { name: string; mem
   const active = memberships.find((m) => m.id === pick) ?? memberships[0];
   return (
     <section aria-label="Rewards" className="flex flex-col gap-3">
-      <h2 className="px-1 text-[clamp(20px,1.8vw,24px)] font-semibold tracking-[-0.02em]">{memberships.length > 1 ? "Memberships" : "Rewards"}</h2>
+      <h2 className="px-1 text-[clamp(20px,1.8vw,24px)] font-semibold tracking-[-0.02em]">{memberships.length > 1 ? "Memberships" : `${memberships[0]?.club ?? "Club"} points`}</h2>
+      <p className="-mt-1 px-1 text-[15px] text-ink2">Points come from buying tickets and going to games. Gifts to the club are counted separately, on Giving.</p>
       {memberships.length > 1 && (
         <Chips label="Your memberships" value={active.id} onChange={setPick} items={memberships.map((m) => ({ id: m.id, label: m.club }))} />
       )}

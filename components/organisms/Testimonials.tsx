@@ -35,17 +35,6 @@ const QUOTES = [
     ),
   },
   {
-    name: "Trever Wilson",
-    img: "/people/trever-wilson.jpg",
-    role: "General Manager · Ogden Raptors",
-    q: (
-      <>
-        &ldquo;What really stood out was the fan data — it&rsquo;s been key to{" "}
-        <HL>closing larger sponsorships</HL>.&rdquo;
-      </>
-    ),
-  },
-  {
     name: "Joe Fields",
     img: "/people/joe-fields.jpg",
     role: "Director of Athletics · New Mexico State University",

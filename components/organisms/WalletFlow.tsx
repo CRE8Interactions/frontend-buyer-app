@@ -38,8 +38,10 @@ export const splitSeat = (seat: string) => {
  * bar's button (or buttons); `note` is one quiet line above it. Fills the sheet's height.
  */
 export function FlowShell({
-  step, total, title, sub, onBack, cta, note, pageKey, foldBar, children,
+  step, total, title, sub, onBack, cta, note, pageKey, foldBar, compact, children,
 }: {
+  /** a tighter top (the bar closer to the handle, the headline closer to the bar), for flows that sit in a sheet of their own. The wallet flows keep the default. */
+  compact?: boolean;
   /** Fold the top bar away. Defaults to the last step. */
   foldBar?: boolean;
   /** Steps that share a key stay on one page instead of sliding, so what is on it keeps its place. */
@@ -92,13 +94,13 @@ export function FlowShell({
   useEffect(() => { last.current = step; }, [step]);
 
   return (
-    <div role="region" aria-label={typeof title === "string" ? title : "Flow"} className="mx-auto flex h-full min-h-0 w-full max-w-[560px] flex-col">
+    <div role="region" aria-label={typeof title === "string" ? title : "Flow"} className={cn("mx-auto flex h-full min-h-0 w-full max-w-[560px] flex-col", compact && "-mt-2")}>
       {/* top bar: back and progress; it folds away once the flow is done, when there is nothing left to show */}
       {/* in a flow whose last two steps share a page the bar closes in one go (see above); in one that slides to a new page the bar only fades, and the new page is laid out over the room it leaves, so it arrives already in its final place and nothing moves once it is shown (the old page does not move at all) */}
       <div ref={barRef} aria-hidden={away}
         className={cn("overflow-hidden transition-opacity duration-200", away && "pointer-events-none opacity-0", inPlace && folded && "h-0")}>
         {/* its breathing room is inside it, so closing the bar takes all of it at once (padding animated on its own snaps at the end) */}
-        <div className="flex items-center gap-3 pb-2">
+        <div className={cn("flex items-center gap-3", compact ? "pb-0" : "pb-2")}>
         <Button variant="tertiary" size="icon-sm" aria-label="Back" onClick={onBack} className={cn("shrink-0", !onBack && "pointer-events-none opacity-0")} tabIndex={onBack && !away ? 0 : -1}><CaretLeft weight="bold" /></Button>
         <div role="progressbar" aria-label="Progress" aria-valuemin={1} aria-valuemax={total} aria-valuenow={step} className="relative h-[3px] flex-1 overflow-hidden rounded-full bg-foreground/10">
           <motion.span className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-primary" initial={false} animate={{ scaleX: step / total }} transition={reduce ? { duration: 0 } : { duration: 0.5, ease: EASE_OUT }} />
@@ -121,7 +123,7 @@ export function FlowShell({
             initial="enter" animate="center" exit="exit"
             transition={{ duration: 0.4, ease: EASE_OUT }}
             style={!inPlace && away ? { top: -barSize } : undefined}
-            className="absolute inset-0 flex touch-pan-y flex-col gap-6 overflow-x-hidden overflow-y-auto overscroll-contain bg-h-overlay px-(--sheet-x) pb-4 pt-5 [&>*]:shrink-0"
+            className={cn("absolute inset-0 flex touch-pan-y flex-col gap-6 overflow-x-hidden overflow-y-auto overscroll-contain bg-h-overlay px-(--sheet-x) pb-4 [&>*]:shrink-0", compact ? "pt-3" : "pt-5")}
           >
             {/* the headline changes in place when the page stays (the last two steps): the old one fades where it stands and the new one rises into its final place from below */}
             <div className="relative">
@@ -139,7 +141,7 @@ export function FlowShell({
 
       {/* the bottom bar: always there, always the one thing to press */}
       <div className="flex flex-col gap-3 pb-[calc(24px+env(safe-area-inset-bottom,0px))] pt-3 md:pb-8">
-        {note && <p className="text-center text-[14px] leading-snug text-ink2">{note}</p>}
+        {note && <div className="text-center text-[14px] leading-snug text-ink2">{note}</div>}
         <div className="relative">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div key={step >= total ? "done" : "go"} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.3, ease: EASE_OUT }}
@@ -301,10 +303,10 @@ export function Tracker({ steps }: { steps: { title: string; sub: string; state:
 }
 
 /** A dollar amount that rolls up to its value when it first appears, in the site's number flow. */
-export function CountUp({ value, className }: { value: number; className?: string }) {
+export function CountUp({ value, className, whole }: { value: number; className?: string; whole?: boolean }) {
   const [v, setV] = useState(0);
   useEffect(() => { const t = setTimeout(() => setV(value), 180); return () => clearTimeout(t); }, [value]);
-  return <NumberFlow value={v} format={{ style: "currency", currency: "USD" }} className={cn("tabular-nums", className)} />;
+  return <NumberFlow value={v} format={{ style: "currency", currency: "USD", ...(whole ? { maximumFractionDigits: 0 } : {}) }} className={cn("tabular-nums", className)} />;
 }
 
 /** The amount, big: type it, or nudge it with the buttons. The digits are the site's number flow, so they roll as the price

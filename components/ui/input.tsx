@@ -243,7 +243,7 @@ function Input({
             </motion.span>
           ) : isValid && !isInvalid ? (
             <motion.span key="valid" className="flex" {...pop}>
-              <span role="img" aria-label="Valid" className="grid size-[18px] place-items-center rounded-full bg-h-success text-black"><Check weight="bold" className="size-3" /></span>
+              <span role="img" aria-label="Valid" className="grid size-[18px] place-items-center rounded-full bg-h-success text-h-success-foreground"><Check weight="bold" className="size-3" /></span>
             </motion.span>
           ) : null}
           {clearable && filled ? (

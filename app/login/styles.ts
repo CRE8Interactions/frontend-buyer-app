@@ -25,10 +25,10 @@ export const LG_CSS = `
 .lg-stage[data-done="1"] .lg-stub{border-color:var(--green);opacity:1}
 /* Chrome draws autofilled text with its own font size. Pin it to the size the library gives the field (lg 18px, md 16px on phones), so autofilled and typed text match */
 .lg{--lg-field-fs:1.125rem}
-.lg input:-webkit-autofill,.lg input:autofill{font-size:var(--lg-field-fs)!important}
+.lg input:-webkit-autofill,.lg input:autofill,.lg input.PhoneInputInput,.lg input[type=email],.lg input[type=text]{font-size:var(--lg-field-fs)!important}
 @keyframes lg-drift{to{transform:translateX(-50%)}}
 .lg-main{width:100%;max-width:400px;display:flex;flex-direction:column;align-items:center}
-.lg-h1{font-size:clamp(40px,6.4vw,72px);line-height:.98;letter-spacing:-.04em;font-weight:600;text-wrap:balance}
+.lg-h1{font-size:clamp(30px,3.4vw,44px);line-height:1.08;letter-spacing:-.035em;font-weight:600;text-wrap:balance}
 .lg-sub{margin-top:14px;font-size:17px;line-height:1.5;color:var(--ink3);max-width:34ch;text-wrap:pretty}
 .lg-title{font-size:var(--fs-title-lg);line-height:1.2;letter-spacing:-.02em;font-weight:600;text-align:center}
 .lg-copy{margin-top:8px;font-size:15px;line-height:1.5;color:var(--ink2);text-wrap:pretty}
@@ -54,7 +54,7 @@ export const LG_CSS = `
 .lg-verified i{font-style:normal;font-size:13px;color:var(--green-ink)}
 .lg-center{display:flex;justify-content:center;margin-top:12px}
 .lg-bottom{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:24px}
-.lg-foot{position:relative;background:var(--paper);padding:6px 16px;border-radius:999px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px}
+.lg-foot{position:relative;background:var(--paper);padding:6px 16px;border-radius:20px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;max-width:min(100%,440px)}
 .lg .phone-input .PhoneInputInput{color:var(--ink)}
 .lg-in{animation:lg-in .6s var(--out) both}
 @keyframes lg-in{from{opacity:0;transform:translateY(14px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
@@ -62,10 +62,20 @@ export const LG_CSS = `
 .lg-done{display:grid;justify-items:center;gap:18px;text-align:center}
 /* phones: no box. The same fade-out gradient as desktop keeps the cards from running behind the headline and the form */
 @media(max-width:639px){
-  .lg-stage{padding-inline:16px}
+  .lg-stage{padding-inline:28px}
   .lg-sub{font-size:15px;max-width:32ch}
-  .lg{--lg-field-fs:1rem}
   .lg-wall{opacity:.6;-webkit-mask-image:radial-gradient(ellipse 100% 40% at 50% 40%,transparent 0,transparent 66%,#000 100%);mask-image:radial-gradient(ellipse 100% 40% at 50% 40%,transparent 0,transparent 66%,#000 100%)}
+  /* the details step is a tall form: the drifting cards would run behind the inputs, so the wall steps out of the way */
+  .lg-wall{transition:opacity .4s var(--out)}
+  .lg-stage[data-step="2"]:not([data-done="1"]) .lg-wall{opacity:0}
 }
 @media(prefers-reduced-motion:reduce){.lg-in{animation:none}.lg-row{animation:none}}
+
+/* a team's sign-in: the team's mark at the top, a wash of its colour, its own games behind */
+.lg-stage[data-team]{background:color-mix(in srgb,var(--t) 10%,var(--paper))}
+.lg-logo-team img{height:56px;width:56px;border-radius:999px;background:#fff;object-fit:contain;padding:5px;box-shadow:0 10px 32px -6px color-mix(in srgb,var(--t) 55%,transparent),0 2px 10px -2px color-mix(in srgb,var(--t) 30%,transparent)}
+.lg-team-wall .lg-stub{background:color-mix(in srgb,var(--t) 7%,var(--paper));border-color:color-mix(in srgb,var(--t) 22%,transparent);opacity:.8;align-items:center;gap:14px;padding-left:12px}
+.lg-team-opp{width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none}
+.lg-team-mark{position:absolute;left:50%;top:50%;width:min(80vmin,720px);translate:-50% -50%;opacity:.05;filter:grayscale(1);z-index:0}
+.lg-stage[data-team] .lg-stub{border-color:color-mix(in srgb,var(--t) 22%,transparent)}
 `;

@@ -24,6 +24,10 @@ export type SeatmapSeat = {
 
 export type SeatmapRow = {
   rowId: string;
+  /** the row drawn as a vector bar behind its seats, and the row's number or name */
+  path?: string;
+  rowNumber?: string | number;
+  rowName?: string;
   sectionId?: string;
   seats: string[];
 };

@@ -7,11 +7,13 @@
   "team": "Niagara IceDogs",
   "files": {
     "map": "venue-map.json",
-    "artwork": "venue-map.svg",
     "sectionNames": "section-names.json",
     "manifest": "manifest.json",
-    "decor": "venue-decor.svg",
-    "mapPack": "venue-map.pack.json"
+    "mapPack": "venue-map.pack.json",
+    "logo": "team-logo.png",
+    "plan": "venue-plan.json",
+    "artBaked": "venue-art.json",
+    "artBin": "venue-art.bin"
   },
   "view2d": {
     "currency": "CAD",
@@ -29,6 +31,12 @@
       ]
     },
     "sectionLabels": {
+      "114": [
+        {
+          "x": 1380,
+          "y": 512
+        }
+      ],
       "Suite Overflow": [
         {
           "x": 1670,
@@ -37,12 +45,6 @@
         {
           "x": 1624,
           "y": 2068
-        }
-      ],
-      "114": [
-        {
-          "x": 1380,
-          "y": 512
         }
       ]
     },
@@ -68,31 +70,69 @@
       ],
       "obstructedEvery": 41,
       "obstructedLabel": "Obstructed view - Rail"
-    }
+    },
+    "artLabels": [
+      {
+        "class": "PRESS BOX",
+        "text": "PRESS BOX"
+      },
+      {
+        "class": "ICEDOGS",
+        "text": "ICEDOGS"
+      },
+      {
+        "class": "VISITORS",
+        "text": "VISITORS"
+      },
+      {
+        "class": "PENALTY",
+        "text": "PENALTY"
+      }
+    ]
   },
   "view3d": {
     "rows": {
       "rebuild": true,
       "facets": 4,
-      "firstRowLift": 0
+      "firstRowLift": 0,
+      "inset": 1.1
     },
     "surface": {
-      "kick": "#c8202b",
+      "kick": "#f0a21c",
       "net": "ends",
-      "benches": true
+      "benches": false,
+      "ads": "few",
+      "centreName": true,
+      "endMarks": true,
+      "zoneMarks": true,
+      "rinkside": {
+        "benches": {
+          "side": 1,
+          "half": 9.4,
+          "gate": -1,
+          "wall": 1.3
+        },
+        "penalty": {
+          "side": -1,
+          "half": 3.9,
+          "gap": 0.9,
+          "wall": 1.3
+        }
+      }
     },
     "raisedLevelHeight": 3.4,
     "levels": [
       {
-        "role": "club",
+        "role": "club", "rowRise": 0.46,
         "sections": "^Club\\b",
         "raised": true,
         "overhang": 4.8,
         "ceiling": true,
+        "signs": true,
         "seat": "#8d9095"
       },
       {
-        "role": "suite",
+        "role": "suite", "rowRise": 0.42,
         "sections": "^S\\d+$",
         "overhang": 1.5,
         "rooms": "furnished",
@@ -105,19 +145,95 @@
       }
     ],
     "seats": {
-      "bowl": "#27478f"
+      "bowl": "#27478f",
+      "accents": [
+        {
+          "sections": "^(108|109|110|111)$",
+          "topRows": 4,
+          "color": "#d8452c"
+        }
+      ]
     },
     "roof": {
       "trusses": 8,
       "fixtures": "grid",
-      "ducts": true
+      "ducts": true,
+      "glare": 0.45,
+      "fill": 0.12,
+      "color": "#3a3f47",
+      "steel": "#565d68",
+      "purlins": 16
     },
     "scoreboard": {
       "screen": [
-        4.1,
-        2.3
-      ]
+        5.4,
+        3.1
+      ],
+      "message": "WELCOME TO\nDOG COUNTRY",
+      "underside": "#3f6f96",
+      "undersideName": true,
+      "undersideArc": "#f2a51a"
     },
-    "banners": true
+    "banners": true,
+    "flags": [
+      "CA",
+      "US"
+    ],
+    "palette": {
+      "bg": "#22252b",
+      "warm": "#4a505a",
+      "warmSide": "#3c424b"
+    },
+    "stillFov": 64,
+    "chair": {
+      "back": [
+        0.5,
+        0.54,
+        0.1
+      ],
+      "backBase": 0.45,
+      "dish": 0.03,
+      "pan": [
+        0.48,
+        0.4,
+        0.55,
+        0.04,
+        0.04
+      ],
+      "armCaps": 0.3,
+      "cupholder": false,
+      "hinge": true,
+      "frame": "#17191d",
+      "numberDisc": true,
+      "fold": 0.55,
+      "riserMount": 0.45,
+      "bracket": 0.12,
+      "contactShadow": 0.38
+    },
+    "bannersEnd": 1,
+    "areas": [
+      {
+        "sections": "^(Lounge|Standing Room)$",
+        "tables": true,
+        "columns": "#2f8a45",
+        "rail": true
+      },
+      {
+        "sections": "^Ice-Level Club$",
+        "tables": true,
+        "stools": true,
+        "spacing": 1.9,
+        "fit": true,
+        "floor": "concrete",
+        "wall": {
+          "color": "#cfc9bd"
+        },
+        "fence": true
+      }
+    ],
+    "railBars": 2,
+    "tunnel": {
+      "mouth": "#0b0c0f"
+    }
   }
 }

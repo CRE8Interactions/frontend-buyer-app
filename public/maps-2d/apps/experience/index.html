@@ -32,7 +32,34 @@
 <body class="player-only map-loading">
   <div id="boot-loader" role="alert" hidden></div>
   <!-- the graphics library is needed by every map: start fetching it with the page, not after the seat map has arrived -->
-  <link rel="modulepreload" href="runtime/vendor/three.module.js">
-  <script type="module" src="app.js"></script>
+  <!-- 2026-11-29 the import map is written here, before any module: the preloads below include files that import "three", and a bare name can only be
+       resolved once the map exists (app.js used to add it while running, which made the browser drop it as soon as a preload had started) -->
+  <script>
+    /* the venue's files start downloading now, while the page's scripts are still loading and running (about 150 ms on a fast machine, longer on a phone): venue.json first, then everything it
+       lists in one go. app.js asks window.__early(url) for each and falls back to its own fetch, so a page without ?venue= or with ?map= / ?svg= is unchanged. */
+    (() => { try {
+      const q = new URLSearchParams(location.search), slug = q.get('venue'); if (!slug || !/^[a-z0-9-]+$/.test(slug) || q.get('map') || q.get('svg') || q.get('early') === '0') return; // ?early=0 turns this off, for comparing
+      const dir = '../player/maps/' + slug + '/', abs = (u) => new URL(u, location.href).href, hit = new Map();
+      const go = (u) => { const p = fetch(u).then((r) => { if (!r.ok) throw Error(String(r.status)); return r; }); p.catch(() => {}); hit.set(abs(u), p); return p; };
+      window.__early = (u) => { const p = hit.get(abs(u)); return p ? p.then((r) => r.clone()) : null; };
+      go(dir + 'venue.json').then((r) => r.clone().json()).then((v) => {
+        const f = v.files || {}, style = q.get('style') || (v.view2d && v.view2d.style) || 'artwork';
+        for (const k of ['manifest', 'sectionNames']) if (f[k]) go(dir + f[k]);
+        if (q.get('pack') !== '0' && f.mapPack) go(dir + f.mapPack);
+        if (style !== 'schematic' && f.artBaked && f.artBin && q.get('baked') !== '0') { go(dir + f.artBaked); go(dir + f.artBin); }
+      }).catch(() => {});
+    } catch (e) { /* the app fetches for itself */ } })();
+  </script>
+  <script type="importmap">{"imports":{"three":"./runtime/vendor/three.module.min.js"}}</script>
+  <!-- The player's code. On localhost it is the separate source files, so an edit shows on reload with no build. Everywhere else it is the bundle in dist/
+     (npm run map:bundle, run before every site build): one file and a few lazy chunks instead of 70-odd requests. ?bundle=1 or ?bundle=0 forces either;
+     with no dist/ the sources load instead. -->
+<script>
+(() => {
+  const local = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$|\.(localhost|test|local)$/.test(location.hostname), asked = new URLSearchParams(location.search).get('bundle'), bundle = asked ? asked === '1' : !local;
+  const load = (src, fallback) => { const s = document.createElement('script'); s.type = 'module'; s.src = src; if (fallback) s.onerror = () => load(fallback); document.body.append(s); };
+  load(bundle ? 'dist/app.js' : 'app.js', bundle ? 'app.js' : null);
+})();
+</script>
 </body>
 </html>

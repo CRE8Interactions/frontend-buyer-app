@@ -1,0 +1,943 @@
+{
+  "format": "seatmap-venue",
+  "version": 1,
+  "slug": "aggie-memorial-stadium",
+  "mapId": "1ba92bfc-bace-49e8-8560-6e040b14c4b1",
+  "name": "Aggie Memorial Stadium",
+  "files": {
+    "map": "venue-map.json",
+    "sectionNames": "section-names.json",
+    "manifest": "manifest.json",
+    "artBaked": "venue-art.json",
+    "artBin": "venue-art.bin",
+    "mapPack": "venue-map.pack.json",
+    "logo": "team-logo.png"
+  },
+  "view2d": {
+    "currency": "CAD"
+  },
+  "view3d": {
+    "kind": "stadium",
+    "stillFov": 72,
+    "palette": {
+      "concrete": "#a09889",
+      "tread": "#aaa295",
+      "wall": "#d7b99b",
+      "trim": "#6a1a28",
+      "rail": "#641a26",
+      "bench": "#d0ccc3",
+      "support": "#6c7075",
+      "floor": "#c8b9a2",
+      "glass": "#27384a",
+      "grass": "#2f7a35"
+    },
+    "field": {
+      "box": [
+        873,
+        855,
+        2112,
+        1411
+      ],
+      "metres": [
+        109.73,
+        48.77
+      ],
+      "sport": "football",
+      "apron": [
+        735,
+        667,
+        2253,
+        1599
+      ],
+      "round": 36,
+      "turf": "#1f6a2c",
+      "turfAlt": "#2a7f37",
+      "endzone": "#8f1b2c",
+      "endzoneText": "NEW MEXICO STATE",
+      "outer": "#8f1b2c",
+      "mark": {
+        "lines": [
+          "NM",
+          "STATE"
+        ]
+      },
+      "sideText": "NM STATE AGGIES",
+      "goalposts": "#f2c81e"
+    },
+    "decks": [
+      {
+        "level": "Lower Bowl",
+        "firstRow": 1,
+        "base": 1.5,
+        "rise": 0.32
+      },
+      {
+        "level": "Upper Bowl",
+        "firstRow": 27,
+        "base": 12.9,
+        "rise": 0.335
+      }
+    ],
+    "concourse": 9.85,
+    "concessions": {
+      "text": "CONCESSIONS",
+      "stairs": "aisle",
+      "doors": "#f1efe9"
+    },
+    "platforms": {
+      "wall": "#2b78c8",
+      "floor": "#3a86d2",
+      "rows": true,
+      "height": 0.7
+    },
+    "ga": {
+      "sections": "^(K|L|X|P|C|Y|O|B)$",
+      "base": 1.5,
+      "depth": 0.68,
+      "riser": "#a8323e",
+      "rise": 0.32,
+      "slant": 1.1,
+      "wall": "#cfcabd",
+      "outline": "map",
+      "plain": "^(O|K|L)$",
+      "tread": "#c9ab9b",
+      "endRail": "^(Y|B)$"
+    },
+    "bench": {
+      "numbers": true
+    },
+    "buildings": [
+      {
+        "name": "Club 27",
+        "box": [
+          1397,
+          166,
+          1588,
+          226
+        ],
+        "base": 19.9,
+        "foot": 9.8,
+        "wall": "#e9e6df",
+        "allSides": true,
+        "strips": [
+          {
+            "h": 2.6,
+            "kind": "band",
+            "width": 0.34,
+            "color": "#e9e6df",
+            "ink": "#8a2334",
+            "size": 0.5
+          },
+          {
+            "h": 3.6,
+            "kind": "glass",
+            "sill": 0.25,
+            "head": 0.15,
+            "bay": 2.2,
+            "frame": "#f2f2ee"
+          },
+          {
+            "h": 1,
+            "kind": "band",
+            "color": "#b4b8ba"
+          },
+          {
+            "h": 0.35,
+            "kind": "wall"
+          }
+        ],
+        "roof": {
+          "overhang": 0.25,
+          "color": "#e3e1db"
+        },
+        "patio": {
+          "sections": "^Club 27$",
+          "height": 2.6,
+          "canopy": true,
+          "side": 7
+        },
+        "chamfer": 2.6
+      },
+      {
+        "name": "Club 27 pier",
+        "box": [
+          1374,
+          166,
+          1397,
+          206
+        ],
+        "base": 19.9,
+        "foot": 9.8,
+        "wall": "#e9e6df",
+        "allSides": true,
+        "strips": [
+          {
+            "h": 8.15,
+            "kind": "wall"
+          }
+        ]
+      },
+      {
+        "name": "Club 27 pier",
+        "box": [
+          1588,
+          166,
+          1611,
+          206
+        ],
+        "base": 19.9,
+        "foot": 9.8,
+        "wall": "#e9e6df",
+        "allSides": true,
+        "strips": [
+          {
+            "h": 8.15,
+            "kind": "wall"
+          }
+        ]
+      },
+      {
+        "name": "Press box",
+        "box": [
+          1215,
+          2010,
+          1785,
+          2085
+        ],
+        "base": 20,
+        "foot": 9.8,
+        "strips": [
+          {
+            "h": 1.7,
+            "kind": "band",
+            "text": "AGGIE MEMORIAL STADIUM",
+            "width": 0.26
+          },
+          {
+            "h": 2.5,
+            "kind": "glass",
+            "sill": 0.3,
+            "head": 0.2,
+            "bay": 1.9
+          },
+          {
+            "h": 1.3,
+            "kind": "band",
+            "text": "NEW MEXICO STATE",
+            "width": 0.46
+          }
+        ],
+        "roof": {
+          "rail": true,
+          "color": "#d7b99b",
+          "canopy": {
+            "size": [
+              0.26,
+              3.2
+            ]
+          }
+        }
+      },
+      {
+        "name": "Press box wing",
+        "box": [
+          1160,
+          2010,
+          1215,
+          2085
+        ],
+        "base": 20,
+        "foot": 9.8,
+        "strips": [
+          {
+            "h": 6.4,
+            "kind": "wall"
+          },
+          {
+            "h": 0.7,
+            "kind": "band"
+          }
+        ]
+      },
+      {
+        "name": "Press box wing",
+        "box": [
+          1785,
+          2010,
+          1840,
+          2085
+        ],
+        "base": 20,
+        "foot": 9.8,
+        "strips": [
+          {
+            "h": 6.4,
+            "kind": "wall"
+          },
+          {
+            "h": 0.7,
+            "kind": "band"
+          }
+        ]
+      },
+      {
+        "name": "Field house",
+        "box": [
+          2562,
+          870,
+          2770,
+          1400
+        ],
+        "base": 9.85,
+        "foot": 0,
+        "wall": "#f0efea",
+        "ring": true,
+        "strips": [
+          {
+            "h": 3.4,
+            "kind": "glass",
+            "inset": 0.33,
+            "sill": 0.05,
+            "head": 0.45,
+            "bay": 1.25,
+            "frame": "#e6e8ea",
+            "glass": "#8fa0aa",
+            "windows": 4
+          },
+          {
+            "h": 1.6,
+            "kind": "band",
+            "text": "NEW MEXICO STATE UNIVERSITY AGGIES",
+            "size": 0.42
+          },
+          {
+            "h": 2.4,
+            "kind": "glass",
+            "inset": 0.035,
+            "sill": 0.1,
+            "head": 0.1,
+            "bay": 1.6,
+            "frame": "#c3c9ce",
+            "glass": "#9db0b8",
+            "lean": [
+              0.1,
+              0.45
+            ]
+          },
+          {
+            "h": 1.2,
+            "kind": "band",
+            "color": "#17181b",
+            "inset": 0.035,
+            "lean": [
+              0.45,
+              0.62
+            ]
+          },
+          {
+            "h": 4,
+            "kind": "glass",
+            "inset": 0.035,
+            "sill": 0,
+            "head": 0,
+            "bay": 1.6,
+            "frame": "#4a4f55",
+            "glass": "#8a9aa3",
+            "lean": [
+              0.62,
+              1.2
+            ]
+          },
+          {
+            "h": 2.8,
+            "kind": "band",
+            "color": "#17181b",
+            "marks": true,
+            "inset": 0.035,
+            "lean": [
+              1.2,
+              1.6
+            ]
+          }
+        ],
+        "roof": {
+          "overhang": 0.6,
+          "color": "#e4e3de"
+        }
+      },
+      {
+        "name": "Field house wing",
+        "box": [
+          2590,
+          800,
+          2700,
+          870
+        ],
+        "base": 9.85,
+        "foot": 0,
+        "wall": "#f0efea",
+        "strips": [
+          {
+            "h": 3.4,
+            "kind": "wall"
+          },
+          {
+            "h": 1.6,
+            "kind": "band",
+            "color": "#c0575f"
+          },
+          {
+            "h": 9,
+            "kind": "wall"
+          }
+        ]
+      },
+      {
+        "name": "Field house stair",
+        "box": [
+          2580,
+          1400,
+          2700,
+          1470
+        ],
+        "base": 9.85,
+        "foot": 0,
+        "wall": "#f0efea",
+        "ring": true,
+        "strips": [
+          {
+            "h": 17.6,
+            "kind": "wall"
+          }
+        ]
+      },
+      {
+        "name": "Field house annex",
+        "box": [
+          2616,
+          1470,
+          2730,
+          1587
+        ],
+        "base": 9.85,
+        "foot": 0,
+        "wall": "#f0efea",
+        "strips": [
+          {
+            "h": 3.6,
+            "kind": "wall"
+          },
+          {
+            "h": 1.2,
+            "kind": "band",
+            "color": "#c0464f"
+          }
+        ]
+      },
+      {
+        "name": "Service building",
+        "box": [
+          300,
+          1180,
+          400,
+          1400
+        ],
+        "base": 9.85,
+        "wall": "#f0efea",
+        "strips": [
+          {
+            "h": 4,
+            "kind": "wall"
+          }
+        ]
+      },
+      {
+        "name": "Service building north",
+        "box": [
+          300,
+          800,
+          400,
+          1068
+        ],
+        "base": 9.85,
+        "wall": "#f0efea",
+        "strips": [
+          {
+            "h": 4,
+            "kind": "wall"
+          }
+        ]
+      }
+    ],
+    "decksFlat": [
+      {
+        "sections": "^Patio Party$",
+        "y": 9.85,
+        "color": "#cbbda9",
+        "rail": false
+      }
+    ],
+    "slopes": [
+      {
+        "box": [
+          2262,
+          932,
+          2495,
+          1338
+        ],
+        "from": 0,
+        "to": 9.85,
+        "mark": {
+          "lines": [
+            "NM",
+            "STATE"
+          ],
+          "size": 0.62,
+          "color": "#7a1f2e",
+          "ink": "#ffffff"
+        },
+        "wall": "#cfcabd",
+        "color": "#1f6a2c"
+      }
+    ],
+    "landscape": [
+      {
+        "box": [
+          445,
+          926,
+          738,
+          1343
+        ],
+        "fans": [
+          {
+            "corner": [
+              506,
+              926
+            ],
+            "a": [
+              738,
+              926
+            ],
+            "b": [
+              506,
+              1097
+            ],
+            "walls": [
+              [
+                0.35,
+                0.46
+              ],
+              [
+                0.63,
+                0.77
+              ],
+              [
+                0.9,
+                1
+              ]
+            ]
+          },
+          {
+            "corner": [
+              506,
+              1343
+            ],
+            "a": [
+              738,
+              1343
+            ],
+            "b": [
+              506,
+              1172
+            ],
+            "walls": [
+              [
+                0.35,
+                0.46
+              ],
+              [
+                0.63,
+                0.77
+              ],
+              [
+                0.9,
+                1
+              ]
+            ]
+          }
+        ],
+        "way": [
+          1097,
+          1172
+        ],
+        "rise": 4,
+        "tunnel": 5,
+        "wallH": 1.4,
+        "sink": 2.4,
+        "palms": 0,
+        "fence": "#1b1c1f",
+        "head": "#e4e0d8",
+        "wall": "#96805f",
+        "cap": "#d3c4aa",
+        "gravel": "#a98562",
+        "shrub": 0.5,
+        "density": 14,
+        "mouth": [
+          1063,
+          1205
+        ]
+      }
+    ],
+    "scoreboard": {
+      "at": [
+        425,
+        1133
+      ],
+      "size": [
+        20,
+        11
+      ],
+      "posts": 4.5,
+      "panels": [
+        "#141518"
+      ],
+      "clock": false
+    },
+    "towers": {
+      "at": [
+        [
+          985,
+          232
+        ],
+        [
+          2000,
+          232
+        ],
+        [
+          1118,
+          2075
+        ],
+        [
+          1867,
+          2075
+        ],
+        [
+          610,
+          430
+        ],
+        [
+          2375,
+          430
+        ],
+        [
+          610,
+          1836
+        ],
+        [
+          2375,
+          1836
+        ]
+      ],
+      "height": 40,
+      "bank": [
+        7.5,
+        6.5
+      ],
+      "lamps": [
+        8,
+        6
+      ]
+    },
+    "flagpoles": [
+      [
+        728,
+        1058,
+        15,
+        0
+      ],
+      [
+        728,
+        1210,
+        15,
+        0
+      ],
+      [
+        478,
+        1318,
+        12
+      ]
+    ],
+    "surroundings": {
+      "ground": "#8f9a66",
+      "patches": [
+        {
+          "kind": "grass",
+          "box": [
+            300,
+            -1500,
+            2700,
+            -260
+          ],
+          "color": "#5d9b40",
+          "lines": true
+        },
+        {
+          "kind": "grass",
+          "box": [
+            -1400,
+            300,
+            230,
+            1950
+          ],
+          "color": "#69a04a"
+        },
+        {
+          "kind": "grass",
+          "box": [
+            820,
+            2420,
+            1460,
+            2960
+          ],
+          "lines": true,
+          "color": "#5d9b40"
+        },
+        {
+          "kind": "grass",
+          "box": [
+            1560,
+            2420,
+            2200,
+            2960
+          ],
+          "lines": true,
+          "color": "#5d9b40"
+        },
+        {
+          "kind": "grass",
+          "box": [
+            2300,
+            2380,
+            2900,
+            2900
+          ],
+          "color": "#6ea552"
+        },
+        {
+          "kind": "parking",
+          "box": [
+            2960,
+            600,
+            4100,
+            1750
+          ],
+          "cars": 0.22
+        },
+        {
+          "kind": "parking",
+          "box": [
+            300,
+            2180,
+            760,
+            2700
+          ],
+          "cars": 0.12
+        },
+        {
+          "kind": "paving",
+          "box": [
+            2500,
+            800,
+            2900,
+            1500
+          ]
+        },
+        {
+          "kind": "paving",
+          "box": [
+            250,
+            880,
+            470,
+            1390
+          ]
+        }
+      ],
+      "roads": [
+        {
+          "line": [
+            [
+              -3000,
+              -260
+            ],
+            [
+              600,
+              -120
+            ],
+            [
+              2400,
+              -90
+            ],
+            [
+              4200,
+              240
+            ],
+            [
+              7000,
+              900
+            ]
+          ],
+          "width": 13
+        },
+        {
+          "line": [
+            [
+              2930,
+              -90
+            ],
+            [
+              2930,
+              3200
+            ],
+            [
+              5000,
+              3900
+            ]
+          ],
+          "width": 10
+        },
+        {
+          "line": [
+            [
+              -3000,
+              2200
+            ],
+            [
+              250,
+              2120
+            ],
+            [
+              270,
+              600
+            ],
+            [
+              -200,
+              -150
+            ]
+          ],
+          "width": 9
+        }
+      ],
+      "trees": [
+        {
+          "box": [
+            760,
+            2400,
+            2300,
+            2520
+          ],
+          "count": 8
+        },
+        {
+          "box": [
+            40,
+            600,
+            250,
+            1700
+          ],
+          "count": 6
+        },
+        {
+          "box": [
+            2800,
+            300,
+            4200,
+            560
+          ],
+          "count": 4
+        },
+        {
+          "box": [
+            300,
+            -240,
+            2700,
+            -130
+          ],
+          "count": 10
+        },
+        {
+          "box": [
+            2940,
+            -60,
+            3000,
+            3100
+          ],
+          "count": 8
+        },
+        {
+          "box": [
+            -1500,
+            2130,
+            240,
+            2210
+          ],
+          "count": 6
+        },
+        {
+          "box": [
+            300,
+            -1700,
+            2700,
+            -1540
+          ],
+          "count": 8
+        }
+      ],
+      "mountains": [
+        {
+          "bearing": -90,
+          "span": 130,
+          "height": 300,
+          "color": "#8f96ac"
+        }
+      ]
+    },
+    "sky": {
+      "top": "#0b3a93",
+      "mid": "#1f66c6",
+      "horizon": "#6ea4e4",
+      "haze": "#9fc0e8",
+      "below": "#6f8a55",
+      "clouds": 3,
+      "sun": [
+        0.4,
+        1,
+        -0.15
+      ],
+      "sunPower": 2.6,
+      "fillPower": 0.7,
+      "skyLight": 0.5,
+      "sunColor": "#fffaf2",
+      "bounce": "#9c9a92",
+      "fill": "#d6e4ff"
+    },
+    "plants": {
+      "tree": "#335f2e",
+      "treeLight": "#6f9447",
+      "leaf": "#5f7742",
+      "palm": "#55793c"
+    },
+    "fieldStairs": {
+      "width": 1.2,
+      "rise": 0.25,
+      "cheek": 0.2
+    },
+    "bank": {
+      "walk": 3,
+      "fall": 7,
+      "color": "#8f9a66"
+    },
+    "aisles": {
+      "open": true
+    }
+  }
+}

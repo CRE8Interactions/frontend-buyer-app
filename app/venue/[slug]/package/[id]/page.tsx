@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import PackageDetailClient from "@/components/organisms/PackageDetailClient";
 import { packagePageMetadata } from "@/lib/seo";
+import PackagePage from "../../../../[slug]/PackagePage";
 
 type Props = {
   params: Promise<{ slug: string; id: string }>;
@@ -13,11 +13,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function VenuePackagePage({ params }: Props) {
   const { slug, id } = await params;
-  return (
-    <PackageDetailClient
-      key={id}
-      packageId={id}
-      backHref={`/venue/${slug}/`}
-    />
-  );
+  return <PackagePage id={id} venueSlug={slug} />;
 }

@@ -20,6 +20,8 @@ export type Hit = {
   /** events from the live API: its id, to ask for the price */
   uuid?: string;
   kind: HitKind;
+  /** the team storefront this belongs to (its slug), for a team account's own search */
+  team?: string;
   title: string;
   meta: string;
   href: string;
@@ -57,7 +59,7 @@ const teamEvent = (teamName: string, months: Record<number, string>, e: TeamEven
   return { id: `te-${teamName}-${e.m}-${e.d}-${e.title}`, kind: "Event", title: e.title, meta: `${e.dow}, ${mon} ${e.d} · ${e.venue}`, href: e.href, venueHref: `/venue/${venueSlug(e.venue)}`, day: String(e.d), mon, time: e.time, venue: e.venue, price: e.p, status: e.status, tag: e.sport, art: e.opp ?? art, accent };
 };
 
-const TEAM_EVENTS: Hit[] = Object.values(TEAMS).flatMap((t) => t.events.map((e) => teamEvent(t.name, t.months, e, t.crest, t.color)));
+const TEAM_EVENTS: Hit[] = Object.values(TEAMS).flatMap((t) => t.events.map((e) => ({ ...teamEvent(t.name, t.months, e, t.crest, t.color), team: t.slug })));
 const EVENTS: Hit[] = [...ALL.map(browseEvent), ...TEAM_EVENTS];
 /* a team's next games: its own schedule where it has one (NM State), otherwise the Browse events that name it */
 const gamesFor = (o: Org): Hit[] => (o.href === "/nm-state" ? TEAM_EVENTS : EVENTS.filter((h) => h.title.includes(o.match ?? o.name.split(" ")[0]))).slice(0, 3);
@@ -74,6 +76,24 @@ let live: Index | null = null;
 let liveLoad: Promise<boolean> | null = null;
 let demo: Index | null = null;
 const cur = (): Index => live ?? (demo ??= { teams: TEAMS_HITS, venues: VENUE_HITS, events: EVENTS });
+
+/* One team's slice of the index, for a team account's own search: the team itself, its games (the Browse and storefront ones alike: their address is /e/<slug>/... or /<slug>/...) and the venues they are played at.
+   Memoised per index, so the vocabulary cache below still recognises it between keystrokes. */
+const slices = new WeakMap<Index, Map<string, Index>>();
+const slice = (ix: Index, slug?: string): Index => {
+  if (!slug) return ix;
+  let m = slices.get(ix);
+  if (!m) slices.set(ix, (m = new Map()));
+  let out = m.get(slug);
+  if (!out) {
+    const t = TEAMS[slug];
+    const events = ix.events.filter((h) => h.team === slug || h.href.startsWith(`/e/${slug}/`) || h.href.startsWith(`/${slug}/`) || (!!t && h.id.startsWith(`te-${t.name}-`)));
+    const places = new Set(events.map((e) => e.venue));
+    out = { teams: ix.teams.filter((h) => h.team === slug || h.href === `/${slug}`), venues: ix.venues.filter((v) => places.has(v.title)), events };
+    m.set(slug, out);
+  }
+  return out;
+};
 
 type ApiImg = Parameters<typeof imageUrl>[0];
 type SfEvent = { uuid: string; name: string; start: string; soldOut?: boolean; slug?: string | null; seoUrl?: string; seatmap?: { ga_only?: boolean }; attractions?: { name?: string; primary?: boolean; order?: number; artwork?: ApiImg }[]; venue?: { name?: string; slug?: string; timezone?: string; address?: { city?: string | null; state?: string | null; address_1?: string | null }[] } };
@@ -114,12 +134,14 @@ export function loadLiveIndex(): Promise<boolean> {
             at: +new Date(e.start), ymd: +formatEventWhen(e.start, tz, "YYYYMMDD"), dow: +formatEventWhen(e.start, tz, "d"), city, id: `e-${e.uuid}`, uuid: e.uuid, kind: "Event", title: e.name, meta: `${dow}, ${mon} ${day} · ${venue}`,
             href: eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }), venueHref: `/venue/${e.venue?.slug ?? venueSlug(venue)}`,
             day, mon, time: formatEventWhen(e.start, tz, "h:mm A"), venue, status: e.soldOut ? "Resale only" : "On sale",
-            tag: categoryFor(`${e.name} ${o.name} ${venue}`), art: (away?.artwork ? imageUrl(away.artwork, "") : "") || logo, accent,
+            tag: categoryFor(e.name, `${o.name} ${venue}`), art: (away?.artwork ? imageUrl(away.artwork, "") : "") || logo, accent,
           };
         });
         if (!mine.length) continue; // a team with nothing on sale is not worth a result
+        const slug = Object.values(TEAMS).find((t) => t.slug === o.slug || o.slug.startsWith(`${t.slug}-`) || t.name === o.name.trim())?.slug ?? o.slug; // the storefront's own slug may differ from the key in teams.ts
+        mine.forEach((h) => { h.team = slug; });
         events.push(...mine);
-        teams.push({ id: `t-${o.name.trim()}`, kind: "Team", title: o.name.trim(), meta: `${mine.length} events on sale`, href: `/${o.slug}`, logo, accent, count: mine.length, events: [...mine].sort((a, b) => a.at - b.at).slice(0, 3) });
+        teams.push({ team: slug, id: `t-${o.name.trim()}`, kind: "Team", title: o.name.trim(), meta: `${mine.length} events on sale`, href: `/${o.slug}`, logo, accent, count: mine.length, events: [...mine].sort((a, b) => a.at - b.at).slice(0, 3) });
       }
       if (!events.length) return false;
       events.sort((a, b) => a.at - b.at);
@@ -205,9 +227,9 @@ export const sportsIn = (): { name: string; n: number }[] => {
 };
 
 /* every word typed has to appear somewhere in the row's text, in any order, so "aggies utep" and "utep aggies" find the same game. A city or an address finds its venues and games; a date word narrows to that day; a sport chip narrows the events (not the teams and venues) to that sport. */
-export function searchHits(q: string, sport = "", cap = 5): Groups {
+export function searchHits(q: string, sport = "", cap = 5, scope?: string): Groups {
   const all = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const ix = cur();
+  const ix = slice(cur(), scope);
   const bySport = (h: Hit) => !sport || h.tag === sport;
   if (!all.length) return { teams: ix.teams, venues: ix.venues, events: ix.events.filter(bySport).slice(0, cap) };
   const { test, rest } = dateFilter(all);
@@ -226,8 +248,8 @@ type Vocab = { ix: Index; phrases: Phrase[]; words: Map<string, number> };
 let vocabCache: Vocab | null = null;
 const DATE_PHRASES = ["this weekend", "next weekend", "this week", "next week", "tomorrow", "today", ...WEEKDAY_WORDS, ...MONTH_WORDS];
 
-function vocab(): Vocab {
-  const ix = cur();
+function vocab(scope?: string): Vocab {
+  const ix = slice(cur(), scope);
   if (vocabCache?.ix === ix) return vocabCache;
   const best = new Map<string, Phrase>();
   const add = (text: string | undefined, w: number) => {
@@ -252,9 +274,9 @@ function vocab(): Vocab {
 }
 
 /* what the query would be if finished: the whole phrase it begins ("des mo" to "des moines buccaneers"), else just its last word ("friday nov" to "friday november"). Empty when there is nothing to offer. */
-export function complete(q: string): string {
+export function complete(q: string, scope?: string): string {
   if (q.length < 2 || /^\s/.test(q) || /\s$/.test(q)) return "";
-  const ql = q.toLowerCase(), v = vocab();
+  const ql = q.toLowerCase(), v = vocab(scope);
   let top: Phrase | undefined;
   for (const p of v.phrases) {
     const t = p.text.toLowerCase();
@@ -281,8 +303,8 @@ function edits(a: string, b: string): number {
 }
 
 /* a spelling the index knows, for a query that found nothing: each word that is not the start of anything known is swapped for the nearest known word (one slip for four letters, two from five up). Empty when nothing is close. */
-export function didYouMean(q: string): string {
-  const v = vocab();
+export function didYouMean(q: string, scope?: string): string {
+  const v = vocab(scope);
   let changed = false;
   const out = q.trim().split(/\s+/).map((t) => {
     const tl = t.toLowerCase();

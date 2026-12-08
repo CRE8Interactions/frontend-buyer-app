@@ -1,15 +1,34 @@
 import { notFound } from "next/navigation";
-import type { Metadata } from "next";
-import MarketingPage from "@/components/templates/MarketingPage";
-import PageHero from "@/components/organisms/PageHero";
-import Section from "@/components/molecules/Section";
-import SectionHeader from "@/components/molecules/SectionHeader";
-import CtaPanel from "@/components/molecules/CtaPanel";
-import Eyebrow from "@/components/atoms/Eyebrow";
-import Reveal from "@/components/atoms/Reveal";
-import { ArrowRight } from "@/components/atoms/icons";
-import { STUDIES, getStudy, type Block } from "../cases";
+import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import Nav from "../../concept/Nav";
+import Footer from "../../concept/Footer";
+import Reveal from "../../concept/Reveal";
+import TextReveal from "../../concept/TextReveal";
+import Stories from "../../concept/Stories";
+import CubesCta from "../../concept/CubesCta";
+import { CSS } from "../../concept/styles";
+import ThemeInit from "../../our-story/ThemeInit";
+import Button from "@/components/atoms/Button";
+import { STUDIES, getStudy, type IconKey } from "../cases";
+import { CS_CSS } from "../styles";
+import CountUp from "../CountUp";
+import Thread from "../Thread";
 import { fitBrandedTitle, pageMetadata } from "@/lib/seo";
+
+/* /case-study/[slug] is set in the landing page's own language: the same hero card, the pinned text that lights up as you scroll, the dark
+   results card, the sticky list of reasons, the photo stories, the big quote stage and the cube closing. Nothing here is invented layout;
+   the page only supplies the study's words in that order. Its few extra rules live in ../styles.ts. */
+const sans = Geist({ subsets: ["latin"], display: "swap" });
+const mono = Geist_Mono({ subsets: ["latin"], display: "swap" });
+
+/* the browser bar takes the page's top colour in each scheme */
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0B0C" },
+  ],
+};
 
 export function generateStaticParams() {
   return STUDIES.map((s) => ({ slug: s.slug }));
@@ -37,208 +56,285 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   });
 }
 
-function OutcomeSection({ block }: { block: Block }) {
-  return (
-    <Section overflowHidden={false}>
-      <Reveal>
-        <SectionHeader eyebrow={block.eyebrow} title={block.title} titleMax="680px" lede={block.sub} ledeMax="640px" />
-      </Reveal>
-      <div className="mt-12 grid gap-4 md:grid-cols-3">
-        {block.items.map((it, i) => (
-          <Reveal key={it.t} delay={i * 70} className="card p-7">
-            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/12 text-[22px]">{it.icon}</span>
-            <h3 className="mt-5 text-[18px] font-semibold tracking-tight text-white">{it.t}</h3>
-            <p className="mt-2 text-[14px] leading-relaxed text-ink2">{it.d}</p>
-          </Reveal>
-        ))}
-      </div>
-    </Section>
-  );
-}
+const Arrow = () => (
+  <svg aria-hidden viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+);
+
+const pad = (n: number) => String(n + 1).padStart(2, "0");
+
+/* number of lights in the hero chip's orbiting trail, the same chip the landing hero wears */
+const TRAIL = 150;
+
+/* the small label above each outcome card, from the kind of result it is */
+const KIND: Record<IconKey, string> = { bolt: "Speed", ticket: "Fans", trend: "Revenue", money: "Revenue", chart: "Data", phone: "Mobile" };
+
+/* the same one-line results the landing page's story cards carry, so a card reads the same on both pages */
+const CARD: Record<string, { org: string; r: string; b: number }> = {
+  "niagara-icedogs": { org: "Niagara IceDogs · OHL", r: "90% faster season-ticket exchanges for staff and fans.", b: 1 },
+  "des-moines-buccaneers": { org: "Des Moines Buccaneers · USHL", r: "Group sales reinvented with self-serve seat selection.", b: 1 },
+  "nm-state": { org: "NM State Athletics · Conference USA", r: "From paper tickets to fully digital entry across all athletics.", b: 1.18 },
+};
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const s = getStudy(slug);
   if (!s) notFound();
 
+  /* the pinned text: the intro, then the study's headline claim with its last words lit green */
+  const claim = `${s.challengeTitle}.`;
+  const cw = claim.split(" ");
+  const accent = cw.slice(cw.length >= 5 ? -2 : -1).join(" ");
+
+  const ctaWords = s.cta.title.split(" ");
+  const lead = ctaWords.slice(0, -2).join(" ");
+  const tail = ctaWords.slice(-2).join(" ");
+
+  const others = STUDIES.filter((x) => x.slug !== s.slug).map((o) => ({
+    slug: o.slug,
+    org: CARD[o.slug]?.org ?? o.team,
+    r: CARD[o.slug]?.r ?? o.title,
+    img: o.img,
+    logo: o.logo,
+    b: CARD[o.slug]?.b ?? 1,
+  }));
+
+  const quotes = s.quotes.map((q) => {
+    const at = q.q.indexOf(q.hl);
+    return { name: q.name, img: q.photo, role: q.role, pre: q.q.slice(0, at), hl: q.hl, post: q.q.slice(at + q.hl.length), own: /blocktickets/i.test(q.role) };
+  });
+
   return (
-    <MarketingPage>
-      {/* ===== HERO ===== */}
-      <PageHero
-        img={s.img}
-        wash={0.46}
-        radial="ellipse 80% 75% at 30% 74%"
-        radialOpacity={0.5}
-        fadeMid="50%"
-        fadeEnd="96%"
-        className="flex min-h-[640px] flex-col overflow-hidden lg:min-h-[700px]"
-      >
-        <div className="container-x flex flex-1 flex-col pt-28 pb-14 lg:pt-32">
-          <a href="/#previews" className="inline-flex items-center gap-2 text-[13px] font-semibold text-white/85 transition-colors hover:text-white [text-shadow:0_1px_12px_rgba(0,0,0,0.85)]">
-            <span className="rotate-180"><ArrowRight className="h-4 w-4" /></span> Case studies
-          </a>
+    <div className={`n cs-page ${sans.className}`} style={{ ["--font-mono-n" as string]: mono.style.fontFamily }}>
+      <style dangerouslySetInnerHTML={{ __html: CSS + CS_CSS }} />
+      <ThemeInit />
+      <Nav />
 
-          {/* content bottom-anchored so every hero is the same height */}
-          <div className="mt-auto pt-12">
-            <div className="flex items-end justify-between gap-8">
+      <main>
+        {/* HERO: the landing's hero card, with the team's mark given real size */}
+        <section className="n-hero">
+          <div className="n-hero-card" data-nav-surface="dark">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={s.img} alt="" decoding="async" fetchPriority="high" />
+            <div className="n-hero-shade" />
+            <div className="n-hero-body">
               <Reveal>
-                <Eyebrow className="text-white/80 [text-shadow:0_1px_12px_rgba(0,0,0,0.8)]">{s.eyebrow}</Eyebrow>
-                <h1 className="mt-4 max-w-[820px] text-[clamp(36px,5.4vw,68px)] font-semibold leading-[1.04] tracking-[-0.025em] text-white [text-shadow:0_2px_24px_rgba(0,0,0,0.5)]">{s.title}</h1>
-                <p className="mt-6 max-w-[600px] text-[clamp(15px,1.5vw,18px)] leading-relaxed text-white/85 [text-shadow:0_1px_14px_rgba(0,0,0,0.7)]">{s.sub}</p>
+                <span className="cs-logo">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={s.logo} alt={s.team} />
+                </span>
+                <p className="n-chip">
+                  <span className="n-trail" aria-hidden style={{ ["--lag" as string]: `${((0.75 * 7.5) / TRAIL).toFixed(4)}s` }}>
+                    {Array.from({ length: TRAIL }, (_, n) => TRAIL - 1 - n).map((k) => (
+                      <i key={k} style={{ ["--k" as string]: k, ["--o" as string]: Math.pow(1 - k / TRAIL, 1.9).toFixed(3), ["--s" as string]: `${(7 - 5.4 * Math.pow(k / TRAIL, 0.85)).toFixed(2)}px`, ["--c" as string]: k < 5 ? "236,255,222" : "166,231,115" }} />
+                    ))}
+                  </span>
+                  {s.eyebrow}
+                </p>
+                <h1 className="n-h1 cs-h1">{s.title}</h1>
               </Reveal>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={s.logo} alt={s.team} className="mb-1 hidden h-16 w-auto max-w-[180px] object-contain drop-shadow-lg lg:block" />
+              <Reveal delay={120} className="n-hero-copy">
+                <p>{s.sub}</p>
+                <div className="n-row">
+                  <Button href="/sell-with-us">Schedule a discovery call <Arrow /></Button>
+                  <Button href="#story" variant="glass">Read the story</Button>
+                </div>
+              </Reveal>
             </div>
-
-            <div className="mt-9 flex flex-wrap items-end gap-x-12 gap-y-5 border-t border-white/10 pt-7">
+            <dl className="cs-stock">
               {s.meta.map((m) => (
                 <div key={m.k}>
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink2">{m.k}</div>
-                  <div className="mt-1 text-[15px] font-medium text-white">{m.v}</div>
+                  <dt>{m.k}</dt>
+                  <dd>{m.v}</dd>
                 </div>
               ))}
-              {s.metrics?.map((m) => (
-                <div key={m.label} className="max-w-[260px] sm:ml-auto">
-                  <div className="text-[clamp(28px,3vw,40px)] font-semibold leading-none tracking-[-0.03em] text-primary">{m.val}</div>
-                  <div className="mt-2 text-[12px] leading-relaxed text-ink2">{m.label}</div>
-                </div>
-              ))}
-            </div>
+            </dl>
           </div>
-        </div>
-      </PageHero>
+        </section>
 
-      {/* ===== CHALLENGE → SOLUTION ===== */}
-      <Section overflowHidden={false}>
-        <Reveal>
-          <SectionHeader eyebrow="Challenge → Solution" title={s.challengeTitle} titleMax="680px" lede={s.challengeIntro} ledeMax="640px" />
-        </Reveal>
-        <div className="mt-12 space-y-4">
-          {s.beforeAfter.map((p, i) => (
-            <Reveal key={i} delay={i * 50} className="grid gap-4 md:grid-cols-[1fr_auto_1fr] md:items-center">
-              <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-6">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink2">Before</span>
-                <h3 className="mt-3 text-[18px] font-semibold tracking-tight text-white">{p.before.t}</h3>
-                <p className="mt-2 text-[14px] leading-relaxed text-ink2">{p.before.d}</p>
-              </div>
-              <div className="mx-auto hidden h-9 w-9 items-center justify-center rounded-full bg-primary/15 text-primary md:flex">
-                <ArrowRight className="h-4 w-4" />
-              </div>
-              <div className="rounded-2xl border border-primary/30 bg-primary/[0.06] p-6">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">After</span>
-                <h3 className="mt-3 text-[18px] font-semibold tracking-tight text-white">{p.after.t}</h3>
-                <p className="mt-2 text-[14px] leading-relaxed text-ink2">{p.after.d}</p>
+        {/* THE CHALLENGE: pinned text that lights up word by word as you scroll */}
+        <section id="story" data-chapter="The challenge" className="n-sec n-fb">
+          <Reveal className="n-card n-pt">
+            <TextReveal pill="The challenge" accent={accent} paras={[s.challengeIntro, claim]} />
+          </Reveal>
+        </section>
+
+        {/* THE RESULT: the landing's dark results card */}
+        {s.metrics && (
+          <section data-chapter="The result" className="n-outsec">
+            <Reveal className="n-card n-card-dark n-out">
+              <div className="n-wrap n-wrap-flush">
+                <div className="n-out-head">
+                  <div>
+                    <h2 className="n-h2" style={{ maxWidth: "16ch" }}>The result, in numbers</h2>
+                  </div>
+                  <span className="cs-logo cs-logo-s">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={s.logo} alt="" />
+                  </span>
+                </div>
+                <div className="cs-res" data-n={s.metrics.length}>
+                  {s.metrics.map((m) => (
+                    <div key={m.label} className="cs-rc">
+                      <CountUp value={m.val} className="cs-rnum" />
+                      <p>{m.label}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
             </Reveal>
-          ))}
-        </div>
-      </Section>
-
-      {/* ===== FANS (optional) ===== */}
-      {s.fans && <OutcomeSection block={s.fans} />}
-
-      {/* ===== WHY (NM State) or OUTCOME ===== */}
-      {s.why ? (
-        <Section overflowHidden={false}>
-          <Reveal>
-            <SectionHeader eyebrow="Why Blocktickets" title={s.why.title} titleMax="680px" lede={s.why.intro} ledeMax="640px" />
-          </Reveal>
-          <div className="mt-12 space-y-4">
-            {s.why.items.map((it) => (
-              <Reveal key={it.n} className="card grid gap-5 p-7 md:grid-cols-[auto_1fr_auto] md:items-center md:p-8">
-                <span className="text-[20px] font-semibold tabular-nums text-primary">{it.n}</span>
-                <div>
-                  <h3 className="text-[20px] font-semibold tracking-tight text-white">{it.t}</h3>
-                  <p className="mt-2 max-w-[640px] text-[14px] leading-relaxed text-ink2">{it.d}</p>
-                </div>
-                <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.1em]">
-                  <span className="rounded-full border border-white/10 px-3 py-1 text-ink2">{it.from}</span>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-primary" />
-                  <span className="rounded-full bg-primary/15 px-3 py-1 text-primary">{it.to}</span>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </Section>
-      ) : (
-        <OutcomeSection block={s.outcome} />
-      )}
-
-      {/* ===== QUOTES ===== */}
-      <Section overflowHidden={false}>
-        {s.quotes.length > 1 ? (
-          <div className="mx-auto grid max-w-[1000px] gap-5 md:grid-cols-2">
-            {s.quotes.map((q) => (
-              <Reveal key={q.name} className="card flex h-full flex-col p-8 lg:p-9">
-                <svg viewBox="0 0 32 24" className="h-7 w-7 text-primary" fill="currentColor" aria-hidden>
-                  <path d="M0 24V12.8C0 5.73 4.8 1.07 13.6 0l1.2 4.27c-4.27 1.06-6.4 3.46-6.93 6.66H13.6V24H0Zm17.6 0V12.8C17.6 5.73 22.4 1.07 31.2 0l1.2 4.27c-4.27 1.06-6.4 3.46-6.93 6.66H31.2V24H17.6Z" />
-                </svg>
-                <blockquote className="mt-5 flex-1 text-[clamp(16px,1.5vw,19px)] font-medium leading-relaxed text-white/90">
-                  {q.q}
-                </blockquote>
-                <div className="mt-7 flex items-center gap-3.5 border-t border-white/10 pt-6">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-[14px] font-semibold text-primary-foreground">
-                    {q.name.split(" ").slice(0, 2).map((w) => w[0]).join("")}
-                  </span>
-                  <div>
-                    <div className="text-[14px] font-semibold text-white">{q.name}</div>
-                    <div className="text-[12px] leading-snug text-ink2">{q.role}</div>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        ) : (
-          <div className="mx-auto max-w-[860px] text-center">
-            {s.quotes.map((q) => (
-              <Reveal key={q.name}>
-                <blockquote className="mx-auto max-w-[760px] text-[clamp(20px,2.4vw,30px)] font-medium leading-snug tracking-tight text-white">
-                  &ldquo;{q.q}&rdquo;
-                </blockquote>
-                <p className="mt-6 text-[14px]">
-                  <span className="font-semibold text-white">{q.name}</span>
-                  <span className="text-ink2"> · {q.role}</span>
-                </p>
-              </Reveal>
-            ))}
-          </div>
+          </section>
         )}
-      </Section>
 
-      {/* ===== ROLLOUT (NM State) ===== */}
-      {s.rollout && (
-        <Section overflowHidden={false}>
-          <Reveal>
-            <SectionHeader eyebrow="Rollout" title={s.rollout.title} titleMax="680px" lede={s.rollout.intro} ledeMax="640px" />
-          </Reveal>
-          <ol className="relative mt-14 max-w-3xl">
-            <span className="pointer-events-none absolute bottom-0 left-4 top-2 w-px -translate-x-1/2 bg-gradient-to-b from-primary/50 via-white/10 to-transparent" />
-            {s.rollout.items.map((it, i) => (
-              <Reveal key={it.when} delay={i * 50} as="li" className="relative grid grid-cols-[auto_1fr] gap-x-6 pb-10 last:pb-0">
-                <span className="relative z-10 mt-1 flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-[12px] font-semibold tabular-nums text-primary">{i + 1}</span>
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">{it.when}</div>
-                  <h3 className="mt-1 text-[19px] font-semibold tracking-tight text-white">{it.t}</h3>
-                  <p className="mt-2 max-w-[560px] text-[14px] leading-relaxed text-ink2">{it.d}</p>
-                </div>
+        {/* BEFORE AND AFTER: the landing's sticky heading beside a list of cards */}
+        <section data-chapter="Then and now" className="n-sec">
+          <div className="n-wrap n-sw">
+            <Reveal>
+              <h2 className="n-h2">What changed for {s.team}</h2>
+              <p className="n-lede" style={{ marginTop: 20, maxWidth: "30ch" }}>Where they started, and what replaced it.</p>
+            </Reveal>
+            <ol className="n-sw-list">
+              {s.beforeAfter.map((p, i) => (
+                <Reveal as="li" key={p.after.t} delay={i * 60} className="cs-ba">
+                  <span className="n-mono">{pad(i)}</span>
+                  <div className="cs-was">
+                    <span className="cs-tag">Before</span>
+                    <h3><s>{p.before.t}</s></h3>
+                    <p>{p.before.d}</p>
+                  </div>
+                  <div className="cs-now">
+                    <span className="cs-tag cs-tag-now"><i aria-hidden />With Blocktickets</span>
+                    <h3>{p.after.t}</h3>
+                    <p>{p.after.d}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* FANS (NM State): bento cards */}
+        {s.fans && (
+          <section data-chapter="Fans" className="n-sec" style={{ paddingTop: 0 }}>
+            <div className="n-wrap">
+              <Reveal className="n-head">
+                <h2 className="n-h2">{s.fans.title}</h2>
+                <p className="n-lede">{s.fans.sub}</p>
               </Reveal>
-            ))}
-          </ol>
-        </Section>
-      )}
+              <div className="n-bento">
+                {s.fans.items.map((it, i) => (
+                  <Reveal key={it.t} delay={i * 80} className="n-card n-c2">
+                    <span className="n-mono cs-step">{pad(i)}</span>
+                    <h3>{it.t}</h3>
+                    <p>{it.d}</p>
+                  </Reveal>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
-      {/* ===== CTA ===== */}
-      <Section overflowHidden={false} pad="py-20 lg:py-28">
-        <CtaPanel
-          size="md"
-          tint="radial"
-          note={s.cta.note}
-          eyebrow={s.cta.eyebrow}
-          title={s.cta.title}
-          sub={s.cta.sub}
-          action={{ href: "/sell", label: "Schedule a discovery call" }}
-        />
-      </Section>
-    </MarketingPage>
+        {/* WHY (NM State): three columns in a dark card, the lead words bright */}
+        {s.why && (
+          <section data-chapter="Why Blocktickets" className="n-outsec">
+            <Reveal className="n-card n-card-dark n-out">
+              <div className="n-wrap n-wrap-flush">
+                <div className="n-out-head">
+                  <div>
+                    <h2 className="n-h2" style={{ maxWidth: "16ch" }}>{s.why.title}</h2>
+                  </div>
+                  <p className="n-out-note">{s.why.intro}</p>
+                </div>
+                <ol className="cs-cols">
+                  {s.why.items.map((it) => {
+                    const cut = it.t.indexOf(",");
+                    const head = cut > 0 ? it.t.slice(0, cut) : it.t;
+                    const rest = cut > 0 ? it.t.slice(cut) : "";
+                    return (
+                      <li key={it.n}>
+                        <span className="n-mono">{it.n}</span>
+                        <h3><b>{head}</b><span>{rest}</span></h3>
+                        <p>{it.d}</p>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            </Reveal>
+          </section>
+        )}
+
+        {/* OUTCOME (the other studies): bento cards */}
+        {!s.why && s.outcome.items.length > 0 && (
+          <section data-chapter="The outcome" className="n-sec" style={{ paddingTop: 0 }}>
+            <div className="n-wrap">
+              <Reveal className="n-head">
+                <h2 className="n-h2">{s.outcome.title}</h2>
+                <p className="n-lede">{s.outcome.sub}</p>
+              </Reveal>
+              <div className="n-bento">
+                {s.outcome.items.map((it, i) => (
+                  <Reveal key={it.t} delay={i * 80} className={`n-card n-c2${i === 0 ? " n-card-dark" : ""}`}>
+                    <p className="n-k">{KIND[it.icon]}</p>
+                    <h3>{it.t}</h3>
+                    <p>{it.d}</p>
+                  </Reveal>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* VOICES: the partners' quotes as a chat thread */}
+        <section data-chapter="Voices" className="n-sec" style={{ paddingTop: 48 }}>
+          <div className="n-wrap">
+            <Thread items={quotes} team={s.team} />
+          </div>
+        </section>
+
+        {/* ROLLOUT (NM State): the same sticky list */}
+        {s.rollout && (
+          <section data-chapter="Rollout" className="n-sec" style={{ paddingTop: 0 }}>
+            <div className="n-wrap n-sw">
+              <Reveal>
+                <h2 className="n-h2">{s.rollout.title}</h2>
+                <p className="n-lede" style={{ marginTop: 20, maxWidth: "30ch" }}>{s.rollout.intro}</p>
+              </Reveal>
+              <ol className="n-sw-list">
+                {s.rollout.items.map((it, i) => (
+                  <Reveal as="li" key={it.when} delay={i * 60}>
+                    <span className="n-mono">{it.when}</span>
+                    <h3>{it.t}</h3>
+                    <p>{it.d}</p>
+                  </Reveal>
+                ))}
+              </ol>
+            </div>
+          </section>
+        )}
+
+        {/* MORE STORIES: the landing's photo cards, the team's mark large on each */}
+        <section data-chapter="Stories" className="n-sec cs-more" style={{ paddingTop: 0 }}>
+          <div className="n-wrap">
+            <Reveal className="n-head">
+              <h2 className="n-h2">More teams, more game days</h2>
+            </Reveal>
+            <Stories items={others} />
+          </div>
+        </section>
+
+        {/* LET'S TALK: the landing's cube closing */}
+        <section id="demo" data-chapter="Let’s talk" className="n-final">
+          <CubesCta>
+            <Reveal className="cb-copy">
+              <h2>{lead}{lead && " "}<span>{tail}</span></h2>
+              <p>{s.cta.sub}</p>
+              <Button href="/sell-with-us">Schedule a discovery call <Arrow /></Button>
+            </Reveal>
+          </CubesCta>
+        </section>
+      </main>
+
+      <Footer />
+    </div>
   );
 }

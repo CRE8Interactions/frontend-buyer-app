@@ -19,7 +19,7 @@ export default function ThemeSwitch() {
   }, []);
   return (
     <Tabs value={dark ? "dark" : "light"} onValueChange={(v) => { document.documentElement.dataset.nt = v; try { localStorage.setItem("concept-theme", v); } catch { /* storage blocked: the choice lasts for this visit */ } }}>
-      <TabsList size="md" variant="soft" aria-label="Colour mode">
+      <TabsList size="md" variant="soft" aria-label="Color mode">
         <TabsTrigger value="light" iconOnly aria-label="Light mode"><Sun weight="bold" /></TabsTrigger>
         <TabsTrigger value="dark" iconOnly aria-label="Dark mode"><Moon weight="bold" /></TabsTrigger>
       </TabsList>

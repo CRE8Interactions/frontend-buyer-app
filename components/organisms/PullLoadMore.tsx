@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { animate, AnimatePresence, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "framer-motion";
 import { ArrowUp } from "@phosphor-icons/react";
-import { Spinner } from "@/components/ui/spinner";
+import { Loader } from "@/components/ui/loader";
 
 /**
  * Pull to load more, in place of a "Show more" button, for any list that grows (wallet, browse, team and venue pages).
@@ -113,7 +113,7 @@ export function PullLoadMore({ remaining, step, onMore, noun }: PullLoadMoreProp
           <AnimatePresence mode="popLayout" initial={false}>
             {busy ? (
               <motion.span key="spin" initial={reduce ? false : { scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }} transition={POP}>
-                <Spinner className="size-4" />
+                <Loader state="breathing" size="sm" label="Loading more" />
               </motion.span>
             ) : (
               <motion.span key="arrow" style={{ y: arrowY, rotate: arrowTurn }} initial={false} exit={{ scale: 0.4, opacity: 0 }} transition={{ duration: 0.12 }}>

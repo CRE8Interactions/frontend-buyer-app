@@ -5,6 +5,9 @@ import {validateTables} from './table-seating.js';
 /** @typedef {import('./model').Seat} Seat */
 export const isUUID = (/** @type {string} */ value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 export const newId = () => crypto.randomUUID();
+/** Ids are opaque strings. Venues made in the editor carry UUIDs, but a venue may bring its own (S-101-A-12, 88231, a ticketing system's key); whatever it brings is
+ * kept as it is, because inventory, orders and tickets are keyed by it. Allowed: 1 to 128 of letters, digits and _ . : ~ @ + / -. Never a name that is special on an object. */
+export const isValidId = (/** @type {unknown} */ value) => typeof value === 'string' && /^[A-Za-z0-9_.:~@+/-]{1,128}$/.test(value) && !['__proto__', 'constructor', 'prototype'].includes(value);
 /** @returns {VenueMap} */
 export function createVenueMap(name = 'Untitled venue') {
   return { version: 3, id: newId(), name, activeVariant: newId(), focalPoint: {x: 0, y: 0},
@@ -16,7 +19,7 @@ export function allSeats(map) { return Object.values(map.sections).flatMap(s => 
 export function validateVenueMap(map) {
   const fail = (/** @type {string} */ s) => { throw Error(`Invalid venue map: ${s}`); };
   const ids = new Set();
-  const id = (/** @type {string} */ value) => { if (!isUUID(value) || ids.has(value)) fail('missing, invalid or duplicate UUID'); ids.add(value); };
+  const id = (/** @type {string} */ value) => { if (!isValidId(value) || ids.has(value)) fail(`missing, invalid or duplicate id${typeof value === 'string' ? ' "' + value.slice(0, 40) + '"' : ''}`); ids.add(value); };
   const finite = (/** @type {number} */ n) => typeof n === 'number' && Number.isFinite(n);
   const point = (/** @type {import('./model').Point} */ p) => p && finite(p.x) && finite(p.y);
   const polygon = (/** @type {import('./model').Point[]} */ p) => Array.isArray(p) && p.length >= 3 && p.every(point) && Math.abs(p.reduce((a,v,i)=>{const w=p[(i+1)%p.length];return a+v.x*w.y-w.x*v.y;},0)) > 1e-10;

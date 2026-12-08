@@ -2,16 +2,14 @@
 
 import { useEffect } from "react";
 
-/* The count-up figures are CSS animations of a registered custom property (--v, --aiv-p, --aiv-d) shown through
+/* The count-up figures are CSS animations of a registered custom property (--v) shown through
    counter(). Safari on phones does not repaint ::after text while such a property animates, so the figure sat at
    zero and then jumped. This reads the live animated value while a figure is on screen and writes it as real text;
    the ::after fallback is switched off once this has mounted. Timing, triggers and easing stay in CSS. */
-const SEL = ".en-n, .aiv-dnum, .aiv-pnum";
+const SEL = ".en-n";
 
 function read(el: HTMLElement): string {
   const cs = getComputedStyle(el);
-  if (el.classList.contains("aiv-dnum")) return `${parseInt(cs.getPropertyValue("--aiv-d")) || 0}%`;
-  if (el.classList.contains("aiv-pnum")) return `${parseInt(cs.getPropertyValue("--aiv-p")) || 0}`;
   const v = parseInt(cs.getPropertyValue("--v")) || 0;
   return el.classList.contains("en-d") ? `${Math.floor(v / 10)}.${v % 10}` : `${v}`;
 }

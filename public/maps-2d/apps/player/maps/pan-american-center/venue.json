@@ -1,0 +1,19 @@
+{
+  "format": "seatmap-venue",
+  "version": 1,
+  "slug": "pan-american-center",
+  "mapId": "34abf778-6010-4365-9f99-e6a0093950f9",
+  "name": "Pan American Center",
+  "files": {
+    "map": "venue-map.json",
+    "sectionNames": "section-names.json",
+    "manifest": "manifest.json",
+    "artBaked": "venue-art.json",
+    "artBin": "venue-art.bin",
+    "mapPack": "venue-map.pack.json"
+  },
+  "view2d": {
+    "currency": "CAD"
+  },
+  "view3d": {}
+}

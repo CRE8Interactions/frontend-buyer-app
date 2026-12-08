@@ -26,7 +26,7 @@ const GREEN = "#2f8f4e";
 const GREEN_BG = "#e7f5ec";
 const DANGER = "#c2394a";
 const SOFT = "#f7e9ef";
-const LOGO = "/nmstate/nmstate-logo-nowordmark.png";
+const LOGO = "/clients/nmstate.png";
 const SEATMAP_THUMB = "/nmstate/seatmap-thumb.svg";
 
 const card: React.CSSProperties = {
@@ -708,7 +708,7 @@ export default function SeasonTickets({ initialScreen = "events" }: { initialScr
 
   /* ---------- giving ---------- */
   const givingStats = isHolder
-    ? [{ k: "This year", v: "$3,600" }, { k: "Level", v: "Silver Aggie" }, { k: "Priority points", v: "1,240" }]
+    ? [{ k: "This year", v: "$3,600" }, { k: "Level", v: "Aggie Booster" }, { k: "Priority points", v: "1,240" }]
     : [{ k: "This year", v: "$0" }, { k: "Level", v: "Not enrolled" }, { k: "Priority points", v: "0" }];
   const gifts = isHolder ? [
     { fund: "Aggie Club — Annual Fund", date: "Jun 12, 2026", who: "Myself", amt: "$2,500" },

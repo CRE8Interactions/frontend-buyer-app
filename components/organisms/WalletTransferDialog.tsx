@@ -20,6 +20,8 @@ import { Avatar, AvatarFallback, AvatarMarble } from "@/components/ui/avatar";
 import { Collapse, FlowContext, FlowShell, HandOff, RecipientBubble, SeatPicker, StubCard, Terms, Tracker, splitSeat } from "@/components/organisms/WalletFlow";
 import { demoLog, ticketsFor, type WalletEvent } from "@/lib/walletDemo";
 import { transferOutcome, type TransferKind } from "@/lib/walletUtils";
+import { failure, live, sendTransfer } from "@/lib/walletLive";
+import { canAutoFocus } from "@/lib/autofocus";
 
 const initialsOf = (n: string) => (n.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("") || "?").toUpperCase();
 
@@ -73,7 +75,16 @@ export default function WalletTransferDialog({
     setStep(3);
   };
   const send = () => {
+    if (live.on && !event) { setError("Sending a whole package or pass isn’t available online yet."); hold.set(0); setStep(2); return; }
     setBusy(true);
+    if (live.on && event) {
+      /* signed in: the real transfer */
+      sendTransfer(event, sel, to).then(
+        () => { setBusy(false); onSent(sel.map((n) => ({ to: to.trim(), seat: ticketsFor(event).find((k) => k.no === n)?.seat ?? n }))); setStep(4); },
+        (e) => { setBusy(false); setError(failure(e, "We couldn't transfer those tickets. Please try again.")); hold.set(0); setStep(2); },
+      );
+      return;
+    }
     setTimeout(() => {
       setBusy(false);
       const err = transferOutcome(to, ownEmail, kind);
@@ -119,7 +130,7 @@ export default function WalletTransferDialog({
           {error && <Alert variant="danger"><AlertIndicator /><AlertContent><AlertDescription>{error}</AlertDescription></AlertContent></Alert>}
           <Field>
             <FieldLabel htmlFor="tf-to">Their email</FieldLabel>
-            <Input id="tf-to" type="email" autoFocus size="lg" value={to} aria-invalid={!!show} placeholder="friend@email.com" autoCapitalize="none" autoCorrect="off" enterKeyHint="next"
+            <Input id="tf-to" type="email" autoFocus={canAutoFocus()} size="lg" value={to} aria-invalid={!!show} placeholder="friend@email.com" autoCapitalize="none" autoCorrect="off" enterKeyHint="next"
               onChange={(e) => { setTo(e.target.value); setError(null); }} onBlur={() => to && setTouched(true)}
               onKeyDown={(e) => e.key === "Enter" && next()} />
             <FieldError isVisible={!!show}>{show}</FieldError>

@@ -8,7 +8,9 @@ const DEMO = process.env.NEXT_PUBLIC_DEMO === "true";
 
 /** In the browser, a hosted preview can send its calls through this app's own server (/api/proxy) instead of straight to the backend, which refuses some browser
  *  calls from addresses it does not know (CORS). The server side always calls the backend directly. Off unless NEXT_PUBLIC_API_PROXY is set. */
-const BASE_URL = typeof window !== "undefined" && process.env.NEXT_PUBLIC_API_PROXY ? process.env.NEXT_PUBLIC_API_PROXY : process.env.NEXT_PUBLIC_API;
+/* a Vercel preview address (*.vercel.app) is never one the backend knows, so there the relay is used even if the variable was forgotten at deploy time */
+const onPreviewHost = typeof window !== "undefined" && /\.vercel\.app$/.test(window.location.hostname);
+const BASE_URL = typeof window !== "undefined" && (process.env.NEXT_PUBLIC_API_PROXY || onPreviewHost) ? process.env.NEXT_PUBLIC_API_PROXY || "/api/proxy" : process.env.NEXT_PUBLIC_API;
 
 const instance = axios.create({
   baseURL: BASE_URL,
@@ -146,10 +148,25 @@ export const confirmLandingPageDonation = (paymentIntentId: string) =>
 
 export const getCategories = () => instance.get("/categories");
 
-export const getVenues = () => instance.get("/venues/find-on-sale");
+/** The public lists are asked for by several parts of one page (the hero, the lists, the search). In the browser they share one call, and a repeat within a minute reuses it,
+ *  so a phone makes each of these requests once, not two or three times. A failed call is forgotten at once. The server side never caches. */
+const shared = new Map<string, { at: number; p: Promise<AxiosResponse> }>();
+function once(key: string, call: () => Promise<AxiosResponse>, ttl = 60_000) {
+  if (typeof window === "undefined") return call();
+  const hit = shared.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.p;
+  const p = call();
+  shared.set(key, { at: Date.now(), p });
+  p.catch(() => { if (shared.get(key)?.p === p) shared.delete(key); });
+  return p;
+}
+
+export const getAllVenues = () => once("venues-all", () => instance.get("/venues?pagination[pageSize]=100&sort=name"));
+
+export const getVenues = () => once("venues", () => instance.get("/venues/find-on-sale"));
 
 export const getOrganizationsOnSale = () =>
-  instance.get("/organizations/on-sale");
+  once("organizations", () => instance.get("/organizations/on-sale"));
 
 export const getGuestPasses = (eventId: string, phoneNumber: string) =>
   instance.get(
@@ -166,9 +183,9 @@ export const getVenueUpcomingEvents = (id: string | number) =>
   instance.get(`/venues/${id}/upcoming-events`);
 
 export const getOrganizationStorefront = (slug: string) =>
-  instance.get(`/organizations/storefront/${slug}`);
+  once(`storefront:${slug}`, () => instance.get(`/organizations/storefront/${slug}`));
 
-export const getEvents = () => instance.get(`/events/on-sale`);
+export const getEvents = () => once("events", () => instance.get(`/events/on-sale`));
 
 export const getTaxRates = (city: string, state: string) =>
   instance.get(`organizations/tax-rates?city=${city}&state=${state}`);

@@ -10,7 +10,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Ring } from "@/components/atoms/spinners";
+import { Spinner } from "@/components/ui/spinner";
 
 const NAVY = "var(--paper)";
 
@@ -285,7 +285,7 @@ export default function PremiumTicketing({ data: d }: { data: TicketingData }) {
     setHolding(true);
     holdTimer.current = setTimeout(() => { setHolding(false); setGaSheet(false); setScreen("checkout"); }, 700);
   };
-  const btnRing = <Ring size={18} color="#fff" trackColor="rgba(255,255,255,0.35)" strokeWidth={2.5} />;
+  const btnRing = <Spinner state="connecting" />;
   const holdKids = holding ? (<>{btnRing}Holding seats…</>) : "Checkout";
 
   const card: React.CSSProperties = { background: "#fff", border: "1px solid color-mix(in srgb, var(--paper) 10%, transparent)", boxShadow: "0 1px 2px color-mix(in srgb, var(--paper) 5%, transparent)" };
@@ -1395,9 +1395,9 @@ export const NM_STATE_DATA: TicketingData = {
   venueAddress: "1810 E University Ave, Las Cruces, NM 88003",
   venueCityState: "Las Cruces, NM",
   mapsQuery: "Aggie Memorial Stadium Las Cruces NM",
-  logoSrc: "/nmstate/nmstate-logo-nowordmark.png",
+  logoSrc: "/clients/nmstate.png",
   orgLabel: "New Mexico State Athletics",
-  providerLabel: "Official ticketing marketplace for New Mexico State venues",
+  providerLabel: "Official ticketing marketplace for New Mexico State",
   aboutText:
     "The Aggies host the Lobos for the 111th Rio Grande Rivalry under the lights at Aggie Memorial Stadium. Gates open 60 minutes before kickoff with the Pride of New Mexico band pregame show on the north plaza, and the first 5,000 fans through the gates receive a commemorative rally towel.",
   homeLabel: "New Mexico State",

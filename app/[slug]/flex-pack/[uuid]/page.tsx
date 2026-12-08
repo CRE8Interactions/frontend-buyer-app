@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import FlexPackDetailClient from "@/components/organisms/FlexPackDetailClient";
 import { flexPackPageMetadata } from "@/lib/seo";
+import FlexPackPage from "../../FlexPackPage";
 
 type Props = {
   params: Promise<{ slug: string; uuid: string }>;
@@ -13,11 +13,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function OrgFlexPackPage({ params }: Props) {
   const { slug, uuid } = await params;
-  return (
-    <FlexPackDetailClient
-      key={uuid}
-      uuid={uuid}
-      backHref={`/${slug}/`}
-    />
-  );
+  return <FlexPackPage uuid={uuid} slug={slug} backHref={`/${slug}/`} />;
 }

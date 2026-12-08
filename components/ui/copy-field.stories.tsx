@@ -21,6 +21,10 @@ export const Default: Story = {
 export const TicketLink: Story = {
   render: () => <div className="w-96"><CopyField aria-label="Ticket link" value="https://blocktickets.com/e/harbour-lights-2026" /></div>,
 }
+export const CopyOnClick: Story = {
+  parameters: { docs: { description: { story: "`copyOnClick`: pressing the field itself copies the value as well, with the same Copied feedback on the button, so the whole line is a copy target. Use it for a link people are meant to send on." } } },
+  render: () => <div className="w-96"><CopyField aria-label="Invite link" copyOnClick value="https://blocktickets.com/group/ABC123/" /></div>,
+}
 export const Masked: Story = {
   parameters: { docs: { description: { story: "Secrets are masked. Copy still copies the real value." } } },
   render: () => <div className="w-80"><CopyField aria-label="API key" masked value="bt_live_9f3a7c1e5d2b" /></div>,

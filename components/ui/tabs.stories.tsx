@@ -8,7 +8,7 @@ const meta = {
   id: "molecules-tabs",
   component: Tabs,
   tags: ["autodocs", "updated"],
-  parameters: { docs: { description: { component: "Tabs switch views in place. The default is the neutral pill on a quiet track; soft with tone=accent tints the pill with the accent; bar has a filled bar with a green pill; outline outlines every tab, line has a baseline with a green underline. All share the control height ladder (sm, md, lg), can run full width or scroll when they overflow, and the active mark glides between tabs. Inactive tabs in soft and line show a faint pill on hover. The active pill glides between tabs." } } },
+  parameters: { docs: { description: { component: "Tabs switch views in place. The default is the neutral pill on a quiet track; soft with tone=accent tints the pill with the accent; tone=inverse makes the pill the text colour (whitish in dark, blackish in light, like the tooltip); bar has a filled bar with a green pill; outline outlines every tab, line has a baseline with a green underline. All share the control height ladder (sm, md, lg), can run full width or scroll when they overflow, and the active mark glides between tabs. Inactive tabs in soft and line show a faint pill on hover. The active pill glides between tabs." } } },
 } satisfies Meta<typeof Tabs>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -48,6 +48,14 @@ export const SoftAccent: Story = {
   render: () => (
     <Tabs defaultValue="overview">
       <TabsList variant="soft" tone="accent"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="pricing">Pricing</TabsTrigger><TabsTrigger value="venues">Venues</TabsTrigger></TabsList>
+      {panels}
+    </Tabs>
+  ),
+}
+export const SoftInverse: Story = {
+  render: () => (
+    <Tabs defaultValue="overview">
+      <TabsList variant="soft" tone="inverse"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="pricing">Pricing</TabsTrigger><TabsTrigger value="venues">Venues</TabsTrigger></TabsList>
       {panels}
     </Tabs>
   ),

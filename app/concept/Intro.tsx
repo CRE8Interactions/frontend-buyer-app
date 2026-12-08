@@ -6,15 +6,17 @@ import { useEffect } from "react";
    video is actually playing AND the animation has been visible for at least BEAT ms (so it never flashes). A repeat visit
    in the same session with the video already buffered skips it. MAX caps a bad connection; with no video
    (reduced motion, error) it leaves after a short beat. Renders nothing. */
-const BEAT = 1500;
-const MAX = 9000;
+const BEAT = 1000;
+const MAX = 15000; // only a safety net for a dead connection; normally the cover waits for the page itself
 
 export default function Intro() {
   useEffect(() => {
+    (window as unknown as { __ntGo?: () => void }).__ntGo?.(); // the cover may have been rebuilt by hydration: draw the animation on the current one
     const el = document.getElementById("n-intro");
     if (!el || el.dataset.s !== "on") return;
     const v = document.querySelector<HTMLVideoElement>(".n-video");
-    const noVideo = !v || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    /* on a phone the cover does not wait for the video: the poster is already there, and a 2.5 MB video over a mobile connection is what kept the screen black for seconds */
+    const noVideo = true; // the hero video loads lazily after the page and fades in over the poster: the cover never waits for it
     let seen = false;
     try { seen = sessionStorage.getItem("concept-intro") === "1"; sessionStorage.setItem("concept-intro", "1"); } catch {}
 
@@ -26,8 +28,20 @@ export default function Intro() {
       el.dataset.s = "out";
       window.setTimeout(() => { el.dataset.s = "off"; }, 700);
     };
+    /* the page underneath is ready when: fonts are in and the images in the first screen (plus the hero poster) are decoded */
+    let pageOk = false;
+    const imgs = () => [...document.images].filter((i) => { const r = i.getBoundingClientRect(); return r.top < window.innerHeight && r.bottom > 0 && !i.closest("#n-intro"); });
+    const waitPage = async () => {
+      try { await document.fonts?.ready; } catch {}
+      const jobs = imgs().map((i) => i.decode().catch(() => {}));
+      if (v?.poster) jobs.push(new Promise<void>((r) => { const im = new Image(); im.onload = im.onerror = () => r(); im.src = v.poster; }));
+      await Promise.all(jobs);
+      await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+      pageOk = true; check();
+    };
+    waitPage();
     const check = () => {
-      if (closed || !videoOk) return;
+      if (closed || !videoOk || !pageOk) return;
       const at = shownAt();
       if (!at) return; // wait until the animation is actually on screen
       clearTimeout(timer);
@@ -42,9 +56,9 @@ export default function Intro() {
     // frozen first frame. requestVideoFrameCallback fires when a frame is really presented.
     const isPlaying = () => !!v && !v.paused && v.currentTime > 0.05 && v.readyState >= 3;
     const tick = () => { if (isPlaying()) ready(); else if (!closed && !videoOk) v?.requestVideoFrameCallback?.(tick); };
-    if (noVideo) { videoOk = true; timer = window.setTimeout(close, 700); }
+    if (noVideo) { videoOk = true; }
     else if (v) {
-      if (isPlaying() && seen) close(); // repeat visit, already running
+      if (isPlaying() && seen) ready(); // repeat visit, already running (still waits for the page)
       else {
         v.addEventListener("playing", tick);
         v.addEventListener("timeupdate", tick);

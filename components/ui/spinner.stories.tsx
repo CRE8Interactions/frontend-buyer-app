@@ -7,7 +7,7 @@ const meta = {
   id: "atoms-spinner",
   component: Spinner,
   tags: ["autodocs"],
-  parameters: { docs: { description: { component: "the reference spinner: sm 16, md 24, lg 32, xl 40, spins at 0.75s linear. Colours current, accent, danger, success, warning. Default here is sm so old usages keep 16px." } } },
+  parameters: { docs: { description: { component: "the small loader, a thinking-orbs orb inked in the text colour: sm 16, md 24, lg 32, xl 40. Colours current, accent, danger, success, warning. `state` picks the orb (working by default). Default here is sm so old usages keep 16px. Inside a Button use its pending state." } } },
 } satisfies Meta<typeof Spinner>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -24,6 +24,13 @@ export const Colors: Story = {
   render: () => (
     <div className="flex items-center gap-6">
       {(["current", "accent", "danger", "success", "warning"] as const).map((c) => <Spinner key={c} size="lg" color={c} />)}
+    </div>
+  ),
+}
+export const States: Story = {
+  render: () => (
+    <div className="flex items-center gap-6">
+      {(["working", "searching", "connecting", "composing", "solving", "breathing"] as const).map((s) => <Spinner key={s} size="xl" state={s} aria-label={s} />)}
     </div>
   ),
 }

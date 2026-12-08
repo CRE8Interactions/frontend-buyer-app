@@ -24,8 +24,9 @@ import { Chips, PullLoadMore, ResponsiveSheet, SCREEN, SheetPage, Toolbar, ViewS
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Badge } from "@/components/ui/badge";
 import { FlexDetail, PackageDetail, PassDetail } from "@/components/organisms/WalletCollections";
+import { teamVars } from "@/lib/teamProfile";
 import {
-  ACCESS_PASSES, EVENTS, FLEX_PACKS, PACKAGES, availability, dayOf, monogram, sportOf, thumbOf,
+  ACCESS_PASSES, EVENTS, FLEX_PACKS, PACKAGES, availability, dayFor, monogram, sportOf, thumbOf,
   type Sport, type WalletEvent, type WalletGame,
 } from "@/lib/walletDemo";
 
@@ -44,7 +45,7 @@ const mon = (d: Date) => d.toLocaleDateString("en-US", { month: "long", timeZone
 const groupOf = (e: WalletEvent) => {
   if (e.inDays === 0) return "Tonight";
   if (e.inDays > 0 && e.inDays <= 7) return "This week";
-  const d = dayOf(e.inDays);
+  const d = dayFor(e);
   return d.getUTCFullYear() === 2026 ? mon(d) : `${mon(d)} ${d.getUTCFullYear()}`;
 };
 
@@ -108,14 +109,22 @@ function IncomingNotice({ list, onReview, compact }: { list: { from: string; kin
 }
 
 export default function WalletFeed({
-  evId, onPickEvent, seat, onSeat, onGate, onTransfer, onSell, onTransferPack, incomingList = [], onReview, flow, onFlowClose,
+  team, evId, onPickEvent, seat, onSeat, onGate, onTransfer, onSell, onTransferPack, incomingList = [], onReview, flow, onFlowClose, renderGame, openGame, openPick, onClose,
 }: {
+  /** the signed-in pages draw the open game themselves (its tickets are real); the wallet draws its sample one */
+  renderGame?: (e: WalletEvent) => React.ReactNode; /** a game to open as soon as the list is on screen (a link to one order) */ openGame?: string; /** the sheet was closed */ onClose?: () => void; /** a package or a pass to open as soon as the list is on screen (a link to one) */ openPick?: { kind: "package" | "pass"; id: string };
   /** a transfer or sell flow, shown in the open sheet in place of the ticket; null when there is none */
   flow?: React.ReactNode; onFlowClose?: () => void;
+  /** a team account: only this team's games, packages, flex packs and passes */ team?: string;
   evId: string; onPickEvent: (e: WalletEvent) => void; seat: number; onSeat: (i: number) => void;
   onGate: () => void; onTransfer: (seatNo?: string) => void; onSell: (seatNo?: string) => void;
   onTransferPack: (name: string, kind: "package" | "pass") => void; incomingList?: { from: string; kind: string }[]; onReview?: () => void;
 }) {
+  const mine = <T extends { team?: string }>(l: T[]) => (team ? l.filter((x) => x.team === team) : l);
+  const events = useMemo(() => (team ? EVENTS.filter((e) => e.team === team && e.season) : EVENTS), [team]); // eslint-disable-line react-hooks/exhaustive-deps
+  const packages = useMemo(() => mine(PACKAGES), [team]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flexPacks = useMemo(() => mine(FLEX_PACKS), [team]); // eslint-disable-line react-hooks/exhaustive-deps
+  const passes = useMemo(() => mine(ACCESS_PASSES), [team]); // eslint-disable-line react-hooks/exhaustive-deps
   const [filter, setFilter] = useState<Filter>("games");
   const [sub, setSub] = useState<"package" | "flex" | "pass">("package");
   const [q, setQ] = useState("");
@@ -129,14 +138,20 @@ export default function WalletFeed({
   useEffect(() => {
     if (window.location.hash === "#tickets/missing") setPick({ kind: "game", id: "missing" });
   }, []);
+  useEffect(() => {
+    if (openGame && EVENTS.some((e) => e.id === openGame)) setPick({ kind: "game", id: openGame });
+  }, [openGame]);
+  useEffect(() => {
+    if (openPick && (openPick.kind === "package" ? PACKAGES : ACCESS_PASSES).some((x) => x.id === openPick.id)) setPick({ kind: openPick.kind, id: openPick.id });
+  }, [openPick]);
 
-  const upcoming = useMemo(() => EVENTS.filter((e) => !e.past).sort((a, b) => a.inDays - b.inDays), []);
-  const past = useMemo(() => EVENTS.filter((e) => e.past).sort((a, b) => b.inDays - a.inDays), []);
+  const upcoming = useMemo(() => events.filter((e) => !e.past).sort((a, b) => a.inDays - b.inDays), [events]);
+  const past = useMemo(() => events.filter((e) => e.past).sort((a, b) => b.inDays - a.inDays), [events]);
   const collections = useMemo<Row[]>(() => [
-    ...PACKAGES.map<Row>((p) => ({ key: `pk-${p.id}`, kind: "package", id: p.id, title: p.name, meta: `${p.games.length} games · ${p.venue} · ${p.season}`, group: "Packages", count: usable(p.games), unit: "Left", transferred: p.transferred, mono: monogram(p.venue) })),
-    ...FLEX_PACKS.map<Row>((p) => ({ key: `fx-${p.id}`, kind: "flex", id: p.id, title: p.name, meta: `${p.blurb} · ${p.venue}`, group: "Flex packs", count: p.vouchers.filter((v) => !v.redeemed).length, unit: "Left", mono: monogram(p.venue) })),
-    ...ACCESS_PASSES.map<Row>((p) => ({ key: `ps-${p.id}`, kind: "pass", id: p.id, title: p.name, meta: `${p.games.length} games · ${p.season}`, group: "Access passes", count: usable(p.games), unit: "Left", cover: p.cover, transferred: p.status === "transferred", mono: "AC" })),
-  ], []);
+    ...packages.map<Row>((p) => ({ key: `pk-${p.id}`, kind: "package", id: p.id, title: p.name, meta: `${p.games.length} games · ${p.venue} · ${p.season}`, group: "Packages", count: usable(p.games), unit: "Left", transferred: p.transferred, mono: monogram(p.venue) })),
+    ...flexPacks.map<Row>((p) => ({ key: `fx-${p.id}`, kind: "flex", id: p.id, title: p.name, meta: `${p.blurb} · ${p.venue}`, group: "Flex packs", count: p.vouchers.filter((v) => !v.redeemed).length, unit: "Left", mono: monogram(p.venue) })),
+    ...passes.map<Row>((p) => ({ key: `ps-${p.id}`, kind: "pass", id: p.id, title: p.name, meta: `${p.games.length} games · ${p.season}`, group: "Access passes", count: usable(p.games), unit: "Left", cover: p.cover, transferred: p.status === "transferred", mono: "AC" })),
+  ], [packages, flexPacks, passes]);
 
   const counts: Record<Filter, number> = { games: upcoming.length, packs: collections.length, past: past.length };
   const term = q.trim().toLowerCase();
@@ -171,13 +186,14 @@ export default function WalletFeed({
   const event = EVENTS.find((e) => e.id === (pick?.kind === "game" ? pick.id : evId)) ?? EVENTS[0];
   const detail = (() => {
     if (!pick) return null;
-    if (pick.kind === "package") { const p = PACKAGES.find((x) => x.id === pick.id); if (p) return <PackageDetail key={p.id} pkg={p} onTransfer={(n) => onTransferPack(n, "package")} />; }
+    if (pick.kind === "package") { const p = PACKAGES.find((x) => x.id === pick.id); if (p) return <PackageDetail key={p.id} pkg={p} onTransfer={(n) => onTransferPack(n, "package")} onSendGame={(g) => { const e = EVENTS.find((x) => x.title.endsWith(g.title)); if (e) { onPickEvent(e); onTransfer(); } }} onOpenGame={(g) => { const e = EVENTS.find((x) => x.title.endsWith(g.title)); if (!e) return false; setPick({ kind: "game", id: e.id }); return true; }} />; }
     if (pick.kind === "flex") { const p = FLEX_PACKS.find((x) => x.id === pick.id); if (p) return <FlexDetail key={p.id} pack={p} />; }
     if (pick.kind === "pass") { const p = ACCESS_PASSES.find((x) => x.id === pick.id); if (p) return <PassDetail key={p.id} pass={p} onTransfer={(n) => onTransferPack(n, "pass")} />; }
     if (pick.id === "missing") return <EventMissing onBack={() => setPick(null)} />;
+    if (renderGame && event) return <Fragment key={event.id}>{renderGame(event)}</Fragment>;
     return <WalletEventDetail key={event.id} event={event} seat={seat} onSeat={onSeat} onGate={onGate} onTransfer={onTransfer} onSell={onSell} />;
   })();
-  const sheetTitle = pick?.kind === "game" ? (pick.id === "missing" ? "Order not found" : event.title) : pick ? (collections.find((r) => r.kind !== "game" && r.id === pick.id) as { title: string } | undefined)?.title ?? "Details" : "";
+  const sheetTitle = pick?.kind === "game" ? (pick.id === "missing" ? "Order not found" : event?.title ?? "Tickets") : pick ? (collections.find((r) => r.kind !== "game" && r.id === pick.id) as { title: string } | undefined)?.title ?? "Details" : "";
 
   return (
     <div className={SCREEN}>
@@ -202,9 +218,9 @@ export default function WalletFeed({
       {filter === "packs" && (
         <Chips<"package" | "flex" | "pass"> size="sm" label="Kind of pack" value={sub} onChange={(v) => { setSub(v); setLimit(8); }}
           items={[
-            { id: "package", label: "Season packages", count: PACKAGES.length },
-            { id: "flex", label: "Flex packs", count: FLEX_PACKS.length },
-            { id: "pass", label: "Access passes", count: ACCESS_PASSES.length },
+            { id: "package", label: "Season packages", count: packages.length },
+            { id: "flex", label: "Flex packs", count: flexPacks.length },
+            { id: "pass", label: "Access passes", count: passes.length },
           ]} />
       )}
 
@@ -231,7 +247,7 @@ export default function WalletFeed({
               <ul className={view === "list" ? "wl-list" : "br-tg"} onPointerMove={glow}>
                 {g.rows.map((r, i) => {
                   if (r.kind === "game") {
-                    const e = r.event, d = dayOf(e.inDays), av = availability(e), sport = sportOf(e), Sp = SPORT_ICON[sport];
+                    const e = r.event, d = dayFor(e), av = availability(e), sport = sportOf(e), Sp = SPORT_ICON[sport];
                     const tonight = e.inDays === 0;
                     if (view === "tiles") {
                       const img = thumbOf(e);
@@ -294,9 +310,9 @@ export default function WalletFeed({
         </div>
       )}
 
-      <ResponsiveSheet open={!!pick} onOpenChange={(o) => { if (!o) { setPick(null); onFlowClose?.(); } }} title={sheetTitle} bare>
+      <ResponsiveSheet open={!!pick} onOpenChange={(o) => { if (o) return; /* a flow (transfer, sell) is open over the ticket: the X, Esc and a click outside close the flow and leave the ticket */ if (flow) { onFlowClose?.(); return; } setPick(null); onFlowClose?.(); onClose?.(); }} title={sheetTitle} bare>
         {/* two layers: the ticket stays where it is (its scroll too) and steps back a little; the flow is a narrower panel that slides in from the side over it */}
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="relative min-h-0 flex-1 overflow-hidden" data-team-vars={team ? "" : undefined} style={teamVars(team)}>
           <motion.div
             className="absolute inset-0 flex flex-col"
             animate={flow ? (mobile ? { x: "-24%", opacity: 0.4 } : { opacity: 0.45 }) : { x: 0, opacity: 1 }}
@@ -305,6 +321,8 @@ export default function WalletFeed({
           >
             <SheetPage>{detail}</SheetPage>
           </motion.div>
+          {/* on a wide screen the ticket still shows beside the flow panel: pressing it steps back out of the flow */}
+          {flow && !mobile && <button type="button" aria-label="Close and go back to the ticket" onClick={() => onFlowClose?.()} className="absolute inset-0 cursor-default" />}
           <AnimatePresence>
             {flow && (
               <motion.div key="flow" initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ duration: 0.46, ease: EASE_OUT }}

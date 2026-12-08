@@ -58,6 +58,18 @@ const neutral = [
   "[&>[data-slot=toggle-group-item]]:[--toggle-button-fg-selected:var(--h-neutral-selected-foreground)]",
 ].join(" ")
 
+/* Neutral + detached: no track behind the pills, so in light mode the white selected pill of the neutral tone vanishes on a white page. The light theme defines chip tokens (a grey for selected, a fainter grey for the rest); where they are not defined (dark) the plain neutral values apply, unchanged. */
+const neutralDetached = [
+  "[&>[data-slot=toggle-group-item]]:[--toggle-button-bg:var(--h-neutral-chip-off,color-mix(in_oklab,var(--h-default)_55%,transparent))]",
+  /* a selected chip holds ONE shade: no hover or pressed variant, so when the pointer leaves it and then another chip is clicked it changes once (selected to unselected), not twice (hover to selected, then selected to unselected). A press goes straight to the selected shade, with no lighter or darker flash on the way. */
+  "[&>[data-slot=toggle-group-item]]:[--toggle-button-bg-selected:var(--h-neutral-chip-selected,var(--h-neutral-selected))]",
+  "[&>[data-slot=toggle-group-item]]:[--toggle-button-bg-selected-hover:var(--h-neutral-chip-selected,var(--h-neutral-selected))]",
+  "[&>[data-slot=toggle-group-item]]:[--toggle-button-bg-selected-pressed:var(--h-neutral-chip-selected,var(--h-neutral-selected))]",
+  "[&>[data-slot=toggle-group-item]]:[--toggle-button-bg-pressed:var(--h-neutral-chip-selected,var(--h-neutral-selected))]",
+  /* selecting another chip swaps the two fills at once, like a native segmented control: no colour fade (two chips fading in opposite directions reads as a flicker); the press scale and the focus ring keep their transitions */
+  "[&>[data-slot=toggle-group-item]]:[transition:transform_250ms_ease,box-shadow_100ms_var(--e-out)]",
+].join(" ")
+
 function ToggleGroup({
   className,
   variant,
@@ -96,7 +108,7 @@ function ToggleGroup({
       data-detached={isDetached}
       data-orientation={orientation}
       data-tone={tone}
-      className={cn(toggleGroupVariants({ orientation, detached: isDetached, fullWidth }), tone === "neutral" && neutral, className)}
+      className={cn(toggleGroupVariants({ orientation, detached: isDetached, fullWidth }), tone === "neutral" && neutral, tone === "neutral" && isDetached && neutralDetached, className)}
       {...rootProps}
     >
       <ToggleGroupContext.Provider value={{ variant, size, detached: isDetached, separator, orientation }}>

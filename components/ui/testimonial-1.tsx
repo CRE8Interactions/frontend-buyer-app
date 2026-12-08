@@ -8,7 +8,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@radix-ui/react-tooltip";
-import { ArrowUp } from "@phosphor-icons/react";
 
 interface Partner {
   logo: string;
@@ -16,21 +15,16 @@ interface Partner {
   alt: string;
   /** Name shown on hover; broken with <br /> so it always fits. */
   name: ReactNode;
-  /** Extra revenue shown on hover (placeholder values for now). */
-  figure?: string;
-  label?: string;
 }
 
-/* Blocktickets partners: original logos. NOTE: every revenue figure below is a PLACEHOLDER (random
-   numbers, except where a case study states one: Ogden Raptors). Replace with real numbers before launch. */
+/* Blocktickets partners: original logos. */
 const partners: Partner[] = [
-  { logo: "/clients/icedogs.svg", alt: "Niagara IceDogs", name: <>Niagara<br />IceDogs</>, figure: "$48K+", label: "in new revenue" },
-  { logo: "/clients/pjhl.png", alt: "Provincial Junior Hockey League", name: <>Provincial<br />Junior Hockey<br />League</>, figure: "$62K+", label: "in new revenue" },
-  { logo: "/clients/nmstate.png", alt: "NM State Athletics", name: <>NM State<br />Athletics</>, figure: "$120K+", label: "in new revenue" },
-  { logo: "/clients/buccaneers.svg", alt: "Des Moines Buccaneers", name: <>Des Moines<br />Buccaneers</>, figure: "$54K+", label: "in new revenue" },
-  { logo: "/clients/houston-bulls.png", alt: "Houston Bulls", name: <>Houston<br />Bulls</>, figure: "$38K+", label: "in new revenue" },
-  { logo: "/clients/raptors.svg", alt: "Ogden Raptors", name: <>Ogden<br />Raptors</>, figure: "$75K+", label: "in new revenue" },
-  { logo: "/clients/iowa-bulls.png", alt: "North Iowa Bulls", name: <>North Iowa<br />Bulls</>, figure: "$41K+", label: "in new revenue" },
+  { logo: "/clients/icedogs.svg", alt: "Niagara IceDogs", name: <>Niagara<br />IceDogs</> },
+  { logo: "/clients/pjhl.png", alt: "Provincial Junior Hockey League", name: <>Provincial<br />Junior Hockey<br />League</> },
+  { logo: "/clients/nmstate.png", alt: "NM State Athletics", name: <>NM State<br />Athletics</> },
+  { logo: "/clients/buccaneers.svg", alt: "Des Moines Buccaneers", name: <>Des Moines<br />Buccaneers</> },
+  { logo: "/clients/houston-bulls.png", alt: "Houston Bulls", name: <>Houston<br />Bulls</> },
+  { logo: "/clients/iowa-bulls.png", alt: "North Iowa Bulls", name: <>North Iowa<br />Bulls</> },
 ];
 
 const tags = ["NCAA Division I", "60-Team League Deployment", "OHL & USHL Clubs", "Professional Baseball"];
@@ -111,7 +105,6 @@ export default function Testimonial1() {
       <style dangerouslySetInnerHTML={{ __html: CARD_CSS }} />
       <div className="w-full max-w-6xl mx-auto">
         {/* Community Badge */}
-        <p className="mb-3 text-center text-[14px] font-medium leading-[1.4] text-[var(--ink2)]">Our partners</p>
 
         {/* Main Heading with Images */}
         <div className="text-center max-w-screen-xl mx-auto relative text-[var(--ink)]">
@@ -169,7 +162,7 @@ export default function Testimonial1() {
           </div>
         </div>
 
-        {/* From lg up: one row of logos. Hover or focus shows the name and figure. */}
+        {/* From lg up: one row of logos. Hover or focus shows the name. */}
         <div className="hidden lg:flex flex-wrap justify-center gap-x-4 gap-y-6 lg:flex-nowrap lg:gap-6 bg-[var(--plate)] mt-10 w-full mx-auto px-4 sm:px-6 py-7 border rounded-md border-[var(--plate-line)]">
           {partners.map((p, index) => (
             <div
@@ -190,15 +183,6 @@ export default function Testimonial1() {
                 <div className="absolute inset-0 flex items-center justify-center opacity-0 translate-y-3 group-hover:translate-y-0 group-hover:opacity-100 group-focus:translate-y-0 group-focus:opacity-100 transition-all duration-300 ease-out pointer-events-none">
                   <div className="w-40 shrink-0 text-center">
                     <p className="text-[15px] sm:text-base font-semibold leading-snug tracking-normal text-[var(--plate-ink)]">{p.name}</p>
-                    {p.figure && (
-                      <div className="mt-2.5 border-t border-[var(--tile-line)] pt-2">
-                        <span className="inline-flex items-center justify-center gap-1 text-xl font-semibold leading-tight text-[var(--plate-ink)]">
-                          <ArrowUp className="w-4 h-4 text-green-600" aria-hidden />
-                          {p.figure}
-                        </span>
-                        <span className="mt-1 block text-[13px] sm:text-sm font-medium leading-snug text-[var(--plate-ink2)]">{p.label}</span>
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>

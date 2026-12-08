@@ -7,16 +7,5 @@ export { default as Glow } from "./Glow";
 export { default as Switch } from "./Switch";
 export { default as Reveal } from "./Reveal";
 export { default as RotatingWord } from "./RotatingWord";
-export { default as Spinner } from "./Spinner";
-export {
-  EmblemAssemble,
-  SquareSpin,
-  Ring,
-  BlockPulse,
-  Dots,
-  Bar,
-  ShimmerSkeleton,
-  ShimmerLine,
-} from "./spinners";
 export { Input, Label, inputCls, labelCls } from "./form";
 export * from "./icons";

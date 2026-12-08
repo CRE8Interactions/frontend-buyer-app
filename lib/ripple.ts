@@ -1,5 +1,5 @@
 import type * as React from "react"
-/* Press ripple, after the reference PressableFeedback: a circle in the current text colour grows from the press point to the
+/* Press ripple, after the reference PressableFeedback: a circle in the text colour the button has when pressed (read once at press start, so a button that changes variant on press, a selected chip for one, does not change the ripple colour halfway through) grows from the press point to the
    farthest corner in 150ms, stays for at least 225ms, then fades out. Pressed opacity 0.12. Clipped to the host's radius.
    Imperative on purpose: it works on any element (button, asChild link) without extra markup in React's tree. */
 const GROW_MS = 150
@@ -22,7 +22,7 @@ export function startRipple(host: HTMLElement, point?: { x: number; y: number })
   clip.setAttribute("aria-hidden", "true")
   clip.style.cssText = "position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:0"
   const dot = document.createElement("span")
-  dot.style.cssText = `position:absolute;left:${x - radius}px;top:${y - radius}px;width:${radius * 2}px;height:${radius * 2}px;border-radius:50%;background:currentColor;opacity:${PRESSED_OPACITY};transform:scale(0)`
+  dot.style.cssText = `position:absolute;left:${x - radius}px;top:${y - radius}px;width:${radius * 2}px;height:${radius * 2}px;border-radius:50%;background:${getComputedStyle(host).color};opacity:${PRESSED_OPACITY};transform:scale(0)`
   clip.appendChild(dot)
   host.appendChild(clip)
 

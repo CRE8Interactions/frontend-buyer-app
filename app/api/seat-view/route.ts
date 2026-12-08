@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 const BUCKET = "https://blocktickets.nyc3.cdn.digitaloceanspaces.com";
 const SAFE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const KINDS = new Set(["thumbnail", "seat-view"]);
+const KINDS = new Set(["seat-view"]); // the section highlight pictures are not used: the page draws that preview itself
 const WIDTHS = { "480": 480, "1400": 1400 } as const;
 type Sized = { "480": Buffer; "1400": Buffer };
 

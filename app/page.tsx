@@ -44,7 +44,6 @@ const SWITCH = [
 const CASES = [
   { slug: "niagara-icedogs", org: "Niagara IceDogs · OHL", r: "90% faster season-ticket exchanges for staff and fans.", img: "/cases/icedogs.jpg", teamLogo: "/cases/logos/icedogs.svg", bright: 1 },
   { slug: "des-moines-buccaneers", org: "Des Moines Buccaneers · USHL", r: "Group sales reinvented with self-serve seat selection.", img: "/cases/buccaneers.jpg", teamLogo: "/cases/logos/buccaneers.svg", bright: 1 },
-  { slug: "ogden-raptors", org: "Ogden Raptors · Pioneer League", r: "$75K+ in new revenue and 2x sponsor value.", img: "/cases/raptors.jpg", teamLogo: "/cases/logos/raptors.svg", bright: 1.02 },
   { slug: "nm-state", org: "NM State Athletics · Conference USA", r: "From paper tickets to fully digital entry across all athletics.", img: "/cases/nmstate.jpg", teamLogo: "/cases/logos/nmstate.png", bright: 1.18 },
 ];
 
@@ -86,7 +85,7 @@ export default function Home() {
               The ticketing platform that puts leagues, teams, and venues in control of their revenue, their data, and their fans.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Button href="/sell" className="min-w-[210px]">Schedule a discovery call <ArrowRight /></Button>
+              <Button href="/sell-with-us" className="min-w-[210px]">Schedule a discovery call <ArrowRight /></Button>
             </div>
           </Reveal>
         </div>
@@ -252,9 +251,9 @@ export default function Home() {
             <h2 className="h2 mt-3 max-w-[640px]">Real results from real organizations.</h2>
             <p className="lede mt-4 max-w-[576px]">A few of the leagues, teams, and venues using Blocktickets to grow revenue, save time, and simplify operations.</p>
           </Reveal>
-          <div className="mt-10 grid gap-5 sm:grid-cols-2">
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {CASES.map((c, i) => (
-              <a key={c.org} href={`/case-study/${c.slug}`} className="group block">
+              <a key={c.org} href={`/case-study/${c.slug}`} className={`group block${CASES.length % 2 && i === CASES.length - 1 ? " sm:max-lg:col-span-2" : ""}`}>
                 <Reveal delay={i * 70} className="overflow-hidden rounded-[18px] border border-white/[0.08] transition-colors duration-300 group-hover:border-white/25">
                   <div className="relative flex aspect-[16/9] items-center justify-center overflow-hidden bg-card">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -323,7 +322,7 @@ export default function Home() {
                 Book a walkthrough and we&rsquo;ll show you the entire platform.
               </p>
               <div className="mt-9 flex justify-center">
-                <Button href="/sell" className="min-w-[210px]">Schedule a discovery call <ArrowRight /></Button>
+                <Button href="/sell-with-us" className="min-w-[210px]">Schedule a discovery call <ArrowRight /></Button>
               </div>
             </div>
           </Reveal>

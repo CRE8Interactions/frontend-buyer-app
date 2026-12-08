@@ -244,6 +244,14 @@ export const OS_CSS = `
 @media(min-width:960px){.os-steps{padding:0}}
 .os-step{display:grid;align-content:center;justify-items:start;gap:20px;min-height:100svh;padding:40px 0;opacity:.14;transition:opacity .6s var(--ease)}
 .os-step.on,.os-steps:not(:has(.on)) .os-opening{opacity:1}
+.os-opening{position:relative}
+.os-scroll{position:absolute;left:0;bottom:clamp(20px,5svh,44px);display:flex;align-items:center;gap:10px;font-size:13px;line-height:1;color:var(--ink2)}
+.os-scroll i{position:relative;width:18px;height:28px;border-radius:10px;border:1.5px solid currentColor;opacity:.8}
+.os-scroll i::after{content:"";position:absolute;left:50%;top:5px;width:3px;height:6px;margin-left:-1.5px;border-radius:2px;background:currentColor;animation:os-wheel 1.8s var(--ease) infinite}
+@keyframes os-wheel{0%{opacity:0;transform:translateY(0)}25%{opacity:1}80%,100%{opacity:0;transform:translateY(9px)}}
+@media(prefers-reduced-motion:reduce){.os-scroll i::after{animation:none;opacity:1}}
+/* each story step settles on the screen centre; firm only while the story is on screen (see Story.tsx) */
+@media(prefers-reduced-motion:no-preference){html[data-snap="on"]{scroll-snap-type:y mandatory}.os-snap-end{display:block;height:0;scroll-snap-align:start}.os-step{scroll-snap-align:center;scroll-snap-stop:normal}}
 @media(min-width:960px){.os-opening{padding:96px 0 40px}}
 .os-h1{font-size:clamp(38px,4.3vw,84px);line-height:1.02;letter-spacing:-.04em;font-weight:600;color:#fff;text-wrap:balance}
 .os-h1 span{display:block}
@@ -297,8 +305,8 @@ export const OS_CSS = `
 .os-h3-light{font-size:clamp(24px,2.6vw,36px);line-height:1.1;letter-spacing:-.03em;font-weight:600}
 /* 04 the team: founders on offset colour blocks (green / blue) with a glass plate, kept compact; the second block sits lower */
 .os-fnd{display:grid;grid-template-columns:minmax(0,1fr);gap:40px;margin-top:clamp(32px,5vw,56px);max-width:920px}
-@media(min-width:760px){.os-fnd{grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,5vw,64px);align-items:start}.os-f:nth-child(2){margin-top:clamp(32px,5vw,64px)}}
-.os-f{display:grid;gap:18px;align-content:start;max-width:400px}
+@media(min-width:760px){.os-fnd{grid-template-columns:repeat(2,minmax(0,300px));justify-content:start;gap:clamp(32px,5vw,64px);align-items:start}.os-f:nth-child(2){margin-top:clamp(32px,5vw,64px)}}
+.os-f{display:grid;gap:18px;align-content:start;max-width:300px}
 .os-ph{position:relative;aspect-ratio:4/4.5;margin:0 var(--o,16px) var(--o,16px) 0;--c:var(--ink)}
 .os-ph::before{content:"";position:absolute;inset:0;border-radius:30px;background:var(--c)}
 .os-ph::after{content:"";position:absolute;inset:0;border-radius:30px;background:repeating-linear-gradient(135deg,rgb(0 0 0 / .1) 0 2px,transparent 2px 10px);transform:translate(var(--o,16px),var(--o,16px))}
@@ -327,59 +335,46 @@ export const OS_CSS = `
 .os-lineup{margin-top:22px}
 .os-chips{display:flex;flex-wrap:wrap;gap:8px}
 .os-cnt{font-size:12px;font-weight:500;opacity:.6}
-/* the jersey rack: shirts hang back-out on a rail, sway, lift when pointed at and turn around on a tap */
-.os-tip{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px;line-height:1.4;color:var(--ink2)}
-.os-tip svg{width:16px;height:16px}
-.os-rack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 10px;margin-top:26px}
-@media(min-width:760px){.os-rack{grid-template-columns:repeat(4,minmax(0,1fr));gap:56px 20px}}
-.os-jersey{position:relative;display:grid;justify-items:center;align-content:start;gap:14px;padding-top:26px;transition:opacity .4s var(--ease),filter .4s var(--ease)}
-.os-jersey.dim{opacity:.22;filter:saturate(.4)}
-.os-jersey::before{content:"";position:absolute;left:-6px;right:-6px;top:0;height:7px;border-radius:4px;background:linear-gradient(rgb(var(--ink-rgb) / .28),rgb(var(--ink-rgb) / .12))}
-.os-jersey::after{content:"";position:absolute;left:50%;top:7px;width:3px;height:19px;margin-left:-1.5px;border-radius:2px;background:rgb(var(--ink-rgb) / .4)}
-.os-jb{all:unset;box-sizing:border-box;display:block;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border-radius:16px}
-.os-jb:focus-visible{outline:2px solid var(--ink);outline-offset:6px}
-.os-jv{display:block;width:clamp(120px,36vw,156px);transform-origin:50% 0;transition:transform .5s var(--land);perspective:900px}
-@media(min-width:760px){.os-jv{width:clamp(118px,12vw,164px)}}
-.os-jb:active .os-jv{transform:scale(.95);transition-duration:.12s}
-.os-sw{display:block;perspective:900px;transform-origin:50% 0;animation:os-sway 5.6s ease-in-out calc(var(--j) * -.8s) infinite}
-@keyframes os-sway{0%,100%{transform:rotate(-2deg) rotateY(-9deg)}50%{transform:rotate(2deg) rotateY(9deg)}}
-.os-fl{display:grid;transform-style:preserve-3d;transition:transform .8s var(--land)}
-.os-face{grid-area:1/1;display:block;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.os-front{transform:rotateY(180deg)}
-.os-jersey.turned .os-fl{transform:rotateY(180deg)}
-.os-face svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 10px 14px rgb(0 0 0 / .18))}
-.os-jv .body{fill:var(--c);stroke:rgb(var(--ink-rgb) / .2);stroke-width:1.5;stroke-linejoin:round}
-.os-jv .pat .hoop{fill:none;stroke:var(--tr);stroke-width:7;opacity:.9}
-.os-jv .pat .hoop.thin{stroke-width:2.5;opacity:.5}
-.os-jv .pat .sash{fill:none;stroke:var(--tr);stroke-width:5;opacity:.95}
-.os-jv .pat .sash.thin{stroke-width:2;opacity:.6}
-.os-jv .pat .pin{fill:none;stroke:var(--cc);stroke-width:2.4;opacity:.22}
-.os-jv .cuff{fill:none;stroke:var(--tr);stroke-width:5;stroke-linecap:round}
-.os-jv .stripe{fill:none;stroke:var(--cc);stroke-width:3;opacity:.5}
-.os-jv .collar{fill:none;stroke:var(--tr);stroke-width:4;stroke-linecap:round}
-.os-jv .em{fill:var(--cc);opacity:.95}
-.os-jv .shade{fill:url(#jr-shade);pointer-events:none}
-.os-jv .nm{fill:var(--cc);font-size:12px;font-weight:700;letter-spacing:.04em;filter:drop-shadow(0 .8px 0 rgb(0 0 0 / .32)) drop-shadow(0 -.5px 0 rgb(255 255 255 / .22))}
-.os-jv .nm.sm{font-size:10px}
-.os-jv .no{fill:var(--cc);font-size:50px;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums;filter:drop-shadow(0 1.4px 0 rgb(0 0 0 / .34)) drop-shadow(0 -.8px 0 rgb(255 255 255 / .22))}
-.os-jersey.g-build{--c:var(--paper3);--cc:var(--ink);--tr:var(--seat)}
-.os-jersey.g-grow{--c:var(--ink);--cc:var(--on-ink);--tr:rgb(var(--on-ink-rgb,255 255 255) / .22)}
-.os-jersey.g-ops{--c:var(--seat);--cc:#fff;--tr:#fff}
-.os-jersey.g-grow{--tr:var(--seat)}
-/* the empty jersey: outline only, waiting on the last peg */
-.os-open{--c:transparent;--cc:var(--ink2);--tr:rgb(var(--ink-rgb) / .35)}
-.os-open .os-jv .body{stroke:rgb(var(--ink-rgb) / .4);stroke-width:2;stroke-dasharray:5 5}
-.os-open .os-jv .stripe{opacity:.2}
-.os-open .os-jv .no{opacity:.6}
-.os-open .os-plate-j b{color:var(--ink)}
-.os-plate-j{display:grid;gap:3px;text-align:center}
+/* the lockers: open doors, one shirt each; a group chip swings the other doors shut */
+.os-rack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 14px;margin-top:28px}
+@media(min-width:760px){.os-rack{grid-template-columns:repeat(4,minmax(0,1fr));gap:44px 20px}}
+.os-lk{display:grid;gap:14px;justify-items:center;--c:#3358D4;--cc:#fff;--tr:#fff}
+.os-lk.g-build{--c:#3358D4;--cc:#fff;--tr:#fff}
+.os-lk.g-grow{--c:#97DD62;--cc:#10200A;--tr:#10200A}
+.os-lk.g-ops{--c:#F3F5F9;--cc:#10162C;--tr:#3358D4}
+.os-lk.g-open{--c:transparent;--cc:var(--ink2);--tr:var(--ink2)}
+.os-cab{position:relative;width:100%;max-width:210px;aspect-ratio:3/4.3;border-radius:16px;border:2px solid rgb(var(--ink-rgb) / .22);background:radial-gradient(80% 50% at 50% 40%,color-mix(in srgb,var(--c) 22%,transparent),transparent 75%);overflow:hidden;display:grid;grid-template-rows:auto auto 1fr;justify-items:center;transition:border-color .4s var(--ease)}
+.os-lk.g-open .os-cab{border-style:dashed;background:none}
+.os-plate-n{margin-top:10px;padding:2px 10px;border-radius:6px;border:1.5px solid rgb(var(--ink-rgb) / .3);font:600 12px/1.3 var(--font-mono-n,ui-monospace,monospace);letter-spacing:.08em;color:var(--ink2)}
+.os-vent{display:block;width:62%;height:14px;margin-top:18px;background:repeating-linear-gradient(rgb(var(--ink-rgb) / .3) 0 2px,transparent 2px 6px);border-radius:2px}
+.os-in{display:grid;align-items:start;justify-items:center;padding:8px 14px 14px;width:100%}
+.os-in{transition:transform .5s var(--land)}
+.os-in svg{width:100%;max-width:150px;height:auto;overflow:visible;filter:drop-shadow(0 9px 8px rgb(0 0 0 / .32));transform-origin:50% 8%;animation:os-sway 6s ease-in-out calc(var(--j) * -.7s) infinite}
+@keyframes os-sway{0%,100%{transform:rotate(-1.6deg)}50%{transform:rotate(1.6deg)}}
+.os-in .hook{fill:none;stroke:rgb(var(--ink-rgb) / .55);stroke-width:2.4;stroke-linecap:round}
+.os-in .hanger{fill:none;stroke:rgb(var(--ink-rgb) / .5);stroke-width:2.4;stroke-linejoin:round}
+.os-in .body{fill:var(--c);stroke:rgb(var(--ink-rgb) / .35);stroke-width:1.6;stroke-linejoin:round}
+.os-in .band{fill:none;stroke:var(--tr);stroke-width:3;opacity:.85}
+.os-in .fold{fill:none;stroke:#000;stroke-width:3;stroke-linecap:round;opacity:.1}
+.os-in .seam{fill:none;stroke:rgb(0 0 0 / .28);stroke-width:.8;stroke-dasharray:1.6 1.2}
+.os-in .collar{fill:none;stroke:var(--tr);stroke-width:5;stroke-linecap:round}
+.os-in .collar.in{stroke:#000;stroke-width:1.2;opacity:.25}
+.os-in .trim{fill:none;stroke:var(--tr);stroke-width:3.2;stroke-linecap:round}
+.os-in .nm{fill:var(--cc);stroke:var(--tr);stroke-width:.3;paint-order:stroke;font-weight:500;letter-spacing:.2em}
+.os-in .em{fill:var(--cc);opacity:.9}
+.os-in .no{fill:var(--cc);stroke:var(--tr);stroke-width:2.2;paint-order:stroke;stroke-linejoin:round;font-size:50px;font-weight:700;letter-spacing:-.04em;filter:drop-shadow(0 1px 0 rgb(0 0 0 / .35))}
+.os-lk.g-open .os-in .no{font-size:44px;opacity:.5}
+/* the door: a sliver on its hinge while open, the whole panel when shut */
+.os-door{position:absolute;inset:0;display:grid;justify-items:center;align-content:start;background:var(--paper3);border-right:2px solid rgb(var(--ink-rgb) / .22);transform-origin:0 50%;transform:scaleX(.07);transition:transform .6s var(--land) calc(var(--j) * 55ms)}
+.os-door .os-vent{margin-top:44px;height:30px}
+.os-door i{position:absolute;right:14px;top:52%;width:6px;height:34px;border-radius:3px;background:rgb(var(--ink-rgb) / .35)}
+.os-lk.shut .os-door{transform:scaleX(1)}
+.os-lk.shut .os-plate-j{opacity:.4}
+.os-plate-j{display:grid;gap:3px;text-align:center;transition:opacity .4s var(--ease)}
 .os-plate-j b{font-size:var(--fs-body-lg);font-weight:600;letter-spacing:-.02em;line-height:1.2}
 .os-plate-j span{font-size:var(--fs-body-sm);line-height:1.3;color:var(--ink2);max-width:22ch;justify-self:center}
-/* hung one after another when the rack comes into view and again whenever a chip re-hangs it */
-.n-rv.in .os-jv{animation:os-hang 1s var(--land) calc(var(--j) * 90ms + .15s) backwards}
-@keyframes os-hang{from{opacity:0;transform:translateY(-70px) rotate(-12deg)}}
-.os-jersey.lit .os-jv{animation:os-hang 1s var(--land) calc(var(--j) * 90ms + .15s) backwards,os-hop .7s var(--land) calc(var(--j) * 90ms + 1s)}
-@keyframes os-hop{35%{transform:translateY(-14px) scale(1.06)}}
-@media(hover:hover) and (pointer:fine){.os-jb:hover .os-jv{transform:translateY(-8px) scale(1.05)}.os-jb:hover .os-sw{animation-duration:2.4s}.os-jb:active:hover .os-jv{transform:scale(.95)}}
-@media(prefers-reduced-motion:reduce){.os-step.on .os-mark,.n-rv.in .os-mark{background-size:100% 100%!important;animation:none!important}.os-stage.ready .os-b,.os-stage .os-b,.os-stage .os-dot{animation:none!important}.os-b,.os-dot,.os-b rect,.os-tag{transition:none}.n-rv.in .os-jv,.os-sw,.os-jersey.lit .os-jv{animation:none!important}.os-fl{transition-duration:.01s}.os-ph::before,.os-ph::after{transform:translate(16px,16px);animation:none!important}}
+.n-rv .os-door{transform:scaleX(1)}
+.n-rv.in .os-lk:not(.shut) .os-door{transform:scaleX(.07);transition-delay:calc(var(--j) * 90ms + .2s)}
+@media(hover:hover) and (pointer:fine){.os-lk:not(.shut):hover .os-cab{border-color:var(--c)}}
+@media(prefers-reduced-motion:reduce){.os-step.on .os-mark,.n-rv.in .os-mark{background-size:100% 100%!important;animation:none!important}.os-stage.ready .os-b,.os-stage .os-b,.os-stage .os-dot{animation:none!important}.os-b,.os-dot,.os-b rect,.os-tag{transition:none}.n-rv.in .os-jv,.os-sw,.os-fl,.os-jersey.lit .os-jv{animation:none!important}.os-fl{transition-duration:.01s}.os-ph::before,.os-ph::after{transform:translate(16px,16px);animation:none!important}}
 `;

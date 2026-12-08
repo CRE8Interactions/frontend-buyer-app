@@ -105,8 +105,8 @@ function TabsList({
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> &
   VariantProps<typeof tabsListVariants> & {
-    /** Colour of the selected pill on soft tabs: a neutral lighter pill (default, the HeroUI primary look) or the theme accent. */
-    tone?: "neutral" | "accent"
+    /** Colour of the selected pill on soft tabs: a neutral lighter pill (default, the HeroUI primary look), the theme accent, or inverse (the text colour as the pill, like the tooltip: whitish on dark, blackish on light). */
+    tone?: "neutral" | "accent" | "inverse"
     /** A thin divider between tabs, hidden next to the selected one. */
     separator?: boolean
     /** Where the label sits inside each tab. Soft vertical tabs default to start, everything else to centre. */
@@ -118,7 +118,7 @@ function TabsList({
       data-variant={variant}
       data-size={size}
       data-tone={tone}
-      className={cn(tabsListVariants({ variant, size, fullWidth, scrollable }), tone === "neutral" && variant === "soft" && "bg-(--h-neutral-track) [--tab-selected:var(--h-neutral-selected)]", separator && separatorClasses, align && alignClasses[align], className)}
+      className={cn(tabsListVariants({ variant, size, fullWidth, scrollable }), tone === "neutral" && variant === "soft" && "bg-(--h-neutral-track) [--tab-selected:var(--h-neutral-selected)]", tone === "inverse" && variant === "soft" && "bg-(--h-neutral-track) [--tab-selected:var(--h-foreground)]", separator && separatorClasses, align && alignClasses[align], className)}
       {...props}
     />
   )
@@ -166,6 +166,8 @@ function TabsTrigger({
         "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent",
         "data-[state=active]:text-primary-foreground dark:data-[state=active]:text-foreground",
         "group-data-[variant=soft]/tabs-list:data-[state=active]:text-h-foreground dark:group-data-[variant=soft]/tabs-list:data-[state=active]:text-h-foreground group-data-[variant=line]/tabs-list:data-[state=active]:text-h-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:text-h-foreground",
+        /* inverse tone: the label on the text-coloured pill reads in the background colour */
+        "group-data-[tone=inverse]/tabs-list:data-[state=active]:text-h-background!",
         "group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:rounded-lg group-data-[variant=line]/tabs-list:px-4",
         "group-data-[size=lg]/tabs-list:px-4 group-data-[size=lg]/tabs-list:text-base group-data-[size=sm]/tabs-list:px-2.5",
         /* icon-only tabs are round */

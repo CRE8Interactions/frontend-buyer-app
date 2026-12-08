@@ -1,8 +1,9 @@
-import { getEvents, getOffers, getOrganizationsOnSale, getVenues } from "@/lib/api";
+import { getAllVenues, getEvents, getOrganizationStorefront, getOffers, getOrganizationsOnSale, getVenues } from "@/lib/api";
 import { eventPurchasePath, formatEventWhen, imageUrl } from "@/lib/helpers";
 import { TEAMS } from "../[slug]/teams";
 import { categoryFor } from "./category";
-import type { Ev, Org } from "./data";
+import PHOTOS from "@/lib/venue-photos.json";
+import { VENUES as KNOWN, NMSU_LOGO, isNmsu, type Ev, type Org } from "./data";
 
 /* Browse reads the same three on-sale endpoints the rest of the app uses, then reshapes them into the rows and tiles the page draws.
    The API has no category or price on an event, so the category is read from the names and the price is the lowest open offer. */
@@ -12,6 +13,8 @@ type ApiEvent = {
   id: number; uuid: string; name: string; start: string; soldOut?: boolean; slug?: string | null; seoUrl?: string; shortCode?: string;
   image?: Img; seatmap?: { ga_only?: boolean };
   organization?: { name?: string };
+  /** the backend's own kind of event: { name: "sports" } or a show, with the sport under sub_categories ([{ name: "hockey" }]) */
+  category?: { name?: string } | null; sub_categories?: { name?: string }[] | null;
   venue?: { name?: string; timezone?: string; address?: { city?: string; state?: string }[] };
 };
 type ApiOrg = { name: string; slug: string; image?: Img; branding?: { primaryColor?: string }; upcomingEventsCount?: number };
@@ -54,12 +57,23 @@ const accentFrom = async (url: string): Promise<string | undefined> => {
 
 const GRADIENTS: [string, string][] = [["var(--green)", "var(--seat)"], ["var(--h-purple)", "var(--seat)"], ["var(--seat)", "var(--h-purple)"], ["var(--h-warning)", "var(--green)"], ["var(--h-purple)", "var(--h-warning)"]];
 
+/* departed clients: never listed, whatever the API still holds */
+const GONE = /ogden|raptors|lindquist/i;
+
 /** `onUpdate` is called again with the same data once each venue's picture colour is known: the page draws as soon as the lists arrive and the tints fade in after,
  *  instead of every tile waiting for the slowest colour lookup. */
 export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<BrowseData> {
-  const [evRes, orgRes, venRes] = await Promise.all([getEvents(), getOrganizationsOnSale(), getVenues()]);
-  const raw = toList<ApiEvent>(evRes).sort((x, y) => +new Date(x.start) - +new Date(y.start));
-  const prices = await Promise.all(raw.map((e) => lowestPrice(e.uuid)));
+  const [evRes, orgRes, venRes, allVenRes] = await Promise.all([getEvents(), getOrganizationsOnSale(), getVenues(), getAllVenues().catch(() => ({ data: [] }))]);
+  /* /events/on-sale lists only a handful; each team's storefront lists every scheduled game, so browse reads those too and drops repeats */
+  const orgs = toList<ApiOrg>(orgRes).filter((o) => !GONE.test(`${o.name} ${o.slug}`));
+  const stores = await Promise.all(orgs.map((o) => getOrganizationStorefront(o.slug).then((r) => ({ org: o, events: toList<ApiEvent>({ data: (r.data as { events?: unknown } | undefined)?.events ?? (r.data as { data?: { events?: unknown } } | undefined)?.data?.events }) })).catch(() => ({ org: o, events: [] as ApiEvent[] }))));
+  const seen = new Set<string>();
+  const raw = [...toList<ApiEvent>(evRes), ...stores.flatMap(({ org, events }) => events.map((e) => ({ ...e, organization: e.organization ?? { name: org.name } })))]
+    .filter((e) => (seen.has(e.uuid) ? false : (seen.add(e.uuid), true)) && new Date(e.start).getTime() > Date.now() - 864e5)
+    .filter((e) => !GONE.test(`${e.name} ${e.organization?.name ?? ""} ${e.venue?.name ?? ""}`))
+    .sort((x, y) => +new Date(x.start) - +new Date(y.start));
+  const prices: number[] = [];
+  for (let i = 0; i < raw.length; i += 12) prices.push(...(await Promise.all(raw.slice(i, i + 12).map((e) => lowestPrice(e.uuid)))));
 
   const events: Ev[] = raw.map((e, i) => {
     const tz = e.venue?.timezone;
@@ -79,18 +93,18 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
       status: e.soldOut ? "Resale only" : "On sale",
       kind: gaOnly ? "ga" : "seated",
       slug: e.slug || e.seoUrl || "",
-      cat: categoryFor(`${e.name} ${e.organization?.name ?? ""} ${e.venue?.name ?? ""}`),
+      cat: categoryFor(e.name, `${e.organization?.name ?? ""} ${e.venue?.name ?? ""}`, e),
       href: eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }),
       img: e.image ? imageUrl(e.image, "") : undefined,
     };
   });
 
-  const teams: Org[] = toList<ApiOrg>(orgRes).map((o) => ({
+  const teams: Org[] = orgs.map((o) => ({
     name: o.name.trim(),
     count: o.upcomingEventsCount ?? 0,
     kind: "team",
-    logo: imageUrl(o.image, "") || undefined,
-    accent: o.branding?.primaryColor ? `color-mix(in srgb, ${o.branding.primaryColor} 72%, white)` : undefined,
+    logo: isNmsu(o.name) ? NMSU_LOGO : imageUrl(o.image, "") || undefined,
+    accent: o.branding?.primaryColor && o.slug !== "blocktickets" ? `color-mix(in srgb, ${o.branding.primaryColor} 72%, white)` : undefined,
     href: `/${o.slug}`,
   }));
   /* a venue's picture is its own image from the venues endpoint (the one the venue information uses; the API sends it as a list, so the first is taken),
@@ -102,11 +116,25 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
     }
     return undefined;
   };
-  const venues: Org[] = toList<ApiVenue>(venRes).map((v) => {
+  const venues: Org[] = toList<ApiVenue>(venRes).filter((v) => !GONE.test(String(v.name ?? ""))).map((v) => {
     const name = v.name.trim();
-    const logo = imageUrl(Array.isArray(v.image) ? v.image[0] : v.image, "") || profileFor(name);
+    const logo = imageUrl(Array.isArray(v.image) ? v.image[0] : v.image, "") || (PHOTOS as Record<string, string>)[v.slug] || profileFor(name);
     return { name, count: v.allEvents?.length ?? 0, kind: "venue", href: `/venue/${v.slug}`, logo } as Org;
   });
+
+  /* the portfolio: every active venue and every known team is listed, with 0 events when nothing is on sale (the API only names those with games) */
+  const slugOf = (o: Org) => (o.href ?? "").split("/").filter(Boolean).pop() ?? "";
+  type AllVenue = { attributes?: { name?: string; slug?: string; isActive?: boolean } };
+  for (const v of toList<AllVenue>(allVenRes)) {
+    const a = v.attributes; if (!a?.name || !a.slug || a.isActive === false || a.name.includes(":") || GONE.test(a.name)) continue;
+    if (!venues.some((x) => slugOf(x) === a.slug)) venues.push({ name: a.name.trim(), count: 0, kind: "venue", href: `/venue/${a.slug}`, logo: (PHOTOS as Record<string, string>)[a.slug] || profileFor(a.name.trim()) } as Org);
+  }
+  const norm = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, "");
+  for (const v of venues) v.count = events.filter((e) => norm(e.venue) === norm(v.name)).length; /* the venue endpoints cap their lists at three; the full event list is the real count */
+  for (const t of KNOWN) {
+    if (t.kind !== "team" || teams.some((x) => norm(x.name).startsWith(norm(t.name).slice(0, 10)) || (t.match && norm(x.name).includes(norm(t.match))))) continue;
+    teams.push({ ...t, count: 0, fresh: undefined });
+  }
 
   const featured: Featured[] = events.slice(0, 5).map((e, i) => ({
     a: GRADIENTS[i % GRADIENTS.length][0], b: GRADIENTS[i % GRADIENTS.length][1],
@@ -116,19 +144,17 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
 
   const data: BrowseData = { events, orgs: [...teams, ...venues], featured };
 
-  /* a venue's tile glow and tint follow the picture's dominant colour (the host sends no CORS headers, so the browser could not read the pixels itself).
-     It is looked up after the first draw, and each result updates the page as it arrives. */
-  if (onUpdate) {
-    const orgs = [...data.orgs];
-    orgs.forEach((o, i) => {
-      if (o.kind !== "venue" || !o.logo?.startsWith("http")) return;
-      void accentFrom(o.logo).then((accent) => {
-        if (!accent) return;
-        orgs[i] = { ...orgs[i], accent };
-        onUpdate({ ...data, orgs: [...orgs] });
-      });
-    });
-  }
+  /* a tile's glow and tint follow its picture's dominant colour (the host sends no CORS headers, so the browser could not read the pixels itself). A team's own brand colour stands.
+     The lookups run together and are waited for (at most 2.5 s) so the tiles draw in their own colour the first time, not purple first. */
+  await Promise.race([
+    Promise.all(data.orgs.map(async (o, i) => {
+      if (!o.logo || (o.kind === "team" && o.accent)) return;
+      const accent = await accentFrom(o.logo.startsWith("/") ? `${window.location.origin}${o.logo}` : o.logo);
+      if (accent) data.orgs[i] = { ...o, accent };
+    })),
+    new Promise((r) => setTimeout(r, 2500)),
+  ]);
+  void onUpdate;
 
   return data;
 }

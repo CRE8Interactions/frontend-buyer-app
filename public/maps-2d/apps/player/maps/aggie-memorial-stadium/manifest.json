@@ -1,0 +1,37 @@
+{
+  "format": "seatmap-delivery",
+  "version": 1,
+  "mapId": "1ba92bfc-bace-49e8-8560-6e040b14c4b1",
+  "slug": "aggie-memorial-stadium",
+  "counts": {
+    "sections": 52,
+    "rows": 690,
+    "seats": 22366
+  },
+  "files": {
+    "json": {
+      "name": "venue-map.json",
+      "sha256": "9d466bfe70ae8768f9abf90aa4c76685d0ed54ccc7a659983366555919d6097e"
+    },
+    "venue": {
+      "name": "venue.json",
+      "sha256": "09c04a20bb30147a28f7e2f82d2c48882ff39eaa2ee0a49c527fde838252d586"
+    },
+    "pack": {
+      "name": "venue-map.pack.json",
+      "sha256": "36204c73f50919808038ea85c7d5bca95158e2b69e1041474669a7cb48d3c28c"
+    },
+    "logo": {
+      "name": "team-logo.png",
+      "sha256": "adb3192a62db2f47dd29cc5fa83a9984f235306767cdba9bad4efccba0d64b92"
+    },
+    "artBaked": {
+      "name": "venue-art.json",
+      "sha256": "580b25c8ea708d38d6b5e315a86cc03d0d06015983907c74454d3c086bea4951"
+    },
+    "artBin": {
+      "name": "venue-art.bin",
+      "sha256": "2d1326059a4e253504a3c1b0d0240f59274607496d26378a8403ff3e729bc30d"
+    }
+  }
+}

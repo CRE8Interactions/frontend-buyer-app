@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seat info | Map parser</title>
+<link rel="icon" href="/apps/experience/runtime/assets/blocktickets-logo-navy.svg">
+<link rel="stylesheet" href="/parser.css">
+<style>
+  /* only what this page adds to the parser's own look (parser.css is index.html's stylesheet) */
+  select, textarea { font: 400 14px/20px "Geist", sans-serif; width: 100%; border: 0; border-radius: 12px; background: var(--field); color: var(--fg); box-shadow: var(--field-line) }
+  /* the select draws its own arrow (the browser's sat against the edge), and a focused field has one ring on its edge, as the text inputs do, not a second line floating outside it */
+  select { height: 40px; padding: 0 36px 0 12px; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238b8b94' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; text-overflow: ellipsis }
+  textarea { display: block; padding: 10px 12px; min-height: 84px; resize: vertical }
+  select:hover, textarea:hover { box-shadow: var(--field-line-hover) }
+  select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; box-shadow: none }
+  label.field select, label.field textarea { color: var(--fg) }
+  .opts { display: grid; gap: 6px } .opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: var(--field); box-shadow: var(--field-line) }
+  .opt:has(input:checked) { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft) } .opt input { accent-color: var(--accent); margin: 0 } .opt small { color: var(--muted); margin-left: auto }
+  .group { margin-top: 16px } .group > b { display: block; margin-bottom: 8px; font: 600 14px/20px "Geist", sans-serif }
+  .line { display: flex; align-items: center; gap: 10px } .sees { margin: 8px 2px 0; color: var(--muted); font-size: 13px } .sees b { color: var(--fg); font-weight: 500 }
+  .picked { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0 } .picked .chip { font-size: 12px; padding: 4px 10px }
+  .hist { display: grid; gap: 6px } .hist button { display: block; width: 100%; height: auto; padding: 9px 12px; border-radius: 12px; text-align: left; font-weight: 400; line-height: 20px; white-space: normal }
+  .hist time { display: block; color: var(--muted); font-size: 12px } .hist b { font-weight: 500 }
+  header.top a { margin-left: auto; font-size: 13px; color: var(--muted) }
+</style>
+<script>try { const t = localStorage.getItem("parser-theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch {}</script>
+</head>
+<body>
+<header class="top">
+  <img class="on-light" src="/apps/experience/runtime/assets/blocktickets-logo-navy.svg" alt="Blocktickets"><img class="on-dark" src="/apps/experience/runtime/assets/blocktickets-logo.svg" alt="Blocktickets">
+  <span class="sep"></span><h1>Seat info</h1>
+  <a href="/">Back to the map parser</a>
+  <button class="quiet" id="themeBtn"></button>
+</header>
+
+<main class="shell">
+  <div class="work">
+    <section class="step" aria-labelledby="t1">
+      <header><span class="badge">1</span><h2 id="t1">Choose a venue</h2></header>
+      <label class="field">Venue<select id="venue"></select></label>
+    </section>
+
+    <section class="step" aria-labelledby="t2">
+      <header><span class="badge">2</span><h2 id="t2">Pick seats on the map</h2><span class="aside" id="count"></span></header>
+      <p class="muted" id="pickHint" style="margin:0">Open a section on the map and click a seat.</p>
+      <div class="picked" id="picked"></div>
+      <div class="row" style="margin-top:12px">
+        <label class="toggle"><input type="checkbox" id="adding"> Keep adding seats as I click</label>
+        <button id="wholeRow" disabled>Whole row</button>
+        <button class="quiet" id="clear" disabled>Clear</button>
+      </div>
+    </section>
+
+    <section class="step" aria-labelledby="t3">
+      <header><span class="badge">3</span><h2 id="t3">Seat info</h2></header>
+      <div class="group" style="margin-top:0"><b>Accessibility</b>
+        <div class="opts" role="radiogroup" aria-label="Accessibility">
+          <label class="opt"><input type="radio" name="access" value="" checked> None</label>
+          <label class="opt"><input type="radio" name="access" value="DA"> Wheelchair space <small>DA</small></label>
+          <label class="opt"><input type="radio" name="access" value="DB"> Accessible chairback seat <small>DB</small></label>
+        </div>
+      </div>
+      <div class="group"><b>Obstructed view</b>
+        <div class="line"><label class="switch"><input type="checkbox" id="obstructed" aria-label="Obstructed view"><i></i></label><span>This seat has an obstructed view</span></div>
+        <div id="reasonBox" hidden>
+          <div class="row" style="margin-top:10px">
+            <label class="field">Reason<select id="reason"><option value="">No reason given</option><option>Rail</option><option>Glass</option><option>Pillar</option><option>Camera position</option><option>Scoreboard</option><option>Overhang</option><option value="*">Other (type it)</option></select></label>
+            <label class="field" id="customBox" hidden>Your reason<input type="text" id="custom" maxlength="40" autocomplete="off"></label>
+          </div>
+          <p class="sees">Buyers see: <b id="sees">Obstructed view</b></p>
+        </div>
+      </div>
+      <div class="group"><b>Notes</b>
+        <label class="field">One note per line, up to four. Buyers see them on the seat card, as written.<textarea id="notes" maxlength="330" placeholder="Behind the glass"></textarea></label>
+      </div>
+      <div class="rule"></div>
+      <p class="muted" id="multiHint" style="margin:0 2px 12px;font-size:13px" hidden></p>
+      <div class="row"><button class="primary" id="save" disabled>Save</button></div>
+      <div id="status" aria-live="polite"></div>
+    </section>
+
+    <section class="step" aria-labelledby="t4">
+      <header><span class="badge">4</span><h2 id="t4">History</h2><span class="aside" id="histCount"></span></header>
+      <p class="muted" id="histNone" style="margin:0">Nothing saved from this page yet for this venue.</p>
+      <div class="hist" id="hist"></div>
+      <div class="row" style="margin-top:12px"><button id="reset" hidden>Reset all changes</button></div>
+      <div id="resetStatus" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <aside class="stage" aria-label="Map">
+    <div class="bar"><strong>Map</strong><span class="muted" id="stageMeta"></span></div>
+    <div class="body"><iframe id="frame" title="Venue map"></iframe></div>
+  </aside>
+</main>
+
+<script type="module">
+import { hostUrl, hostPlayer, themeSwitch } from '/host.js';
+const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const frame = $('frame'), player = () => { try { return frame.contentWindow.maps2d; } catch { return null; } }, seatOf = (id) => player()?.map?.()?.seatById.get(id);
+let picked = [];
+themeSwitch($('themeBtn'));
+const touched = new Set(); // with several seats picked, only the parts of the form you changed are saved: the rest of each seat stays as it is
+
+const access = () => document.querySelector('input[name=access]:checked').value || null;
+const reason = () => $('reason').value === '*' ? $('custom').value.trim() : $('reason').value;
+const info = () => { const all = picked.length === 1, out = {};
+  if (all || touched.has('access')) out.accessibility = access();
+  if (all || touched.has('obstructed')) { out.obstructedView = $('obstructed').checked; out.obstructedReason = reason(); }
+  if (all || touched.has('notes')) out.viewNotes = $('notes').value.split('\n').map((n) => n.trim()).filter(Boolean).slice(0, 4);
+  return out; };
+
+function fill(seat) { // the form shows what the seat carries now
+  const a = seat?.attributes || {}, r = a.obstructedView === true ? a.obstructedReason || '' : '', known = [...$('reason').options].some((o) => o.value === r && r !== '*');
+  document.querySelector(`input[name=access][value="${a.accessibility === 'DA' || a.accessibility === 'DB' ? a.accessibility : ''}"]`).checked = true;
+  $('obstructed').checked = a.obstructedView === true; $('reason').value = known ? r : '*'; $('custom').value = known ? '' : r; $('notes').value = (a.viewNotes || []).join('\n'); touched.clear(); draw();
+}
+function draw() {
+  const n = picked.length, seats = picked.map(seatOf).filter(Boolean);
+  host.select(picked);
+  $('count').textContent = n ? `${n} ${n === 1 ? 'seat' : 'seats'}` : '';
+  $('pickHint').hidden = n > 0; $('wholeRow').disabled = n !== 1; $('clear').disabled = !n; $('save').disabled = !n || (n > 1 && !touched.size); $('save').textContent = n > 1 ? `Save to ${n} seats` : 'Save';
+  $('multiHint').hidden = n < 2; $('multiHint').textContent = n < 2 ? '' : touched.size ? `Saving ${[touched.has('access') && 'accessibility', touched.has('obstructed') && 'obstructed view', touched.has('notes') && 'notes'].filter(Boolean).join(', ')} to all ${n} seats. Everything else on each seat stays as it is.` : `Change what should apply to all ${n} seats. Anything you leave alone stays as it is on each seat.`;
+  $('picked').innerHTML = seats.slice(0, 40).map((s) => `<span class="chip">Sec ${esc(s.sectionNumber)} · Row ${esc(s.rowNumber)} · Seat ${esc(s.number)}</span>`).join('') + (seats.length > 40 ? `<span class="chip">and ${seats.length - 40} more</span>` : '');
+  $('reasonBox').hidden = !$('obstructed').checked; $('customBox').hidden = $('reason').value !== '*';
+  drawHistory();
+  $('sees').textContent = 'Obstructed view' + (reason() ? ' - ' + reason() : '');
+}
+
+// the map runs as it does on the demo page (host.js): a tapped seat is reported here, and the seats picked are shown picked on the map
+const host = hostPlayer(frame, { onReady: () => draw(), onSeat: (id) => {
+  if ($('adding').checked) { const at = picked.indexOf(id); if (at < 0) picked.push(id); else picked.splice(at, 1); draw(); } else { picked = [id]; fill(seatOf(id)); }
+  $('status').innerHTML = '';
+} });
+
+$('wholeRow').onclick = () => { const s = seatOf(picked[0]), row = s && player().map().rowById.get(s.rowId); if (row) { picked = [...row.seats]; touched.clear(); draw(); } };
+$('clear').onclick = () => { picked = []; draw(); };
+for (const el of document.querySelectorAll('input, select, textarea')) if (el.id !== 'venue' && el.id !== 'adding') el.addEventListener('input', () => { touched.add(el.name === 'access' ? 'access' : el.id === 'notes' ? 'notes' : 'obstructed'); draw(); });
+
+// what was saved from this page, newest first; clicking an entry takes the map to its seats and picks them again
+const said = (i) => [Object.hasOwn(i, 'accessibility') && (i.accessibility === 'DA' ? 'Wheelchair space' : i.accessibility === 'DB' ? 'Accessible chairback seat' : 'No accessibility'),
+  Object.hasOwn(i, 'obstructedView') && (i.obstructedView ? 'Obstructed view' + (i.obstructedReason ? ' - ' + i.obstructedReason : '') : 'Not obstructed'),
+  Object.hasOwn(i, 'viewNotes') && (i.viewNotes.length ? 'Notes: ' + i.viewNotes.join(' / ') : 'No notes')].filter(Boolean).join(' · ');
+const where = (ids) => { const s = seatOf(ids[0]); return !s ? `${ids.length} ${ids.length === 1 ? 'seat' : 'seats'}` : ids.length === 1 ? `Sec ${s.sectionNumber} · Row ${s.rowNumber} · Seat ${s.number}` : `${ids.length} seats from Sec ${s.sectionNumber} · Row ${s.rowNumber}`; };
+let past = [];
+function drawHistory() { $('histNone').hidden = past.length > 0; $('reset').hidden = !past.length; $('histCount').textContent = past.length ? `${past.length} ${past.length === 1 ? 'save' : 'saves'}` : '';
+  $('hist').innerHTML = past.map((h, i) => `<button data-i="${i}"><time>${esc(new Date(h.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))}</time><b>${esc(where(h.seats))}</b><br>${esc(said(h.info || {}))}</button>`).join(''); }
+$('reset').onclick = async () => {
+  if (!confirm(`Put every seat in this history back to how it was before these ${past.length} saves? The history is cleared too.`)) return;
+  $('reset').disabled = true;
+  try { const res = await fetch('/api/seat-reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: $('venue').value }) }), r = await res.json(); if (!res.ok) throw new Error(r.error || 'could not reset');
+    $('resetStatus').innerHTML = `<div class="msg ok"><div><b>${r.changed} ${r.changed === 1 ? 'seat' : 'seats'} put back</b></div></div>`; picked = []; open($('venue').value);
+  } catch (e) { $('resetStatus').innerHTML = `<div class="msg bad"><div><b>Not reset</b><div class="why">${esc(e.message)}</div></div></div>`; }
+  $('reset').disabled = false;
+};
+async function loadHistory() { try { past = (await (await fetch('/api/seat-history?slug=' + encodeURIComponent($('venue').value))).json()).history || []; } catch { past = []; } drawHistory(); }
+$('hist').onclick = (e) => { const h = past[e.target.closest('button')?.dataset.i]; if (!h) return; picked = h.seats.filter(seatOf); const at = seatOf(picked[0]); if (at) { player().showSection(at.sectionId); player().player()?.seatsView(player().map().rowById.get(at.rowId)?.seats || picked, 6, false, true); /* the seat's whole row fills the view: one seat alone zooms in too far to tell where you are */ } if (picked.length === 1) fill(seatOf(picked[0])); else { touched.clear(); draw(); } };
+
+function open(slug) { picked = []; draw(); loadHistory(); frame.src = hostUrl(`/apps/experience/index.html?venue=${encodeURIComponent(slug)}&t=${Date.now()}`); $('stageMeta').textContent = $('venue').selectedOptions[0]?.textContent || ''; }
+$('venue').onchange = () => open($('venue').value);
+
+$('save').onclick = async () => {
+  $('save').disabled = true; $('status').innerHTML = '<div class="msg">Saving, packing and sealing the venue…</div>';
+  try {
+    const res = await fetch('/api/seat-info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug: $('venue').value, seats: picked, info: info() }) }), r = await res.json();
+    if (!res.ok) throw new Error(r.error || 'could not save');
+    $('status').innerHTML = `<div class="msg ok"><div><b>${r.changed ? `Saved ${r.changed} ${r.changed === 1 ? 'seat' : 'seats'}` : 'Nothing to change'}</b>${r.changed ? '<div class="why">The map has reloaded with it. Point at the seat to see its card as buyers do.</div>' : ''}</div></div>`
+      + (r.viewsStale ? `<div class="msg warn"><div><b>The baked section pictures are now out of date</b><div class="why">Run <code>npm run map:views ${esc($('venue').value)}</code> when you have finished editing seats.</div></div></div>` : '');
+    if (r.changed) frame.src = hostUrl(`/apps/experience/index.html?venue=${encodeURIComponent($('venue').value)}&t=${Date.now()}`); // the seats stay picked: the map shows them again when it is ready
+  } catch (e) { $('status').innerHTML = `<div class="msg bad"><div><b>Not saved</b><div class="why">${esc(e.message)}</div></div></div>`; }
+  draw(); loadHistory();
+};
+
+const { venues } = await (await fetch('/api/venues')).json();
+$('venue').innerHTML = venues.map((v) => `<option value="${esc(v.slug)}">${esc(v.name)}</option>`).join('');
+if (venues.length) open(venues[0].slug); else $('status').innerHTML = '<div class="msg warn">No venue saved yet. Make one in the map parser first.</div>';
+</script>
+</body>
+</html>

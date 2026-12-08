@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Ring } from "@/components/atoms/spinners";
+import { Spinner } from "@/components/ui/spinner";
 
 const CRIMSON = "#8c0b42";
 const CRIMSON_HI = "#a3134f";
@@ -19,7 +19,7 @@ const MUTE = "#8a93a3";
 const FAINT = "#4a5567";
 const FIELD = "#f7f8fc";
 const SOFT = "#f7e8ee";
-const LOGO = "/nmstate/nmstate-logo-nowordmark.png";
+const LOGO = "/clients/nmstate.png";
 const LOCKUP = "/nmstate/blocktickets-lockup-white.svg";
 const SEATMAP = "/nmstate/seatmap-dummy.svg";
 
@@ -74,7 +74,7 @@ export default function SeasonPurchase() {
     setPaying(true);
     payTimer.current = setTimeout(() => { setPaying(false); setScreen("done"); }, 1100);
   };
-  const btnRing = <Ring size={18} color="#fff" trackColor="rgba(255,255,255,0.35)" strokeWidth={2.5} />;
+  const btnRing = <Spinner state="connecting" />;
   const email = "jordan.reyes@gmail.com";
 
   useEffect(() => {
@@ -543,7 +543,7 @@ export default function SeasonPurchase() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={LOCKUP} alt="Blocktickets" style={{ height: 17, display: "block", flexShrink: 0 }} />
           <span style={{ width: 1, height: 18, background: "rgba(255,255,255,0.2)", display: "block" }} />
-          <span style={{ fontSize: 13, color: "rgba(255,255,255,0.82)", whiteSpace: "nowrap" }}>Official ticketing marketplace for New Mexico State venues</span>
+          <span style={{ fontSize: 13, color: "rgba(255,255,255,0.82)", whiteSpace: "nowrap" }}>Official ticketing marketplace for New Mexico State</span>
         </div>
       )}
     </div>

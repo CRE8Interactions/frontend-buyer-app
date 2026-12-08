@@ -1,9 +1,11 @@
 export type BeforeAfter = { before: { t: string; d: string }; after: { t: string; d: string } };
-export type OutcomeItem = { icon: string; t: string; d: string };
+export type IconKey = "bolt" | "ticket" | "trend" | "money" | "chart" | "phone";
+export type OutcomeItem = { icon: IconKey; t: string; d: string };
 export type Block = { eyebrow: string; title: string; sub: string; items: OutcomeItem[] };
 export type WhyItem = { n: string; t: string; d: string; from: string; to: string };
 export type RollItem = { when: string; t: string; d: string };
-export type Quote = { q: string; name: string; role: string };
+/* hl: the phrase from q that the quote stage highlights (it must appear in q exactly) */
+export type Quote = { q: string; name: string; role: string; photo: string; hl: string };
 
 export type Study = {
   slug: string;
@@ -63,13 +65,13 @@ export const STUDIES: Study[] = [
       title: "Time saved, service elevated",
       sub: "One streamlined workflow created a ripple effect across the entire front office.",
       items: [
-        { icon: "⚡", t: "90%+ time savings", d: "Exchange processing dropped from 10–15 minutes to under a minute per request — saving countless staff hours over the season." },
-        { icon: "🎟️", t: "Better season-ticket experience", d: "Season-ticket holders get faster, smoother exchanges — reinforcing their value and improving retention." },
-        { icon: "📈", t: "More time for revenue", d: "Staff time freed up from repetitive admin tasks is now redirected toward game-day execution, sales, and fan engagement." },
+        { icon: "bolt", t: "90%+ time savings", d: "Exchange processing dropped from 10–15 minutes to under a minute per request — saving countless staff hours over the season." },
+        { icon: "ticket", t: "Better season-ticket experience", d: "Season-ticket holders get faster, smoother exchanges — reinforcing their value and improving retention." },
+        { icon: "trend", t: "More time for revenue", d: "Staff time freed up from repetitive admin tasks is now redirected toward game-day execution, sales, and fan engagement." },
       ],
     },
     quotes: [
-      { q: "The exchange feature has been a game-changer. What used to take us 10–15 minutes per request now takes seconds. It's saved our staff countless hours and made the process much smoother for our season ticket holders.", name: "Steven", role: "Business Development & Ticket Sales, Niagara IceDogs" },
+      { q: "The exchange feature has been a game-changer. What used to take us 10–15 minutes per request now takes seconds. It's saved our staff countless hours and made the process much smoother for our season ticket holders.", name: "Steven Tomlin", role: "Business Development & Ticket Sales, Niagara IceDogs", photo: "/people/steven-tomlin.jpg" , hl: "now takes seconds" },
     ],
     cta: {
       eyebrow: "Your turn",
@@ -117,72 +119,18 @@ export const STUDIES: Study[] = [
       title: "Better for everyone",
       sub: "A single workflow upgrade created measurable improvements across the entire organization.",
       items: [
-        { icon: "🎟️", t: "Better fan experience", d: "Group buyers get a modern, intuitive process — pick your seat, pay on your own, done. No more awkward coordination." },
-        { icon: "💰", t: "Eliminated extra fees", d: "Removing the third-party group sales tool cut unnecessary costs and kept the experience within one unified platform." },
-        { icon: "⚡", t: "Freed up staff time", d: "With a fully self-serve workflow, staff spend far less time on group sales administration and can focus on higher-value work." },
+        { icon: "ticket", t: "Better fan experience", d: "Group buyers get a modern, intuitive process — pick your seat, pay on your own, done. No more awkward coordination." },
+        { icon: "money", t: "Eliminated extra fees", d: "Removing the third-party group sales tool cut unnecessary costs and kept the experience within one unified platform." },
+        { icon: "bolt", t: "Freed up staff time", d: "With a fully self-serve workflow, staff spend far less time on group sales administration and can focus on higher-value work." },
       ],
     },
     quotes: [
-      { q: "Blocktickets completely transformed how we handle group sales. The ability for each person to choose their own seat and pay individually has removed a major friction point for our fans and staff. We've improved the fan experience, simplified operations, and eliminated unnecessary third-party fees.", name: "Eric Grundfast", role: "President, Des Moines Buccaneers" },
+      { q: "Blocktickets completely transformed how we handle group sales. The ability for each person to choose their own seat and pay individually has removed a major friction point for our fans and staff. We've improved the fan experience, simplified operations, and eliminated unnecessary third-party fees.", name: "Eric Grundfast", role: "President, Des Moines Buccaneers", photo: "/people/eric-grundfast.jpg" , hl: "removed a major friction point" },
     ],
     cta: {
       eyebrow: "Your turn",
       title: "Group sales shouldn't be this hard",
       sub: "See how Blocktickets can simplify group ticketing for your organization — just like we did for the Buccaneers.",
-    },
-  },
-
-  {
-    slug: "ogden-raptors",
-    team: "Ogden Raptors",
-    eyebrow: "Case study — Ogden Raptors",
-    title: "New revenue, new data",
-    sub: "How the Ogden Raptors generated over $75K in new revenue from online ticketing and doubled their sponsorship value using fan data collected through Blocktickets.",
-    img: "/cases/raptors.jpg",
-    logo: "/cases/logos/raptors.svg",
-    meta: [
-      { k: "Partner", v: "Ogden Raptors" },
-      { k: "Location", v: "Ogden, UT" },
-      { k: "Focus", v: "Revenue & Sponsorships" },
-    ],
-    metrics: [
-      { val: "$75K+", label: "In new revenue from online ticket sales and advanced packages" },
-      { val: "2×", label: "Increase in sponsor value by leveraging fan data" },
-    ],
-    challengeTitle: "From gate sales to a growth engine",
-    challengeIntro:
-      "The Raptors had strong gameday energy but lacked the digital infrastructure to drive advance sales, capture fan data, or demonstrate value to sponsors with hard numbers.",
-    beforeAfter: [
-      {
-        before: { t: "Mostly walk-up, day-of sales", d: "Revenue was heavily dependent on fans showing up at the gate. There was no system to drive advance online sales or offer flexible ticket packages." },
-        after: { t: "$75K+ in new online revenue", d: "With Blocktickets, the Raptors launched online sales with family packs, group offers, and business packages — opening entirely new revenue streams." },
-      },
-      {
-        before: { t: "No fan data collection", d: "Walk-up sales meant the team had no idea who their fans were, how often they attended, or what they purchased. Sponsors had nothing concrete to evaluate." },
-        after: { t: "Rich fan behavior data", d: "Every online transaction captures fan demographics, purchase behavior, and attendance patterns — giving the front office a complete picture of their audience." },
-      },
-      {
-        before: { t: "Sponsorship deals based on guesswork", d: "Without data, sponsor conversations relied on estimated attendance and anecdotal fan profiles. Deals were smaller and harder to close." },
-        after: { t: "2× increase in sponsor value", d: "Fan data from Blocktickets lets the Raptors show sponsors exactly who attends, how they buy, and what they engage with — closing bigger deals backed by real numbers." },
-      },
-    ],
-    outcome: {
-      eyebrow: "The outcome",
-      title: "Revenue up, sponsors sold",
-      sub: "Blocktickets didn't just sell more tickets — it transformed how the Raptors generate and prove value across their entire business.",
-      items: [
-        { icon: "💰", t: "$75K+ new revenue", d: "Online ticket sales, family plans, group packages, and business bundles opened revenue streams that didn't exist before." },
-        { icon: "📊", t: "Data-driven sponsorships", d: "Fan behavior data gave the Raptors proof points to close bigger sponsorship deals with confidence — more than doubling their sponsor value." },
-        { icon: "🎟️", t: "Flexible ticket types", d: "Family packs, group offers, and business packages gave fans more ways to buy — increasing both conversion and average order value." },
-      ],
-    },
-    quotes: [
-      { q: "Online ticketing and flexible ticket types like group offers and family plans helped us drive more sales. But what really stood out was the fan data we now have — it's been key to closing larger sponsorships.", name: "Trever Wilson", role: "General Manager, Ogden Raptors" },
-    ],
-    cta: {
-      eyebrow: "Your turn",
-      title: "Turn ticket sales into a growth engine",
-      sub: "See how Blocktickets can unlock new revenue and sponsor value for your organization — just like we did for the Raptors.",
     },
   },
 
@@ -198,6 +146,10 @@ export const STUDIES: Study[] = [
       { k: "Partner", v: "NM State Athletics" },
       { k: "Scope", v: "All Athletics & Events" },
       { k: "Conference", v: "Conference USA" },
+    ],
+    metrics: [
+      { val: "100%", label: "Digital entry: QR scan-in at every gate, no paper tickets" },
+      { val: "<60s", label: "To buy a ticket from any device, season passes and promo codes included" },
     ],
     challengeTitle: "Every pain point, addressed",
     challengeIntro:
@@ -225,9 +177,9 @@ export const STUDIES: Study[] = [
       title: "Game day, reimagined",
       sub: "Behind every operational upgrade is a better experience for the people who matter most.",
       items: [
-        { icon: "📱", t: "Buy anywhere, instantly", d: "Tickets on your phone in seconds. No account creation hoops, no confusing redirects. One tap to purchase, one tap to enter." },
-        { icon: "⚡", t: "Skip the line", d: "Digital scan-in means walking straight to your seat. No printing, no will-call window, no digging through email for a PDF." },
-        { icon: "🎟️", t: "Transfer & share easily", d: "Send tickets to friends and family with a text. No more coordinating handoffs in the parking lot or reprinting at the box office." },
+        { icon: "phone", t: "Buy anywhere, instantly", d: "Tickets on your phone in seconds. No account creation hoops, no confusing redirects. One tap to purchase, one tap to enter." },
+        { icon: "bolt", t: "Skip the line", d: "Digital scan-in means walking straight to your seat. No printing, no will-call window, no digging through email for a PDF." },
+        { icon: "ticket", t: "Transfer & share easily", d: "Send tickets to friends and family with a text. No more coordinating handoffs in the parking lot or reprinting at the box office." },
       ],
     },
     outcome: {
@@ -257,8 +209,8 @@ export const STUDIES: Study[] = [
       ],
     },
     quotes: [
-      { q: "This is a transformational partnership that will set our athletics department on an upward trajectory like never before. We're already making remarkable progress, and this is only the beginning.", name: "Joe Fields", role: "Director of Athletics, New Mexico State University" },
-      { q: "This partnership is about more than ticketing — it's about making a long-term investment in Aggie Athletics, supporting student-athletes, and helping build something meaningful for the entire Las Cruces community.", name: "Harrison Cogan", role: "CEO & Co-Founder, Blocktickets" },
+      { q: "This is a transformational partnership that will set our athletics department on an upward trajectory like never before. We're already making remarkable progress, and this is only the beginning.", name: "Joe Fields", role: "Director of Athletics, New Mexico State University", photo: "/people/joe-fields.jpg" , hl: "transformational partnership" },
+      { q: "This partnership is about more than ticketing — it's about making a long-term investment in Aggie Athletics, supporting student-athletes, and helping build something meaningful for the entire Las Cruces community.", name: "Harrison Cogan", role: "CEO & Co-Founder, Blocktickets", photo: "/people/harrison-cogan.jpg" , hl: "long-term investment in Aggie Athletics" },
     ],
     cta: {
       eyebrow: "Let's talk",

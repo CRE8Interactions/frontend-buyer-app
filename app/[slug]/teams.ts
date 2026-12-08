@@ -1,3 +1,4 @@
+import { demoHref, demoOn } from "@/lib/demo/href";
 /* Team storefronts, one entry per slug. Adding a team means adding an entry here: the page reads its colour,
    artwork and listings from it, and no CSS or component changes. Colours in this file are each team's (and each
    opponent's) own brand colours, not Blocktickets tokens. */
@@ -9,7 +10,7 @@ export type TeamEvent = { poster?: string; /** the home side's own (square) artw
 /* a headline game for the stage; `o` is the opponent's colour and `opp` its crest card */
 export type FeaturedGame = { sport: string; tag: string; head: string; short: string; date: string; time: string; venue: string; price: number; href: string; opp: string; o: string; /** initials of the opponent, for when it has no crest */ homeArt?: string; /** the venue's own picture, for the stage behind this game */ photo?: string; mono?: string; /** an event with no opponent (a show, a pass), so no "vs" */ solo?: boolean };
 export type SeasonPass = { /** venues the pass is good at; left out, it is good at all of them */ venues?: string[]; cover?: string; n: number; unit: string; kicker: string; title: string; range: string; note: string; price: string; href: string; hot?: boolean };
-export type FlexPack = { /** sports and venues the vouchers can be spent on; left out, any */ sports?: string[]; venues?: string[]; count: number; price: string; each: number; href: string; /** from the storefront API, shown on the card */ name?: string; desc?: string; start?: string; end?: string };
+export type FlexPack = { /** the storefront's id for a live pack, which the buy button needs */ uuid?: string; /** sports and venues the vouchers can be spent on; left out, any */ sports?: string[]; venues?: string[]; count: number; price: string; each: number; href: string; /** from the storefront API, shown on the card */ name?: string; desc?: string; start?: string; end?: string };
 
 export type VenueInfo = { /** short facts for the moving strip */ facts?: string[]; capacity?: string; blurb?: string; photo?: string; /** the venue's own aerial drawing, when there is one; otherwise the page draws its main sport */ art?: string; /** the venue's profile image (a poster of the stadium) */ profile?: string; /** a wide banner for the schedule */ banner?: string; /** street address, as one line */ address?: string; /** timezone abbreviation, e.g. CDT */ tz?: string };
 
@@ -53,7 +54,7 @@ export const TEAMS: Record<string, Team> = {
     name: "New Mexico State Athletics",
     city: "Las Cruces, NM",
     color: "#8c0b42",
-    logo: "/nmstate/nmstate-logo-nowordmark.png",
+    logo: "/clients/nmstate.png",
     logoWide: "/nmstate/nmstate-logo-full.png",
     crest: "/teams/nm-state-aggies.png",
     photo: "/cases/nmstate.jpg",
@@ -118,4 +119,13 @@ export function getVenue(slug: string) {
   const team = TEAMS[DEFAULT_TEAM];
   const name = "Aggie Memorial Stadium";
   return { team, name, info: team.venueInfo?.[name] ?? {}, events: team.events.filter((e) => e.venue === name) };
+}
+
+/* client demo: each game opens its own page, on the map of its venue (lib/demo/href.ts) */
+if (demoOn()) {
+  const MONTH_NO: Record<string, number> = { January: 1, February: 2, March: 3, April: 4, May: 5, June: 6, July: 7, August: 8, September: 9, October: 10, November: 11, December: 12 };
+  for (const t of Object.values(TEAMS)) {
+    for (const e of t.events) e.href = demoHref(e.title, e.venue, e.m, e.d);
+    for (const f of t.featured) { const [mo, day] = f.date.split(" "); f.href = demoHref(f.head, f.venue, MONTH_NO[mo] ?? 0, Number(day)); }
+  }
 }

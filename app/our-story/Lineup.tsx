@@ -1,13 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowsClockwise } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
 
-/* The team as a rack of jerseys. Each one hangs on the rail showing its back, the way a shirt hangs in a locker room: first name, curved across the shoulders, over
-   the number. Tap or click a jersey and it turns around on its peg to show the front with the emblem. They sway on the rail all
-   the time, lift when pointed at, and when a filter chip is picked the whole rack is hung again, one after another, with the
-   chosen group lit and the others dimmed. The last peg holds an empty jersey. */
+/* The team as a row of lockers. Every locker holds one shirt on a hanger, all cut the same, in the colour of the person's group, with the first name over the number on
+   the back. The doors stand open. Pick a group and every other locker swings its door shut, one after another; pick Everyone and they all open again.
+   The last locker is empty, with a hanger and a name plate waiting. */
 export type Person = { name: string; role: string; g: "build" | "grow" | "ops" };
 
 const GROUPS = [
@@ -17,26 +15,29 @@ const GROUPS = [
   { id: "ops", label: "Operations & success" },
 ] as const;
 
-const BODY = "M32 10 L50 4 Q60 17 70 4 L88 10 L116 34 L104 56 L90 47 L90 124 Q90 128 86 128 L34 128 Q30 128 30 124 L30 47 L16 56 L4 34 Z";
+const TEE = "M32 10 L46 5 Q60 25 74 5 L88 10 L116 34 L104 56 L90 47 C91 75 90 100 90 122 Q90 128 84 128 L36 128 Q30 128 30 122 C30 100 29 75 30 47 L16 56 L4 34 Z";
 
-/* the print on each group's shirt, clipped to the body */
-function Pattern({ g }: { g: Person["g"] | "open" }) {
-  if (g === "build") return <g clipPath="url(#jr-clip)" className="pat"><path d="M0 20H120" className="hoop" /><path d="M0 25H120" className="hoop thin" /></g>;
-  if (g === "grow") return <g clipPath="url(#jr-clip)" className="pat"><path d="M33.5 40V134M86.5 40V134" className="sash" /></g>;
-  if (g === "ops") return <g clipPath="url(#jr-clip)" className="pat"><path d="M40 0V134M50 0V134M60 0V134M70 0V134M80 0V134" className="pin" /></g>;
-  return null;
-}
-
-function Shirt({ g, children }: { g: Person["g"] | "open"; children: React.ReactNode }) {
+function Shirt({ children, empty }: { children?: React.ReactNode; empty?: boolean }) {
   return (
-    <svg viewBox="0 0 120 134" aria-hidden="true">
-      <path className="body" d={BODY} />
-      <Pattern g={g} />
-      <path className="shade" d={BODY} /><path className="shade" d={BODY} style={{ fill: "url(#jr-hem)" }} />
-      <path className="cuff" d="M4 34 L16 56 M116 34 L104 56" />
-      <path className="stripe" d="M9 39 L22 54 M14 33 L27 47 M111 39 L98 54 M106 33 L93 47" />
-      <path className="stripe" d="M30 112 H90 M30 119 H90" />
-      <path className="collar" d="M50 4 Q60 17 70 4" />
+    <svg viewBox="0 -22 120 156" aria-hidden="true">
+      <path className="hook" d="M60 -2 V-9 Q60 -18 67 -18 Q73 -18 73 -12" />
+      <path className="hanger" d="M60 -2 L20 14 Q13 17 20 18 H100 Q107 17 100 14 Z" style={{ opacity: empty ? 1 : 0 }} />
+      {!empty && (
+        <>
+          <path className="body" d={TEE} />
+          <g clipPath="url(#jr-body)">
+            <rect x="0" y="0" width="120" height="134" fill="url(#jr-mesh)" />
+            <path className="band" d="M0 118H120M0 124H120" />
+            <path className="fold" d="M33 52 Q41 64 36 84 M87 52 Q79 66 84 86 M44 119 Q60 112 77 120 M50 30 Q46 50 52 66" />
+            <rect x="0" y="0" width="120" height="134" fill="url(#jr-shade)" />
+            <rect x="0" y="0" width="120" height="134" fill="url(#jr-sheen)" />
+          </g>
+          <path className="seam" d="M32 10 Q40 30 30 47 M88 10 Q80 30 90 47 M46 5 L32 10 M74 5 L88 10" />
+          <path className="trim" d="M4 34 L16 56 M116 34 L104 56 M9.5 29 L21.5 51 M110.5 29 L98.5 51" />
+          <path className="collar" d="M46 5 Q60 25 74 5" />
+          <path className="collar in" d="M49 6 Q60 22 71 6" />
+        </>
+      )}
       {children}
     </svg>
   );
@@ -44,26 +45,23 @@ function Shirt({ g, children }: { g: Person["g"] | "open"; children: React.React
 
 export default function Lineup({ people }: { people: Person[] }) {
   const [f, setF] = useState<(typeof GROUPS)[number]["id"]>("all");
-  const [turned, setTurned] = useState<Set<string>>(new Set());
   const count = (id: string) => (id === "all" ? people.length : people.filter((p) => p.g === id).length);
-  const turn = (k: string) => setTurned((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const everyone = [...people.map((p) => ({ ...p, key: p.name })), { name: "Your name here", role: "This spot is open", g: "open" as const, key: "open" }];
   return (
     <div className="os-lineup">
       <svg width="0" height="0" aria-hidden="true" focusable="false" style={{ position: "absolute" }}>
         <defs>
-          <clipPath id="jr-clip"><path d={BODY} /></clipPath>
           <path id="jr-arc" d="M33 42 Q60 30 87 42" />
-          <linearGradient id="jr-shade" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#000" stopOpacity=".2" /><stop offset=".2" stopColor="#000" stopOpacity="0" />
-            <stop offset=".58" stopColor="#fff" stopOpacity=".12" /><stop offset="1" stopColor="#000" stopOpacity=".24" />
-          </linearGradient>
-          <linearGradient id="jr-hem" x1="0" y1="0" x2="0" y2="1">
-            <stop offset=".62" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".16" />
-          </linearGradient>
           <mask id="jr-em" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1" style={{ maskType: "alpha" }}>
             <image href="/blocktickets-emblem-navy.svg" x="0" y="0" width="1" height="1" preserveAspectRatio="xMidYMid meet" />
           </mask>
+          <clipPath id="jr-body"><path d={TEE} /></clipPath>
+          <pattern id="jr-mesh" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".7" fill="#000" opacity=".13" /></pattern>
+          <linearGradient id="jr-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".2" /><stop offset=".45" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".12" /></linearGradient>
+          <linearGradient id="jr-shade" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#000" stopOpacity=".18" /><stop offset=".25" stopColor="#000" stopOpacity="0" />
+            <stop offset=".6" stopColor="#fff" stopOpacity=".1" /><stop offset="1" stopColor="#000" stopOpacity=".22" />
+          </linearGradient>
         </defs>
       </svg>
       <div className="os-chips" role="group" aria-label="Show the team by group">
@@ -73,39 +71,29 @@ export default function Lineup({ people }: { people: Person[] }) {
           </Button>
         ))}
       </div>
-      <p className="os-tip"><ArrowsClockwise weight="bold" aria-hidden />Tap a jersey to turn it around</p>
-      <ol className="os-rack" key={f}>
+      <ol className="os-rack">
         {everyone.map((p, i) => {
-          const open = p.g === "open";
-          const dim = f !== "all" && (open || p.g !== f);
-          const on = f !== "all" && !open && p.g === f;
+          const empty = p.g === "open";
+          const shut = f !== "all" && (empty || p.g !== f);
           const first = p.name.split(" ")[0].toUpperCase();
           return (
-            <li key={p.key} className={`os-jersey g-${open ? "open" : p.g}${open ? " os-open" : ""}${dim ? " dim" : ""}${on ? " lit" : ""}${turned.has(p.key) ? " turned" : ""}`} style={{ ["--j" as string]: i }}>
-              <button type="button" className="os-jb" aria-pressed={turned.has(p.key)} aria-label={`${p.name}, ${p.role}. Turn the jersey around`} onClick={() => turn(p.key)}>
-                <span className="os-jv">
-                  <span className="os-sw">
-                    <span className="os-fl">
-                      <span className="os-face os-back">
-                        <Shirt g={p.g}>
-                          <text className="nm" style={{ fontSize: Math.min(12, 50 / (0.74 * (open ? 3 : first.length))) }}><textPath href="#jr-arc" startOffset="50%" textAnchor="middle">{open ? "YOU" : first}</textPath></text>
-                          <text className="no" x="60" y="102" textAnchor="middle" textLength={open ? undefined : 48} lengthAdjust="spacingAndGlyphs">{open ? "?" : String(i + 1).padStart(2, "0")}</text>
-                        </Shirt>
-                      </span>
-                      <span className="os-face os-front">
-                        <Shirt g={p.g}>
-                          {open ? <text className="no" x="60" y="86" textAnchor="middle">+</text> : (
-                            <>
-                              <rect className="em" x="43" y="30" width="34" height="37" mask="url(#jr-em)" />
-                              <text className="nm sm" x="60" y="90" textAnchor="middle" textLength={Math.min(50, first.length * 7)} lengthAdjust="spacing">{first}</text>
-                            </>
-                          )}
-                        </Shirt>
-                      </span>
-                    </span>
-                  </span>
+            <li key={p.key} className={`os-lk g-${p.g}${shut ? " shut" : ""}`} style={{ ["--j" as string]: i }} aria-label={`${p.name}, ${p.role}`}>
+              <div className="os-cab" aria-hidden="true">
+                <span className="os-vent" />
+                <span className="os-in">
+                  <Shirt empty={empty}>
+                    {!empty && (
+                      <>
+                        <text className="nm" style={{ fontSize: Math.min(11.5, 54 / (1.05 * first.length)) }}><textPath href="#jr-arc" startOffset="50%" textAnchor="middle">{first}</textPath></text>
+                        <text className="no" x="60" y="84" textAnchor="middle" textLength={48} lengthAdjust="spacingAndGlyphs">{String(i + 1).padStart(2, "0")}</text>
+                        <rect className="em" x="51" y="94" width="18" height="20" mask="url(#jr-em)" />
+                      </>
+                    )}
+                    {empty && <text className="no" x="60" y="86" textAnchor="middle">?</text>}
+                  </Shirt>
                 </span>
-              </button>
+                <span className="os-door"><span className="os-vent" /><i /></span>
+              </div>
               <div className="os-plate-j"><b>{p.name}</b><span>{p.role}</span></div>
             </li>
           );

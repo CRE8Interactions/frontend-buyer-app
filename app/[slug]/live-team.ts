@@ -1,7 +1,7 @@
 import { categoryFor } from "../browse/category";
 import { accentColor } from "@/lib/accent-color";
 import { eventPurchasePath, formatEventWhen, imageUrl, type ApiImage } from "@/lib/helpers";
-import { TEAMS, type FlexPack, type Team, type TeamEvent, type VenueInfo } from "./teams";
+import { TEAMS, venueSlug, type FlexPack, type Team, type TeamEvent, type VenueInfo } from "./teams";
 
 /* A team page is the static design (colour, logo, crest, venue photos) filled from the storefront API: the events, the months, the flex packs.
    Slugs the API knows but the design file does not get a generic design drawn from the organisation's own branding. */
@@ -41,6 +41,7 @@ export function sides(e: { name: string; attractions?: Attraction[] }) {
 
 const base = () => (process.env.NEXT_PUBLIC_API || "").replace(/\/+$/, "");
 async function get<T>(path: string): Promise<T | null> {
+  if (process.env.NEXT_PUBLIC_DEMO === "true") return (await import("@/lib/demo/server")).demoGet<T>(path);
   if (!base()) return null;
   try {
     const res = await fetch(`${base()}${path}`, { next: { revalidate: 60 }, headers: { Accept: "application/json" } });
@@ -48,6 +49,22 @@ async function get<T>(path: string): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+/* the slug of the organisation a flex pack belongs to, so a pack reached by a venue address can still be drawn as that team's page */
+export async function flexPackOrgSlug(uuid: string) {
+  type Pack = { organization?: { slug?: string } | null };
+  const d = await get<Pack | Pack[] | { flexPack?: Pack }>(`/flex-pack/get-flex-pack?uuid=${encodeURIComponent(uuid)}`);
+  const one = Array.isArray(d) ? d[0] : d && "flexPack" in d ? d.flexPack : (d as Pack | null);
+  return one?.organization?.slug ?? null;
+}
+
+/* the same for an access pass: the small template record, never the heavy package payload */
+export async function accessPassOrgSlug(uuid: string) {
+  type Pass = { organization?: { slug?: string } | null };
+  const d = await get<Pass | Pass[]>(`/access-pass-templates/get-access-pass?uuid=${encodeURIComponent(uuid)}`);
+  const one = Array.isArray(d) ? d[0] : d;
+  return one?.organization?.slug ?? null;
 }
 
 const lowestPrice = async (uuid: string) => {
@@ -89,7 +106,7 @@ export async function loadTeam(slug: string): Promise<Team | null> {
     const oppArt = away?.artwork ? imageUrl(away.artwork, "") : "";
     return {
       m, d: Number(formatEventWhen(e.start, tz, "D")), dow: formatEventWhen(e.start, tz, "ddd"), time: formatEventWhen(e.start, tz, "h:mm A"),
-      sport: categoryFor(`${e.name} ${orgName} ${e.venue?.name ?? ""}`),
+      sport: categoryFor(e.name, `${orgName} ${e.venue?.name ?? ""}`),
       title: e.name, venue: e.venue?.name ?? "", p: prices[i],
       status: e.soldOut ? "Few left" : "On sale",
       href: eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }),
@@ -104,7 +121,7 @@ export async function loadTeam(slug: string): Promise<Team | null> {
   if (commonHome) list.forEach((e) => { if (!e.homeArt && /\svs\.?\s/i.test(e.title)) e.homeArt = commonHome; });
 
   const flex: FlexPack[] = (sf.flexPacks ?? []).filter((f) => f.gameTickets && f.price).map((f) => ({
-    count: f.gameTickets as number, price: `$${f.price}`, each: Math.round(((f.price as number) / (f.gameTickets as number)) * 100) / 100, href: `/${slug}/flex-pack/${f.uuid}`,
+    uuid: f.uuid, count: f.gameTickets as number, price: `$${f.price}`, each: Math.round(((f.price as number) / (f.gameTickets as number)) * 100) / 100, href: `/${slug}/flex-pack/${f.uuid}`,
     name: f.name?.trim() || undefined, desc: f.description && f.description !== "None" ? f.description.trim() : undefined, start: f.start ?? undefined, end: f.end ?? undefined,
   }));
 
@@ -138,4 +155,29 @@ export async function loadTeam(slug: string): Promise<Team | null> {
     passes: [],
     flex,
   };
+}
+
+/* A venue page is its organisation's storefront narrowed to that venue. The venue comes from the on-sale list (by the API's slug, or by its name as the
+   team page links it); its organisation is the one its events name, else the design file that lists the venue. Null when no organisation can be found: the page is a 404, never another team's. */
+export async function loadVenue(slug: string) {
+  const want = slug.toLowerCase();
+  type OnSale = { name: string; slug: string; allEvents?: { organization?: { slug?: string } | null }[] };
+  const res = await get<OnSale[] | { data?: OnSale[] }>("/venues/find-on-sale");
+  const live = (Array.isArray(res) ? res : res?.data ?? []).find((v) => v.slug?.toLowerCase() === want || venueSlug(v.name) === want);
+  const named = (n: string) => venueSlug(n) === want || n === live?.name.trim();
+  const design = Object.values(TEAMS).find((t) => t.events.some((e) => named(e.venue)));
+  const orgSlug = live?.allEvents?.find((e) => e.organization?.slug)?.organization?.slug
+    ?? (design && (Object.keys(DESIGN_FOR).find((k) => DESIGN_FOR[k] === design.slug) ?? design.slug));
+  const team = orgSlug ? await loadTeam(orgSlug) : null;
+  const name = live?.name.trim() ?? design?.events.find((e) => named(e.venue))?.venue;
+  if (!team || !name) return null;
+  return { team, name, info: team.venueInfo?.[name] ?? {}, events: team.events.filter((e) => e.venue === name) };
+}
+
+/* the slug of the organisation a fundraiser belongs to, so a campaign reached without the team in its address (/fundraise/...) is still drawn as that team's page */
+export async function campaignOrgSlug(campaignSlug: string, organizationUUID?: string) {
+  type Res = { campaign?: { organizationSlug?: string; organization?: { slug?: string } | null } };
+  const q = organizationUUID ? `?organizationUUID=${encodeURIComponent(organizationUUID)}` : "";
+  const d = await get<Res>(`/fundraising-campaigns/public/${encodeURIComponent(campaignSlug)}${q}`);
+  return d?.campaign?.organizationSlug ?? d?.campaign?.organization?.slug ?? null;
 }

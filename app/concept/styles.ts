@@ -33,8 +33,8 @@ body:has(.n){background:var(--paper)}
 .n-nav>*{pointer-events:auto}
 .n-nav{--bg:0;--fg:0}
 /* a soft blur that fades out below the nav, so content slides under it instead of being cut off by it */
-.n-fade{position:fixed;top:0;left:0;right:0;height:100px;z-index:-2;pointer-events:none;opacity:var(--bg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);-webkit-mask-image:linear-gradient(180deg,#000 0,#000 52%,transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 52%,transparent 100%)}
-@media(min-width:760px){.n-fade{height:150px}}
+.n-fade{position:fixed;top:0;left:0;right:0;height:90px;z-index:-2;pointer-events:none;opacity:var(--bg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);-webkit-mask-image:linear-gradient(180deg,#000 0,#000 52%,transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 52%,transparent 100%)}
+@media(min-width:760px){.n-fade{height:136px}}
 .n-glass{border-radius:999px;background:rgb(var(--surface-rgb) / calc(var(--bg) * .6));border:1px solid rgb(var(--ink-rgb) / calc(var(--bg) * .06));-webkit-backdrop-filter:blur(calc(var(--bg) * 40px)) saturate(calc(1 + var(--bg) * .5));backdrop-filter:blur(calc(var(--bg) * 40px)) saturate(calc(1 + var(--bg) * .5));box-shadow:inset 0 2px 0 color-mix(in srgb,var(--glass-highlight) calc(var(--bg) * 100%),transparent),0 8px 24px -12px rgb(var(--ink-rgb) / calc(var(--bg) * .35))}
 .n-logo{display:flex;align-items:center;height:44px;padding:0 20px}
 .n-logo img{height:16px;width:auto;filter:brightness(0) invert(calc(1 - var(--fg) * (1 - var(--logo-inv))))}
@@ -55,6 +55,12 @@ body:has(.n){background:var(--paper)}
 /* small screens (under 760px): the bar is one floating island inset to match the hero card. It shows the current chapter below it,
    draws page progress along its bottom edge, and grows into the menu (its pill stretches down and rounds off) over a blurred page. */
 .n-menu,.n-sheet,.n-prog,.n-chap,.n-scrim{display:none}
+/* desktop (760px and up): a full-width veil behind the bar, in the page colour (dark or light with the theme), fading down to nothing with a blur that fades the same way.
+   Like the pills, it comes in with --bg once you scroll, so it never tints the hero. */
+@media(min-width:760px){.n-nav::before{content:"";position:fixed;left:0;right:0;top:0;height:132px;z-index:-1;pointer-events:none;
+  background:linear-gradient(rgb(var(--surface-rgb) / calc(var(--bg) * .92)),rgb(var(--surface-rgb) / calc(var(--bg) * .55)) 45%,rgb(var(--surface-rgb) / 0));
+  -webkit-backdrop-filter:blur(calc(var(--bg) * 16px));backdrop-filter:blur(calc(var(--bg) * 16px));
+  -webkit-mask-image:linear-gradient(#000 35%,transparent);mask-image:linear-gradient(#000 35%,transparent)}}
 @media(max-width:759px){
 .n-nav{top:16px;left:16px;right:16px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:56px var(--chh) auto;--chh:0px;align-items:center;gap:0;pointer-events:auto;transition:grid-template-rows .8s cubic-bezier(.45,.05,.25,1)}
 /* the bar's own backing: nothing at rest (no fill, no outline), solid once you scroll; it stretches down to hold the menu */
@@ -62,7 +68,8 @@ body:has(.n){background:var(--paper)}
   background:rgb(var(--surface-rgb) / calc(var(--bg) * .7));-webkit-backdrop-filter:blur(calc(var(--bg) * 40px)) saturate(calc(1 + var(--bg) * .5));backdrop-filter:blur(calc(var(--bg) * 40px)) saturate(calc(1 + var(--bg) * .5));
   box-shadow:inset 0 2px 0 color-mix(in srgb,var(--glass-highlight) calc(var(--bg) * 100%),transparent),inset 0 0 0 1px color-mix(in srgb,var(--glass-edge) calc(var(--bg) * 100%),transparent),0 14px 40px -16px rgb(0 0 0 / calc(var(--bg) * .25));
   transition:height .55s var(--ease),border-radius .55s var(--ease),background-color .4s var(--ease),box-shadow .4s var(--ease)}
-.n-nav[data-open="1"]::before{height:100%;border-radius:32px}
+/* open: the island is a near-solid card, with no blur behind it. A blur under a card that is growing, over a hero video that is playing, is redone for every frame of both, which is what made the menu stutter. */
+.n-nav[data-open="1"]::before{height:100%;border-radius:32px;background:rgb(var(--surface-rgb) / .97);-webkit-backdrop-filter:none;backdrop-filter:none}
 /* one 1px outline for the whole island (bar, chapter row and menu), so the join between bar and row is a single thin line */
 .n-nav::after{content:"";position:absolute;inset:0;z-index:1;border-radius:26px;pointer-events:none;box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / calc(var(--bg) * .1));transition:border-radius .55s var(--ease)}
 .n-nav[data-open="1"]::after{border-radius:32px}
@@ -80,8 +87,8 @@ body:has(.n){background:var(--paper)}
 .n-nav-r .n-nav-cta{margin-right:4px}
 /* the nav button is the design system's sm size on phones and md from tablet up */
 /* sm while the nav is a plain bar over the hero, md once the chapter row has dropped in */
-@media(max-width:759px){.n-nav-r .n-nav-cta{height:36px;padding:0 12px}.n-nav[data-chap="1"] .n-nav-r .n-nav-cta{height:40px;padding:0 16px}}
-@media(max-width:759px){.n-nav-r .n-nav-cta{transition:opacity .4s var(--ease) .3s,visibility 0s,transform 160ms cubic-bezier(.65,0,.35,1),height .3s var(--ease),padding .3s var(--ease)}.n-nav[data-mode="menu"] .n-nav-r .n-nav-cta{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s var(--ease),visibility 0s .15s,transform 160ms cubic-bezier(.65,0,.35,1)}}
+@media(max-width:759px){.n-nav-r .n-nav-cta{height:36px;padding:0 12px}}
+@media(max-width:759px){.n-nav-r .n-nav-cta{transition:opacity .4s var(--ease) .3s,visibility 0s,transform 160ms cubic-bezier(.65,0,.35,1)}.n-nav[data-mode="menu"] .n-nav-r .n-nav-cta{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s var(--ease),visibility 0s .15s,transform 160ms cubic-bezier(.65,0,.35,1)}}
 .n-menu{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;cursor:pointer;color:color-mix(in srgb,#fff calc((1 - var(--fg)) * 100%),var(--ink));transition:transform 160ms var(--ease)}
 .n-menu{position:relative}
 .n-menu::before{content:"";position:absolute;inset:4px;border-radius:50%;background:rgb(var(--ink-rgb) / .1);scale:0;transition:scale .5s cubic-bezier(.34,1.56,.64,1)}
@@ -112,7 +119,7 @@ body:has(.n){background:var(--paper)}
 .n-chap:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
 .n-nav[data-mode="menu"] .n-chap{opacity:0;pointer-events:none}
 @keyframes n-chap-in{from{transform:translateY(7px);filter:blur(4px);opacity:0}}
-.n-scrim{display:block;position:fixed;inset:0;z-index:49;background:rgb(0 0 0 / .4);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s}
+.n-scrim{display:block;position:fixed;inset:0;z-index:49;background:rgb(0 0 0 / .5);opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s}
 .n-scrim[data-open="1"]{opacity:1;visibility:visible;transition:opacity .4s var(--ease)}
 .n-sheet{display:grid;grid-column:1 / -1;grid-row:3;grid-template-rows:0fr;visibility:hidden;color:var(--ink);transition:grid-template-rows .55s var(--ease),visibility 0s linear .55s}
 .n-nav[data-open="1"] .n-sheet{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .55s var(--ease)}
@@ -203,22 +210,17 @@ body:has(.n){background:var(--paper)}
 .n-hero{position:relative;padding:8px 8px 0;z-index:2}
 .n-hero-card{position:relative;overflow:hidden;max-width:1920px;margin-inline:auto;min-height:min(calc(100svh - 24px),820px);border-radius:36px;background:#000;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;padding:112px 24px 88px}
 @media(min-width:640px){.n-hero-card{padding-inline:48px}}
-.n-hero-card>img,.n-hero-card>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%}
+.n-hero-card>video{opacity:0;transition:opacity .9s var(--ease)}.n-hero-card>video[data-on="1"]{opacity:1}.n-hero-card>img,.n-hero-card>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%}
 .n-hero-shade{position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,.5) 0%,rgba(0,0,0,.2) 38%,rgba(0,0,0,.7) 100%)}
+.n-down{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;font-weight:500;color:#fff;opacity:.8;transition:opacity .15s;white-space:nowrap}
+.n-down:hover{opacity:1}
 .n-hero-body{position:relative;display:grid;gap:32px;align-items:end}
 @media(min-width:960px){.n-hero-body{grid-template-columns:1.7fr 1fr;gap:48px}}
 .n-chip{display:flex;width:fit-content;align-items:center;gap:6px;height:32px;margin-bottom:20px;padding:0 12px;font-size:12px;font-weight:500;color:#fff;background:rgba(255,255,255,.15);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.2);border-radius:999px}
 .n-chip svg{width:12px;height:12px}
-/* chip: default whitish border; a long green light trail (75% of the outline) orbits it at constant speed
-   (offset-distance moves by arc length, so the speed is the same on every edge). */
-.n-chip{position:relative;isolation:isolate;border-color:rgba(255,255,255,.34)}
-.n-trail{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
-.n-trail i{position:absolute;left:0;top:0;width:var(--s);height:var(--s);border-radius:50%;
-  background:radial-gradient(closest-side,rgba(var(--c),var(--o)) 0%,rgba(var(--c),calc(var(--o) * .85)) 42%,rgba(var(--c),0) 100%);
-  offset-path:inset(0 round 14px);offset-anchor:50% 50%;offset-rotate:0deg;offset-distance:0%;
-  animation:n-orbit 7.5s linear infinite;animation-delay:calc(var(--k) * var(--lag) - 7.5s)}
-@keyframes n-orbit{from{offset-distance:0%}to{offset-distance:100%}}
-@media(prefers-reduced-motion:reduce){.n-trail i{animation:none;offset-distance:calc(80% - var(--k) * .5%)}}
+.n-chip{gap:10px;height:auto;padding:0;font-size:14px;background:none;border:0;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
+.n-chip b{font-weight:600}
+.n-chip-logo{height:30px;width:auto;object-fit:contain}
 .n-h1{font-size:clamp(44px,6.6vw,96px);line-height:.98;letter-spacing:-.04em;font-weight:600;color:#fff}
 .n-h1 span{display:block;white-space:nowrap}
 .n-h1 span:first-child{color:rgba(255,255,255,.55)}
@@ -229,16 +231,13 @@ body:has(.n){background:var(--paper)}
 .n-hero-card{padding:96px 20px 84px}
 .n-hero-shade{background:linear-gradient(to bottom,rgba(0,0,0,.5) 0%,rgba(0,0,0,.08) 28%,rgba(0,0,0,.5) 52%,rgba(0,0,0,.9) 100%)}
 .n-hero-body{gap:22px}
-.n-chip{height:34px;margin-bottom:16px;font-size:12.5px}
+.n-chip{margin-bottom:16px;font-size:12.5px}
 .n-h1{font-size:clamp(30px,10.8vw,52px);line-height:1;text-shadow:0 2px 24px rgba(0,0,0,.45)}
 .n-h1 span:first-child{color:rgba(255,255,255,.72)}
 .n-hero-copy p{font-size:16.5px;line-height:1.5;color:rgba(255,255,255,.86);text-shadow:0 1px 14px rgba(0,0,0,.5)}
 .n-hero-copy .n-row{flex-direction:column;gap:10px;margin-top:22px}
 .n-hero-copy .n-row [data-slot="button"]{width:100%}
 }
-.n-stock{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 16px;font-size:13px;font-weight:500;color:#fff;background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.18);border-radius:999px;white-space:nowrap}
-.n-stock i{width:8px;height:8px;border-radius:50%;background:var(--green)}
-@media(max-width:560px){.n-stock{font-size:12px;padding:0 12px;height:30px}}
 
 /* overlapping sections (cutouts) */
 .n-under{position:relative;z-index:1;margin-top:-32px;padding:0 8px}
@@ -259,6 +258,8 @@ body:has(.n){background:var(--paper)}
 .n-card{position:relative;overflow:hidden;border-radius:24px;background:var(--paper2);padding:20px;display:flex;flex-direction:column}
 @media(min-width:640px){.n-card{border-radius:28px;padding:44px}}
 .n-card-dark{background:var(--dark);color:#fff}
+/* the card is dark in both themes, so the library secondary button gets its dark-surface tokens here */
+.n-card-dark{--h-default:rgb(255 255 255 / .1);--h-default-hover:rgb(255 255 255 / .16);--h-default-foreground:#fff}
 .n-card h3{margin:0;font-size:var(--fs-title-lg);line-height:1.2;letter-spacing:-.02em;font-weight:600;text-wrap:balance}
 @media(min-width:960px){.n-card.n-c2 h3{font-size:var(--fs-title-lg)}}
 .n-card p{margin-top:12px;font-size:var(--fs-body-lg);line-height:1.5;color:var(--ink2);max-width:46ch}
@@ -270,7 +271,7 @@ body:has(.n){background:var(--paper)}
 .n-grid2{display:grid;gap:16px;margin-top:56px}
 @media(min-width:960px){.n-grid2{grid-template-columns:1fr 1fr}}
 .n-bento{display:grid;gap:16px;margin-top:56px}
-@media(min-width:960px){.n-bento{grid-template-columns:repeat(6,1fr)}.n-c4{grid-column:span 4}.n-c2{grid-column:span 2}.n-c6{grid-column:span 6}.n-r2{grid-row:span 2}}
+@media(min-width:960px){.n-bento{grid-template-columns:repeat(6,1fr)}.n-c4{grid-column:span 4}.n-c2{grid-column:span 2}.n-c3{grid-column:span 3}.n-c6{grid-column:span 6}.n-r2{grid-row:span 2}}
 .n-checks{display:grid;gap:12px;margin-top:28px}
 .n-checks li{display:flex;gap:12px;font-size:17px;line-height:1.45;color:rgba(255,255,255,.82)}
 .n-checks li::before{content:"";flex:none;width:6px;height:6px;margin-top:10px;border-radius:2px;background:var(--green)}
@@ -280,7 +281,7 @@ body:has(.n){background:var(--paper)}
 .n-pt-in{width:100%;max-width:1360px;margin-inline:auto;padding-inline:20px}
 
 .n-pt-copy{display:grid;align-content:start}
-.tr{position:relative;height:240svh}
+.tr{position:relative;height:400svh}
 .tr-stick{position:sticky;top:0;z-index:1;height:100svh;display:grid;place-items:center;overflow:hidden;background:var(--paper);padding:0 28px;contain:layout paint}
 @media(max-width:759px){.tr-stick{padding-top:116px}}
 @media(min-width:760px){.tr-stick{padding-top:120px}}
@@ -310,6 +311,9 @@ body:has(.n){background:var(--paper)}
    a field of specks at 1.4x for depth. Each milestone ignites (a plain transition, class .on) as the puck reaches it.
    The pan is a native scroll-linked transform animation where supported, otherwise Process.tsx writes the same
    transforms; under reduced motion the stage is an ordinary swipeable row. */
+html[data-snap="on"]{scroll-snap-type:y mandatory}
+.tl-sn{position:absolute;left:0;width:1px;height:1px;scroll-snap-align:start;pointer-events:none}
+@media(prefers-reduced-motion:reduce){html[data-snap="on"]{scroll-snap-type:none}}
 .tl{--sp:max(52vw,440px);--top:116px;position:relative;height:340svh}
 @media(min-width:760px){.tl{--top:120px}}
 .tl,.tl-stick{touch-action:pan-y;overscroll-behavior-x:none}
@@ -442,7 +446,7 @@ body:has(.n){background:var(--paper)}
 .n-seats i.tk{background:rgb(var(--ink-rgb) / .05)}
 .n-seats i.sel{background:var(--green)}
 .n-wide{display:grid;gap:32px;align-items:center}
-@media(min-width:960px){.n-wide{grid-template-columns:minmax(0,1fr) minmax(380px,560px);gap:56px}.n-wide h3{font-size:clamp(30px,3vw,44px)}.n-wide p{font-size:19px;max-width:54ch}.n-ren{padding:32px;gap:26px}.n-ren b{font-size:var(--fs-title-sm)}.n-ren small,.n-ren .n-row2{font-size:var(--fs-body-sm)}}
+@media(min-width:960px){.n-wide{grid-template-columns:minmax(0,1fr) minmax(380px,560px);gap:56px}.n-ren{padding:32px;gap:26px}.n-ren b{font-size:var(--fs-title-sm)}.n-ren small,.n-ren .n-row2{font-size:var(--fs-body-sm)}}
 .n-ren{background:var(--surface);border-radius:20px;padding:24px;display:grid;gap:20px}
 .n-ren .n-row2{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;font-size:var(--fs-body-sm);color:var(--ink2)}
 .n-ren b{display:block;font-size:var(--fs-title-sm);font-weight:600;color:var(--ink)}
@@ -450,110 +454,55 @@ body:has(.n){background:var(--paper)}
 .n-bar{height:6px;border-radius:3px;background:rgb(var(--ink-rgb) / .1);overflow:hidden;margin-top:10px}
 .n-bar i{display:block;height:100%;border-radius:3px;background:var(--ink)}
 
-.n p:has(+ .n-pushbtn){margin-bottom:28px}
+.n p:has(+ .n-pushbtn){margin-bottom:20px}
 /* dynamic pricing illustration: one cause and effect (demand rises, so the price rises).
    Bleeds to the top and sides of the dark card; content uses the card's own padding. */
 .n .pv{margin:-20px -20px 24px;background:radial-gradient(120% 80% at 50% 0%,rgb(var(--green-rgb) / .09),rgb(var(--green-rgb) / 0) 60%),var(--dark)}
 @media(min-width:640px){.n .pv{margin:-44px -44px 28px}}
 .n .n-card-dark>.pv{flex:1 1 auto;display:flex;flex-direction:column}
-@property --aiv-n{syntax:"<integer>";inherits:false;initial-value:0}
-@property --aiv-d{syntax:"<integer>";inherits:false;initial-value:0}
 @property --rv-t{syntax:"<number>";inherits:true;initial-value:1}
 @property --pr{syntax:"<number>";inherits:true;initial-value:0}
-@property --aiv-p{syntax:"<integer>";inherits:false;initial-value:32}
-.n .aiv-in{flex:1 1 auto;display:flex;flex-direction:column;padding:20px 20px 0}
+/* AI pricing illustration: a price line climbs, the price counts up, a +$64 chip pops in. Content respects the card padding. */
+.n .cv{margin:-20px -20px 24px;padding:20px 20px 0;height:208px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 52%,transparent);mask-image:linear-gradient(#000 52%,transparent)}
+@media(min-width:640px){.n .cv{margin:-44px -44px 28px;padding:44px 44px 0;height:232px}}
+.n .cv-win{display:grid;border-radius:16px 16px 0 0;background:rgb(var(--ink-rgb) / .045);box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .08)}
+.n .cv-win>*{display:flex;align-items:center;gap:12px;padding:13px 16px;font-size:14px;line-height:1.3;color:var(--ink2)}
+.n .cv-win>*+*{box-shadow:0 -1px 0 rgb(var(--ink-rgb) / .07)}
+.n .cv-win b{display:block;font-weight:600;color:var(--ink)}
+.n .cv-win small{display:block;font-size:12.5px;color:var(--ink3)}
+.n .cv-av{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:rgb(var(--ink-rgb) / .1);font-size:12px;font-weight:600;color:var(--ink)}
+.n .cv-kv{justify-content:space-between}
+.n .cv-kv b{font-variant-numeric:tabular-nums}
+.n .cv-req{justify-content:space-between}
+.n .cv-tag{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:99px;background:rgb(var(--ink-rgb) / .07);font-size:12px;font-weight:600;line-height:1;color:var(--ink2);white-space:nowrap}
+.n .cv-tag.is-ok::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--green)}
+.n .cv-tag.is-no{color:var(--ink3)}
+.n .cv-i{opacity:0}
+.n-card.in .cv-i{animation:cv-rise .7s var(--ease) calc(.25s + var(--i) * .13s) both}
+.n-card.in .cv-req.is-bot{animation:cv-rise .7s var(--ease) calc(.25s + var(--i) * .13s) both,cv-dim .6s var(--ease) calc(1.1s + var(--i) * .13s) forwards}
+@keyframes cv-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes cv-dim{to{opacity:.5}}
+@media(prefers-reduced-motion:reduce){.n .cv-i{opacity:1;animation:none!important}.n .cv-req.is-bot{opacity:.5}}
+.n .aiv-in{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-between;gap:22px;padding:20px 20px 0}
 @media(min-width:640px){.n .aiv-in{padding:44px 44px 0}}
-
 .n .aiv-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .n .aiv-title{display:inline-flex;align-items:center;gap:10px;font-size:15px;font-weight:600;line-height:1.25;color:#fff}
-.n .aiv-logo{display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--green);color:var(--on-green);box-shadow:0 0 14px rgb(var(--green-rgb) / .45)}
-.n .aiv-logo svg{width:16px;height:16px;animation:aiv-glint 4s ease-in-out infinite}
-.n .aiv-note{display:flex;align-items:center;gap:8px;margin-top:16px;font-size:14px;line-height:1.35;color:rgba(255,255,255,.72);opacity:0;animation:aiv-note 6s var(--ease) infinite}
-.n .aiv-note svg{flex:none;width:14px;height:14px;color:var(--green)}
-@keyframes aiv-note{0%,56%{opacity:0;transform:translateY(6px)}66%,100%{opacity:1;transform:none}}
-.n .aiv-status{display:inline-grid;align-items:center;margin-left:auto;font-size:13px;line-height:1.25;color:rgba(255,255,255,.62);text-align:right}
-.n .aiv-status>*{grid-area:1/1}
-.n .aiv-s{opacity:0}
-.n .aiv-s1{animation:aiv-s1 6s ease-in-out infinite}
-.n .aiv-s2{animation:aiv-s2 6s ease-in-out infinite}
-.n .aiv-s3{animation:aiv-s3 6s ease-in-out infinite}
-
-/* the one story, centred in whatever height the card gives it */
-.n .aiv-main{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:0;padding:36px 0 32px;animation:aiv-fade 6s linear infinite}
-.n .aiv-sig{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;container-type:inline-size}
-.n .aiv-s-c{display:grid;grid-template-rows:auto auto auto;justify-items:start;gap:3px;min-width:0;padding:12px 12px 13px;border-radius:16px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);animation:aiv-sig 6s ease-in-out infinite;animation-delay:calc(var(--k) * .35s)}
-.n .aiv-s-i{display:grid;place-items:center;width:24px;height:24px;margin-bottom:6px;border-radius:8px;background:rgb(var(--green-rgb) / .14);color:var(--green)}
-.n .aiv-s-i svg{width:14px;height:14px}
-.n .aiv-s-c em{font-style:normal;font-size:12px;line-height:1.2;font-weight:500;color:rgba(255,255,255,.58);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.n .aiv-s-c b{font-size:clamp(15px,5.2cqw,21px);font-weight:600;line-height:1.1;letter-spacing:-.02em;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.n .aiv-dnum{counter-reset:aiv-d var(--aiv-d);animation:aiv-dcount 6s var(--ease) infinite}
-.n .aiv-dnum::after{content:counter(aiv-d) "%"}
-.n .aiv-wires{display:block;width:100%;height:auto;overflow:visible;margin-top:2px}
-.n .aiv-w{fill:none;stroke:rgba(255,255,255,.4);stroke-width:1.4;stroke-linecap:round;stroke-dasharray:4 4;animation:aiv-wire 6s ease-in-out infinite;animation-delay:calc(var(--k) * .3s)}
-.n .aiv-dot{fill:var(--green);offset-rotate:0deg;offset-distance:0%;opacity:0;filter:drop-shadow(0 0 5px rgb(var(--green-rgb) / .95));animation:aiv-dot 6s cubic-bezier(.5,0,.3,1) infinite;animation-delay:calc(var(--k) * .3s)}
-.n .aiv-orb{position:relative;align-self:center;display:grid;place-items:center;width:56px;height:56px;margin-top:-6px}
-.n .aiv-orb::before,.n .aiv-orb::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgb(var(--green-rgb) / .55);opacity:0;animation:aiv-orbring 6s ease-out infinite}
-.n .aiv-orb::after{animation-delay:.25s}
-.n .aiv-orb-core{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--green-l),var(--green) 55%,var(--green-d));color:var(--on-green);box-shadow:0 0 22px rgb(var(--green-rgb) / .55);animation:aiv-orb 6s ease-in-out infinite}
-.n .aiv-orb-core svg{width:22px;height:22px;animation:aiv-glint 4s ease-in-out infinite}
-.n .aiv-down{align-self:center;display:block;width:2px;height:20px;margin:-2px 0 -1px;border-radius:1px;background:linear-gradient(var(--green),rgb(var(--green-rgb) / .2));transform-origin:top;transform:scaleY(0);animation:aiv-down 6s var(--ease) infinite}
-.n .aiv-tw{filter:drop-shadow(0 0 0 rgb(var(--green-rgb) / 0));animation:aiv-twglow 6s ease-in-out infinite}
-.n .aiv-ticket{container-type:inline-size;position:relative;display:grid;grid-template-columns:minmax(0,1fr) 24%;border-radius:18px;background:linear-gradient(180deg,var(--d-1),var(--d-2));box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);-webkit-mask:radial-gradient(circle 9px at 76% 0,#0000 98%,#000) top/100% 51% no-repeat,radial-gradient(circle 9px at 76% 100%,#0000 98%,#000) bottom/100% 51% no-repeat;mask:radial-gradient(circle 9px at 76% 0,#0000 98%,#000) top/100% 51% no-repeat,radial-gradient(circle 9px at 76% 100%,#0000 98%,#000) bottom/100% 51% no-repeat}
-.n .aiv-stub{display:grid;place-items:center;border-left:2px dashed rgba(255,255,255,.22);padding:12px 8px}
-.n .aiv-stub{position:relative;min-height:112px}
-.n .aiv-stub>*{position:absolute;inset:0}
-.n .aiv-trow{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.n .aiv-sa,.n .aiv-sb{display:grid;place-items:center}
-.n .aiv-rot{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;gap:10px;white-space:nowrap;line-height:1}
-.n .aiv-rot b{font-size:15px;font-weight:600;letter-spacing:.02em}
-.n .aiv-rot i{font-style:normal;font-size:13px;font-weight:500;letter-spacing:.02em}
-.n .aiv-bar{display:block;width:44%;max-width:34px;height:auto;max-height:84%;fill:rgba(255,255,255,.72)}
-.n .aiv-sb .aiv-rot b{font-size:17px;font-weight:700;color:var(--green)}.n .aiv-sb .aiv-rot i{color:rgba(255,255,255,.6)}
-.n .aiv-stubcap{font-size:12px;line-height:1.2;font-weight:600;text-align:center;color:rgba(255,255,255,.6)}
-.n .aiv-work{position:absolute;inset:0;border-radius:18px;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 1.5px rgb(var(--green-rgb) / .9),inset 0 0 30px rgb(var(--green-rgb) / .18);background:linear-gradient(105deg,transparent 30%,rgb(var(--green-rgb) / .22) 50%,transparent 70%) 150% 0/250% 100% no-repeat,rgb(var(--green-rgb) / .05);animation:aiv-work 6s ease-in-out infinite}
-.n .aiv-tmain{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:16px 8px 18px 20px;min-width:0}
-.n .aiv-tlabel{font-size:15px;line-height:1.3;color:rgba(255,255,255,.7)}
-.n .aiv-chip{font-size:13px;font-weight:600;line-height:1;padding:5px 8px;border-radius:99px;background:var(--green);color:var(--on-green);white-space:nowrap;opacity:0;animation:aiv-chip 6s var(--ease) infinite}
-.n .aiv-tprice{display:flex;align-items:baseline;gap:8px;color:#fff}
-.n .aiv-money{font-size:clamp(34px,15cqw,56px);font-weight:600;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.n .aiv-pnum{counter-reset:aiv-p var(--aiv-p);animation:aiv-pcount 6s var(--ease) infinite}
-.n .aiv-pnum::after{content:counter(aiv-p)}
-.n .aiv-per{font-size:clamp(12px,4.4cqw,15px);line-height:1.3;white-space:nowrap;color:rgba(255,255,255,.6)}
-.n .aiv-stub{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-left:2px dashed rgba(255,255,255,.22);font-size:13px;font-weight:600;color:rgba(255,255,255,.7)}
-.n .aiv-spark{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--green);color:var(--on-green);animation:aiv-pop 6s var(--ease) infinite;box-shadow:0 0 0 0 rgb(var(--green-rgb) / .5)}
-.n .aiv-spark svg{width:20px;height:20px}
-@keyframes aiv-draw{0%,4%{stroke-dashoffset:100}36%,100%{stroke-dashoffset:0}}
-@keyframes aiv-area{0%,6%{opacity:0}36%,100%{opacity:1}}
-@keyframes aiv-tip{0%,4%{offset-distance:0%}36%,100%{offset-distance:100%}}
-@keyframes aiv-tipring{0%,36%{transform:scale(.6);opacity:0}38%{opacity:.9}50%,100%{transform:scale(2.6);opacity:0}}
-@keyframes aiv-link{0%,38%{stroke-dashoffset:100}46%,100%{stroke-dashoffset:0}}
-@keyframes aiv-pop{0%,45%{transform:scale(1) rotate(0);box-shadow:0 0 0 0 rgb(var(--green-rgb) / .5)}50%{transform:scale(1.25) rotate(90deg);box-shadow:0 0 0 10px rgb(var(--green-rgb) / 0)}58%,100%{transform:scale(1) rotate(90deg);box-shadow:0 0 0 0 rgb(var(--green-rgb) / 0)}}
-@keyframes aiv-pcount{0%,46%{--aiv-p:32}62%,100%{--aiv-p:96}}
-@keyframes aiv-chip{0%,60%{opacity:0;transform:translateY(6px)}68%,100%{opacity:1;transform:none}}
-.n .aiv-dnum{counter-reset:aiv-d var(--aiv-d);animation:aiv-dcount 6s var(--ease) infinite}
-.n .aiv-dnum::after{content:counter(aiv-d) "%"}
-
-@keyframes aiv-sig{0%,4%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);background:rgba(255,255,255,.04)}12%,40%{box-shadow:inset 0 0 0 1px rgb(var(--green-rgb) / .6),0 0 18px -6px rgb(var(--green-rgb) / .5);background:rgb(var(--green-rgb) / .08)}56%,100%{box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);background:rgba(255,255,255,.04)}}
-@keyframes aiv-wire{0%,12%{stroke:rgba(255,255,255,.4)}20%,46%{stroke:rgb(var(--green-rgb) / .85)}60%,100%{stroke:rgba(255,255,255,.4)}}
-@keyframes aiv-dot{0%,14%{offset-distance:0%;opacity:0}18%{opacity:1}40%{offset-distance:100%;opacity:1}44%,100%{offset-distance:100%;opacity:0}}
-@keyframes aiv-work{0%,44%{opacity:0;background-position:150% 0,0 0}48%{opacity:1}64%{background-position:-50% 0,0 0}66%{opacity:1}74%,100%{opacity:0;background-position:-50% 0,0 0}}
-@keyframes aiv-twglow{0%,44%{filter:drop-shadow(0 0 0 rgb(var(--green-rgb) / 0))}52%,64%{filter:drop-shadow(0 0 16px rgb(var(--green-rgb) / .55))}76%,100%{filter:drop-shadow(0 0 0 rgb(var(--green-rgb) / 0))}}
-@keyframes aiv-orb{0%,38%{transform:scale(1);box-shadow:0 0 16px rgb(var(--green-rgb) / .4)}46%{transform:scale(1.14);box-shadow:0 0 38px rgb(var(--green-rgb) / .9)}58%,100%{transform:scale(1);box-shadow:0 0 22px rgb(var(--green-rgb) / .55)}}
-@keyframes aiv-orbring{0%,40%{transform:scale(1);opacity:0}44%{opacity:.9}62%,100%{transform:scale(1.9);opacity:0}}
-@keyframes aiv-down{0%,44%{transform:scaleY(0)}52%,100%{transform:scaleY(1)}}
-@keyframes aiv-dcount{0%,6%{--aiv-d:18}40%,100%{--aiv-d:99}}
-@keyframes aiv-fade{0%{opacity:0}6%,92%{opacity:1}100%{opacity:0}}
-@keyframes aiv-s1{0%,28%{opacity:1}34%,100%{opacity:0}}
-@keyframes aiv-s2{0%,30%{opacity:0}36%,58%{opacity:1}64%,100%{opacity:0}}
-@keyframes aiv-s3{0%,60%{opacity:0}66%,90%{opacity:1}96%,100%{opacity:0}}
-@keyframes aiv-ring{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.7);opacity:0}}
-@media(prefers-reduced-motion:reduce){
-  .n .aiv-in *,.n .aiv-in *::after{animation:none!important}
-  .n .aiv-pnum{--aiv-p:96}.n .aiv-dnum{--aiv-d:99}
-  .n .aiv-down{transform:none}.n .aiv-work{opacity:0}.n .aiv-chip,.n .aiv-note{opacity:1;transform:none}.n .aiv-dot{opacity:0}
-  .n .aiv-s1,.n .aiv-s2{opacity:0}.n .aiv-s3{opacity:1}
-  .n .aiv-tip-ring{opacity:0}
-}
+.n .aiv-logo{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:rgba(255,255,255,.1);color:#fff}
+.n .aiv-logo svg{width:16px;height:16px}
+.n .aiv-status{display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:1.2;color:rgba(255,255,255,.6);white-space:nowrap}
+.n .aiv-dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+.n .aiv-dot.is-work{background:rgba(255,255,255,.55);animation:aivPulse 1.2s ease-in-out infinite}
+@keyframes aivPulse{50%{opacity:.25}}
+.n .aiv-delta{display:inline-flex;align-items:center;gap:5px;margin-left:auto;align-self:center;font-size:13px;font-weight:600;line-height:1;padding:7px 10px;border-radius:99px;background:rgba(255,255,255,.08);color:#fff;white-space:nowrap}
+.n .aiv-delta svg{color:var(--green-l)}
+.n .aiv-d{display:inline-block;height:1em;overflow:hidden;vertical-align:top}
+.n .aiv-d>span{display:block}
+.n .aiv-d i{display:block;height:1em;line-height:1;font-style:normal}
+.n .aiv-price{display:grid;gap:8px}
+.n .aiv-label{font-size:14px;line-height:1.3;color:rgba(255,255,255,.66)}
+.n .aiv-row{display:flex;align-items:baseline;gap:8px;color:#fff}
+.n .aiv-money{display:inline-flex;font-size:clamp(38px,4.4vw,52px);font-weight:600;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.n .aiv-per{font-size:14px;color:rgba(255,255,255,.6);white-space:nowrap}
 
 /* recurring revenue panel */
 .n .rv{gap:0;padding:4px 16px}
@@ -569,19 +518,20 @@ body:has(.n){background:var(--paper)}
 .n .rv-t small{font-size:14px;line-height:1.4}
 .n .rv-tag{display:inline-flex;align-items:center;gap:6px;flex:none;height:30px;padding:0 12px;border-radius:999px;background:var(--paper2);font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap}
 .n .rv-tag svg{width:14px;height:14px}
-.n .rv-spin{animation:rv-spin 8s linear infinite}
+.n .rv-spin{animation:rv-spin 8s linear 1 paused}
 .n .rv-plan{padding:18px 0;border-top:1px solid rgb(var(--ink-rgb) / .08);border-bottom:1px solid rgb(var(--ink-rgb) / .08)}
 .n .rv-line{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;color:var(--ink2)}
 .n .rv-line b{font-size:16px;font-weight:600;color:var(--ink)}
 .n .rv-line em{font-style:normal;font-weight:600;color:var(--ink)}
-.n .rv{--pp:clamp(0,calc((var(--rv-t) - .62)/.04),1);--pi:clamp(0,calc((var(--rv-t) - .72)/.03),1);animation:rv-t 8s linear infinite}
+.n .rv{--pp:clamp(0,calc((var(--rv-t) - .62)/.04),1);--pi:clamp(0,calc((var(--rv-t) - .72)/.03),1);animation:rv-t 8s linear 1 both paused}
+.n-card.in .rv,.n-card.in .rv-spin,.n-card.in .rv-steps,.n-card.in .rv-sum,.n-card.in .rv-next,.n-card.in .rv-pay{animation-play-state:running}
 .n .rv-pay{display:inline-grid;padding:0;background:none;height:auto}
 .n .rv-pay>span{grid-area:1/1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:500;white-space:nowrap}
 .n .rv-pend{background:rgba(232,163,23,.18);color:var(--warn-ink);opacity:calc(1 - var(--pi))}
 .n .rv-pend i{width:8px;height:8px;border-radius:50%;background:var(--warn)}
 .n .rv-done{background:rgba(77,154,31,.16);color:var(--green-ink);opacity:var(--pi)}
 .n .rv-done path{stroke-dasharray:1;stroke-dashoffset:calc(1 - var(--pi))}
-.n .rv-steps,.n .rv-sum,.n .rv-next,.n .rv-pay{animation:rv-wrap 8s ease-in-out infinite}
+.n .rv-steps,.n .rv-sum,.n .rv-next,.n .rv-pay{animation:rv-in 8s ease-in-out 1 both paused}
 .n .rv-steps{position:relative;display:flex;justify-content:space-between;margin:20px 0 18px;--p1:clamp(0,calc((var(--rv-t) - .24)/.12),1)}
 .n .rv-steps::before,.n .rv-steps::after{content:"";position:absolute;top:10px;left:11px;right:11px;height:2px;border-radius:1px;transform-origin:left}
 .n .rv-steps::before{background:rgb(var(--ink-rgb) / .14);transform:scaleX(calc((1 - cos(clamp(0,calc((var(--rv-t) - .02)/.09),1)*3.14159))/2))}
@@ -607,7 +557,7 @@ body:has(.n){background:var(--paper)}
 .n .rv-sum b{display:inline;font-size:inherit;color:var(--ink);font-weight:600}
 .n .rv-next{display:flex;align-items:flex-start;gap:10px;margin-top:14px;font-size:14px;line-height:1.35;color:var(--ink)}
 .n .rv-dot{flex:none;margin-top:6px;width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--green-deep) calc(var(--pp)*100%),var(--warn))}
-@keyframes rv-wrap{0%{opacity:0}4%,90%{opacity:1}97%,100%{opacity:0}}
+@keyframes rv-in{0%{opacity:0}4%,100%{opacity:1}}
 @keyframes rv-t{0%{--rv-t:0}100%{--rv-t:1}}
 @keyframes rv-pr{from{--pr:0}to{--pr:1}}
 @keyframes rv-spin{to{transform:rotate(360deg)}}
@@ -631,7 +581,7 @@ body:has(.n){background:var(--paper)}
 /* counters */
 .n .en-n{--v:var(--to);counter-reset:en var(--v)}
 .n .en-n::after{content:counter(en)}
-html.cs .n :is(.en-n,.aiv-dnum,.aiv-pnum)::after{content:none}
+html.cs .n .en-n::after{content:none}
 .n .en-d{counter-reset:ei calc((var(--v) - mod(var(--v),10))/10) ef mod(var(--v),10)}
 .n .en-d::after{content:counter(ei) "." counter(ef)}
 @keyframes en-count{from{--v:0}to{--v:var(--to)}}
@@ -1035,21 +985,24 @@ html.cs .n-out:not(.in) .en-n{--v:0}
 .st{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:40px}
 @media(min-width:640px){.st{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:960px){.st{margin-top:56px;gap:16px}.st .st-p{min-height:500px;border-radius:28px}.st .st-body{padding:32px}.st .st-logo{left:32px;top:64px;max-height:88px}.st .st-no{left:32px;top:26px}}
+/* three stories: an odd card out spans the tablet row, and wide screens put all three in one row of taller cards */
+@media(min-width:640px){.st .st-p:last-child:nth-child(odd){grid-column:1/-1}}
+@media(min-width:960px){.st:has(.st-p:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}.st:has(.st-p:nth-child(3):last-child) .st-p:last-child{grid-column:auto}.st:has(.st-p:nth-child(3):last-child) .st-p{min-height:560px}.st:has(.st-p:nth-child(3):last-child) .st-body{padding:28px}.st:has(.st-p:nth-child(3):last-child) .st-logo{left:28px}.st:has(.st-p:nth-child(3):last-child) .st-no{left:28px}}
 .st-go::after{content:"";position:absolute;inset:0;z-index:3}
 .st-go svg{transition:transform .3s cubic-bezier(.22,1,.36,1)}
 @media(hover:hover) and (pointer:fine){
   .st-p{cursor:pointer}
   .st-bg{transition:transform .8s cubic-bezier(.22,1,.36,1)}
-  .st-p:hover .st-bg{transform:scale(1.04)}
-  .st-p:hover .st-go{background:rgb(255 255 255 / .14)}
+  .st-p:hover .st-bg{transform:translateZ(0) scale(1.04)}
+  .st-p:hover .st-go{background:rgb(255 255 255 / .16)}
   .st-p:hover .st-go svg{transform:translateX(4px)}
 }
 .st-p:has(.st-go:focus-visible){outline:2px solid #fff;outline-offset:3px}
 .st-go:focus-visible{outline:none}
-@media(prefers-reduced-motion:reduce){.st-bg,.st-go svg{transition:none!important}.st-p:hover .st-bg{transform:none}}
-.st-p{position:relative;isolation:isolate;overflow:hidden;display:flex;min-height:440px;border-radius:24px;background:var(--dark);color:#fff}
-.st-bg{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
-.st-p::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgb(0 0 0 / .2) 0%,rgb(0 0 0 / .15) 35%,rgb(0 0 0 / .82) 100%)}
+@media(prefers-reduced-motion:reduce){.st-bg,.st-go svg{transition:none!important}.st-p:hover .st-bg{transform:translateZ(0)}}
+.st-p{position:relative;isolation:isolate;overflow:hidden;contain:paint;display:flex;min-height:440px;border-radius:24px;background:var(--dark);color:#fff}
+.st-bg{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;will-change:transform;backface-visibility:hidden;transform:translateZ(0)}
+.st-p::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgb(0 0 0 / .28) 0%,rgb(0 0 0 / .1) 22%,rgb(0 0 0 / .45) 48%,rgb(0 0 0 / .78) 70%,rgb(0 0 0 / .92) 100%)}
 .st-no{position:absolute;left:22px;top:18px;font-size:13px;font-weight:600;letter-spacing:.04em;color:rgb(255 255 255 / .7);font-variant-numeric:tabular-nums}
 .st-body{position:relative;z-index:2;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;width:100%;padding:22px}
 .st-logo{position:absolute;left:22px;top:46px;max-height:74px;max-width:56%;width:auto;object-fit:contain;filter:drop-shadow(0 2px 10px rgb(0 0 0 / .5))}
@@ -1057,7 +1010,6 @@ html.cs .n-out:not(.in) .en-n{--v:0}
 .st-org em{display:block;margin-top:2px;font-style:normal;font-weight:500;color:rgb(255 255 255 / .6)}
 .st-r{max-width:20ch;font-size:clamp(20px,5.4vw,24px);line-height:1.15;font-weight:600;letter-spacing:-.025em;color:#fff;text-wrap:balance}
 .st-go{display:inline-flex;align-items:center;gap:8px;width:fit-content;height:40px;padding:0 14px;margin-left:-14px;border-radius:99px;background:transparent;color:#fff;font-size:14px;font-weight:600;transition:background-color .2s var(--ease),transform 160ms cubic-bezier(.65,0,.35,1)}
-@media(hover:hover) and (pointer:fine){.st-go:hover{background:rgb(255 255 255 / .16)}}
 .st-go:active{transform:scale(.97)}
 .st-go:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .st-go{margin-top:14px}
@@ -1122,12 +1074,13 @@ html.cs .n-out:not(.in) .en-n{--v:0}
 .n-final-card p{margin:24px auto 0;max-width:36ch;font-size:clamp(17px,1.5vw,20px);line-height:1.5;color:rgba(255,255,255,.78)}
 .n-final-card [data-slot="button"]{margin-top:36px}
 /* closing banner: green 3D cubes fall into the panel and pile up on its floor */
-.cb-card{display:flex;flex-direction:column;justify-content:flex-start;min-height:500px;padding:56px 20px 170px;background:radial-gradient(70% 55% at 50% 0%,rgb(var(--green-rgb) / .2),transparent 70%),var(--navy)}
+.cb-card{display:flex;flex-direction:column;justify-content:flex-start;min-height:500px;padding:56px 20px 170px;background:radial-gradient(70% 55% at 50% 0%,rgb(var(--green-rgb) / .1),transparent 70%),var(--dark)}
 @media(min-width:840px){.cb-card{min-height:680px;padding:96px 32px 260px}}
 .n-final-card>.cb-host{position:absolute;inset:0;z-index:1;pointer-events:none}
 .cb-canvas{display:block;width:100%;height:100%}
 .cb-copy{position:relative;z-index:2;text-align:center}
 .cb-card .cb-copy [data-slot="button"]{pointer-events:auto}
+.cb-card .cb-copy::before{content:"";position:absolute;z-index:-1;inset:-20px -150px -48px;pointer-events:none;background:radial-gradient(closest-side,color-mix(in srgb,var(--dark) 90%,transparent) 55%,transparent)}
 .cb-card{touch-action:pan-y}
 .cb-card.cb-grab{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .cb-static-row{display:none}
@@ -1177,6 +1130,7 @@ html.cs .n-out:not(.in) .en-n{--v:0}
 .sp-clear svg{width:14px;height:14px}
 .sp-esc{padding:0;border:0;background:none;cursor:pointer}
 .sp-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:0 16px 12px 22px;border-bottom:1px solid rgb(var(--ink-rgb) / .08)}
+.sp-scope{flex:none;margin-left:auto;padding:5px 11px;border:0;border-radius:999px;background:rgb(var(--ink-rgb) / .07);color:var(--ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background-color .15s var(--out,ease)}.sp-scope:hover{background:rgb(var(--ink-rgb) / .12)}.sp-scope:active{transform:scale(.97)}
 .sp-recent{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 .sp-recent button,.sp-try button{padding:5px 11px;border:0;border-radius:999px;background:rgb(var(--ink-rgb) / .07);color:var(--ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
 .sp-body{display:grid;grid-template-columns:minmax(0,1fr);flex:1;min-height:0}
@@ -1215,7 +1169,7 @@ html.cs .n-out:not(.in) .en-n{--v:0}
 /* the same soft blur that sits under the business bar, on phones only, so content slides under the floating pill rather than past it */
 .un>.n-fade{display:none}
 /* it ends right where the pinned month capsule begins (76px), so the capsule is never blurred */
-@media(max-width:759px){.un>.n-fade{display:block;height:76px;-webkit-mask-image:linear-gradient(180deg,#000 0,#000 45%,transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 45%,transparent 100%)}}
+@media(max-width:759px){.un>.n-fade{display:block;height:68px;-webkit-mask-image:linear-gradient(180deg,#000 0,#000 45%,transparent 100%);mask-image:linear-gradient(180deg,#000 0,#000 45%,transparent 100%)}}
 .un{--bg:0;--fg:0;position:fixed;top:14px;left:0;right:0;z-index:50;display:flex;justify-content:center;padding-inline:12px;pointer-events:none;color:color-mix(in srgb,#fff calc((1 - var(--fg)) * 100%),var(--ink))}
 .un[data-static]{position:absolute}
 .un[data-static] .n-fade{display:none}
@@ -1365,6 +1319,8 @@ html.cs .n-out:not(.in) .en-n{--v:0}
 
 /* the logo sits straight on the glass, with no capsule of its own */
 .un-logo{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* a larger wordmark on phones (the search field gives up the room), in both bars */
+@media(max-width:559px){.un-logo img{height:20px}.un-logo{padding:0 8px 0 12px}.n-logo img{height:20px}}
 
 /* the search is always shown open: wide, with its hint and shortcut visible, and typing into it opens the palette with what you typed */
 .sp-trigger{width:300px}
@@ -1390,13 +1346,13 @@ html.cs .n-out:not(.in) .en-n{--v:0}
 .sp-list,.sp-pre,.sp-card{box-shadow:none}
 
 /* the mode control rests as frosted glass like the rest of the pill: a clear track, a lighter thumb, light icons; scrolled (--bg 1) it takes the design system's own solid look back */
-.un [data-slot=tabs-list]{background:color-mix(in srgb,rgb(255 255 255 / .14) calc((1 - var(--fg)) * 100%),var(--h-neutral-track))}
-.un [data-slot=tabs-trigger]{color:color-mix(in srgb,#fff calc((1 - var(--fg)) * 100%),var(--ink))}
-.un [data-slot=tabs-trigger][data-state=active]{background:color-mix(in srgb,rgb(255 255 255 / .3) calc((1 - var(--fg)) * 100%),var(--h-neutral-selected))}
+.un [data-slot=tabs-list]:not(.sp-panel *){background:color-mix(in srgb,rgb(255 255 255 / .14) calc((1 - var(--fg)) * 100%),var(--h-neutral-track))}
+.un [data-slot=tabs-trigger]:not(.sp-panel *){color:color-mix(in srgb,#fff calc((1 - var(--fg)) * 100%),var(--ink))}
+.un [data-slot=tabs-trigger][data-state=active]:not(.sp-panel *){background:color-mix(in srgb,rgb(255 255 255 / .3) calc((1 - var(--fg)) * 100%),var(--h-neutral-selected))}
 
 /* the selected pill is a span inside the trigger */
-.un [data-slot=tabs-trigger][data-state=active]{background:none}
-.un [data-slot=tabs-trigger][data-state=active]>span:first-child{background:color-mix(in srgb,rgb(255 255 255 / .3) calc((1 - var(--fg)) * 100%),var(--h-neutral-selected));box-shadow:none}
+.un [data-slot=tabs-trigger][data-state=active]:not(.sp-panel *){background:none}
+.un [data-slot=tabs-trigger][data-state=active]:not(.sp-panel *)>span:first-child{background:color-mix(in srgb,rgb(255 255 255 / .3) calc((1 - var(--fg)) * 100%),var(--h-neutral-selected));box-shadow:none}
 
 /* hovering the search field deepens its own fill (never turns it to the surface colour): darker navy at rest, a darker grey well once the pill is filled in */
 @media(hover:hover) and (pointer:fine){
@@ -1586,9 +1542,6 @@ html[data-sp-open] .br-scene{transition:none!important}
 .sp-chips{align-items:center;gap:14px;padding:10px 18px 12px 26px}
 .sp-seg{flex:none}
 .sp-seg-wrap{display:flex;align-items:center;gap:14px;flex:none}
-.sp-seg [data-slot=tabs-list]{height:34px}
-.sp-seg [data-slot=tabs-trigger]{gap:6px;transition:color .15s}
-.sp-seg [data-slot=tabs-trigger]:disabled{opacity:.4}
 .sp-chips .sp-recent{flex:none;flex-wrap:nowrap;margin-left:auto;padding-left:6px}
 /* phones and tablets: capability queries, not widths */
 .sp-esc-x{display:none}
@@ -1602,35 +1555,24 @@ html[data-sp-open] .br-scene{transition:none!important}
   .sp-esc{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:rgb(var(--ink-rgb) / .07);color:var(--ink)}
   .sp-esc-x{display:block;width:18px;height:18px}
   .sp-clear{width:40px;height:40px}
-  .sp-seg [data-slot=tabs-list]{height:44px}
-  .sp-seg [data-slot=tabs-trigger]{height:100%}
-  .sp-seg [data-slot=tabs-trigger]{padding-inline:14px;font-size:15px}
   .sp-recent button,.sp-try button{padding:9px 14px;font-size:14px}
   .sp-row{min-height:64px}
 }
 @media(max-width:480px){.sp-pos{--sp-top:max(8px,env(safe-area-inset-top,0px))}.sp-panel{border-radius:24px}}
-/* the filter tabs: a quiet track, brand-green selected pill with navy text, readable in both themes */
-.sp-seg [data-slot=tabs-list]{background:rgb(var(--ink-rgb) / .06);--tab-selected:var(--green)}
-.sp-seg [data-slot=tabs-trigger]{color:var(--ink2)}
-.sp-seg [data-slot=tabs-trigger][data-state=active]{color:var(--on-green,#0b2540)}
-.sp-seg [data-slot=tabs-trigger][data-state=active] span{opacity:1}
+/* the filter tabs: a quiet track; the selected pill is the library's inverse tone (whitish on dark, blackish on light) */
+/* the header's own tab rules (.un ...) also reach this palette, so the pill is named here once more */
 
 /* the filter row keeps its height before it mounts (no jump) and fades in once the palette has landed */
 .sp-chips{min-height:56px}
-/* the sliding pill takes the brand green (the library's dark-mode utility otherwise paints it white at 30%) */
-.sp-seg [data-slot=tabs-trigger][data-state=active]>span[aria-hidden]:first-child{background-color:var(--green)!important;box-shadow:0 1px 2px rgb(0 0 0 / .12)}
 /* small text: the glass lets the page show through, so secondary ink is stepped up to hold contrast (light ~7:1, dark ~9:1) */
 .sp-panel{--sp-sub:rgb(var(--ink-rgb) / .78)}
-.sp-panel .sp-gh,.sp-panel .sp-p,.sp-panel .sp-dt,.sp-panel .sp-mini-d,.sp-panel .sp-mini-p,.sp-panel .sp-card-t+*,.sp-panel .sp-ql-g,.sp-panel .sp-tips,.sp-panel .sp-try,.sp-panel .sp-none,.sp-panel .sp-dym,.sp-panel .sp-foot,.sp-panel .sp-recent,.sp-panel .sp-recent>span,.sp-panel .sp-seg [data-slot=tabs-trigger]:not([data-state=active]),.sp-panel .sp-esc,.sp-panel .sp-mini-t+*{color:var(--sp-sub)}
-.sp-panel .sp-seg [data-slot=tabs-trigger]:not([data-state=active]) span{opacity:.85}
+.sp-panel .sp-gh,.sp-panel .sp-p,.sp-panel .sp-dt,.sp-panel .sp-mini-d,.sp-panel .sp-mini-p,.sp-panel .sp-card-t+*,.sp-panel .sp-ql-g,.sp-panel .sp-tips,.sp-panel .sp-try,.sp-panel .sp-none,.sp-panel .sp-dym,.sp-panel .sp-foot,.sp-panel .sp-recent,.sp-panel .sp-recent>span,.sp-panel .sp-esc,.sp-panel .sp-mini-t+*{color:var(--sp-sub)}
 .sp-panel .sp-ghost{color:rgb(var(--ink-rgb) / .5)}
 .sp-panel input::placeholder{color:rgb(var(--ink-rgb) / .62)}
 /* the ticket card sits on a dark photo: its text stays light whatever the theme */
 .sp-panel .sp-tk,.sp-panel .sp-tl-s,.sp-panel .sp-tl-dt,.sp-panel .sp-tk-pr,.sp-panel .sp-tk-pr small{color:#fff}
 .sp-panel .sp-tl-s,.sp-panel .sp-tl-dt{text-shadow:0 1px 6px rgb(0 0 0 / .45)}
 .sp-panel .sp-tk-pr small{opacity:.85}
-/* while the palette is still morphing open, the active tab is painted green on the tab itself (it rides the panel as one surface);
+/* while the palette is still morphing open, the active tab is painted in the pill colour on the tab itself (it rides the panel as one surface);
    the sliding pill takes over once the morph has landed, so it never measures itself inside a scaling parent */
-.sp-chips:not([data-settled]) .sp-seg [data-slot=tabs-trigger][data-state=active]{background-color:var(--green)}
-.sp-chips:not([data-settled]) .sp-seg [data-slot=tabs-trigger][data-state=active]>span[aria-hidden]:first-child{display:none}
 `;

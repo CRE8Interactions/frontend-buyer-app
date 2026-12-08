@@ -55,7 +55,6 @@ export default function Engine({ items, panels }: {
           {items.map((it, i) => (
             <Reveal as="li" key={it.k} className="en-li">
               <div className={`en-it${i === active ? " on" : ""}${i < active ? " done" : ""}`}>
-                <p className="n-k">{it.k}</p>
                 <h3>{it.t}</h3>
                 <div className="en-body"><p>{it.d}</p></div>
                 <div className="en-inline">{panels[i]}</div>

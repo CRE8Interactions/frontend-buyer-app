@@ -38,7 +38,11 @@ backups/                 dated snapshots, one zip each
 npm run map:pack <slug>     write the seat map buyers download
 npm run map:decor <slug>    write the parts of the artwork a schematic map keeps
 npm run map:seal <slug>     checksum the venue's files (run after any change to them)
-npm run map:check           check every venue
+npm run map:check           check every venue (includes the overlay check)
+npm run map:new <slug> --svg <art.svg> [--json <map.json>]   make a venue from a file: extract, strip, pack, seal, check
+npm run map:extract <art.svg> <out.json> [--keep-ids <old.json>]   SVG to seat map only
+npm run map:strip <slug>    take seat marks out of the artwork buyers download
+npm run map:overlay <slug>  draw the seats over the artwork and list what is out of line
 npm run test:map            run the smoke tests
 ```
 

@@ -21,13 +21,15 @@ export interface MapPlayerFrameProps {
   theme?: "light" | "dark"
   /** Runs once the map is ready; puts the player in the state the story is about. */
   setup?: PlayerSetup
+  /** Run the player as a page embeds it (host mode): no minimap and no seat card of its own, the page's card on hover. Every seat is put on sale at a sample price. */
+  host?: boolean
 }
 
-export function MapPlayerFrame({ venue, size = "desktop", theme = "dark", setup }: MapPlayerFrameProps) {
+export function MapPlayerFrame({ venue, size = "desktop", theme = "dark", setup, host = false }: MapPlayerFrameProps) {
   const frame = React.useRef<HTMLIFrameElement>(null)
   const [firstTheme] = React.useState(theme)
   const [ready, setReady] = React.useState(false)
-  const src = `/maps-2d/apps/experience/index.html?style=schematic&theme=${firstTheme}${venue ? `&venue=${encodeURIComponent(venue)}` : ""}`
+  const src = `/maps-2d/apps/experience/index.html?style=schematic&theme=${firstTheme}${venue ? `&venue=${encodeURIComponent(venue)}` : ""}${host ? "&host=1&dummy=0&3d=off" : ""}`
 
   React.useEffect(() => {
     let stopped = false
@@ -39,6 +41,12 @@ export function MapPlayerFrame({ venue, size = "desktop", theme = "dark", setup 
         if (win && api?.map?.() && api?.player?.()) {
           await wait(900)
           if (stopped) return
+          if (host) { // what the page around the player would send: its layout and what is for sale (messages: runtime/host-bridge.js)
+            const post = (m: object) => win.postMessage({ target: "maps2d", v: 1, ...m }, window.location.origin)
+            post({ type: "layout", fit: 1 })
+            post({ type: "inventory", revision: 1, currency: api.venue?.view2d?.currency || "USD", seats: api.map().seats.map((s: any) => ({ id: s.id, section: s.sectionNumber, row: s.rowNumber, number: s.number, price: 2500, standard: true })) })
+            await wait(600)
+          }
           try { await setup?.(win, api) } catch (error) { console.warn("Map player story could not reach its state", error) }
           if (!stopped) setReady(true)
           return
@@ -47,7 +55,7 @@ export function MapPlayerFrame({ venue, size = "desktop", theme = "dark", setup 
       }
     })()
     return () => { stopped = true }
-  }, [setup, src])
+  }, [setup, src, host])
 
   React.useEffect(() => {
     try { (frame.current?.contentWindow as PlayerWindow | null)?.maps2d?.setTheme?.(theme) } catch {}

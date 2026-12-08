@@ -1,0 +1,38 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-11-03T17:15:23.452Z",
+        "reason": "brand typeface already shipped on the live site; the guidelines document it (not user-confirmed)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-11-03T17:15:23.472Z",
+        "reason": "brand mono face already shipped on the live site; the guidelines document it (not user-confirmed)"
+      },
+      {
+        "rule": "hard-offset-shadow",
+        "value": "*",
+        "files": [
+          "brand/guidelines.html"
+        ],
+        "createdAt": "2026-11-03T17:15:32.820Z",
+        "reason": "one deliberate bad example plus brick-stud geometry in the brand guide specimens; no real shadows"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "brand/guidelines.html"
+        ],
+        "createdAt": "2026-11-03T17:15:32.843Z",
+        "reason": "brand green-dot label glow documented in the guide, same as the live site"
+      }
+    ]
+  }
+}

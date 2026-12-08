@@ -14,23 +14,31 @@
   "files": {
     "json": {
       "name": "venue-map.json",
-      "sha256": "bcf52ace35fd6bbee79fe677fc9cf215f1eb330fe7240dd39ca68746aaba69ef"
-    },
-    "svg": {
-      "name": "venue-map.svg",
-      "sha256": "e116644de290c8e787b6bd4e739fadc435c4baed3408ffd93b91caa5a5f8e123"
+      "sha256": "c1dbf5783d27ad8154c0605fd2430872cbff70145fb24819399831e915e820b5"
     },
     "venue": {
       "name": "venue.json",
-      "sha256": "0560819d36ffd823f31aea37ac6149b21fab84cb339945efba5ee798c32f132f"
-    },
-    "decor": {
-      "name": "venue-decor.svg",
-      "sha256": "9608457384bccb07a473a8e04c038b1de43f10afddda0c559939d6b8844cc26a"
+      "sha256": "d609a84cd85495acd58997b8c4d576a72eebd64308472e3c4ff5ef62a6344858"
     },
     "pack": {
       "name": "venue-map.pack.json",
       "sha256": "3ec0761d63003f7ed2552818c0a20034911855499df47f701d3ec490137405a9"
+    },
+    "logo": {
+      "name": "team-logo.png",
+      "sha256": "2017ba9c9352e211653e653061441db151ac463eef5e98c3df0467ad860a36d6"
+    },
+    "plan": {
+      "name": "venue-plan.json",
+      "sha256": "f79e4eaf1c6996b81d5bc17266e9e3402a2666228ae6b3e49da0d88ae201bbcc"
+    },
+    "artBaked": {
+      "name": "venue-art.json",
+      "sha256": "7eb09e4e68edd52ae01172ab2810e19400ef5f7089529fcb781af0ff986360cf"
+    },
+    "artBin": {
+      "name": "venue-art.bin",
+      "sha256": "25444dbf56114f9b657053cabe982c7bc4b9efa0e98fb91552d856c3c3b813d6"
     }
   },
   "slug": "meridian-centre"

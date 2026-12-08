@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import AccessPassDetailClient from "@/components/organisms/AccessPassDetailClient";
 import { accessPassPageMetadata } from "@/lib/seo";
+import AccessPassPage from "../../AccessPassPage";
 
 type Props = {
   params: Promise<{ slug: string; uuid: string }>;
@@ -13,11 +13,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function OrgAccessPassPage({ params }: Props) {
   const { slug, uuid } = await params;
-  return (
-    <AccessPassDetailClient
-      key={uuid}
-      uuid={uuid}
-      backHref={`/${slug}/`}
-    />
-  );
+  return <AccessPassPage uuid={uuid} slug={slug} />;
 }

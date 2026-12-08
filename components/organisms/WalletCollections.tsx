@@ -15,7 +15,6 @@ import { Button } from "@/components/ui/button";
 import { HoldButton } from "@/components/ui/hold-button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
-import { SegmentRing } from "@/components/ui/segment-ring";
 import { Status } from "@/components/ui/status";
 import { ResponsiveDialog } from "@/components/organisms/WalletParts";
 import { FlyerSheet, SquareArt } from "@/components/organisms/WalletFlyer";
@@ -106,30 +105,6 @@ function Hero({ img, tone, bg, mark, season, state, title, sub }: { img?: string
   );
 }
 
-/** What is left: one ring, an arc for each game or credit, and a plain sentence beside it. The arcs are quiet except the next one, which is the
-    one green mark in the block (green is for the thing to do next); blue is what you sent on. */
-function Standing({ left, of, unit, states, action }: { left: number; of: number; unit: string; states: ("used" | "left" | "sent")[]; label: string; /** a quiet action that belongs to the whole pack, kept with its summary where it is always at the top */ action?: React.ReactNode }) {
-  const [v, setV] = useState(0);
-  useEffect(() => { const t = setTimeout(() => setV(left), 250); return () => clearTimeout(t); }, [left]);
-  const used = states.filter((x) => x === "used").length;
-  const sent = states.filter((x) => x === "sent").length;
-  const games = unit === "games";
-  const detail = [used > 0 && `${used} ${games ? "attended" : "redeemed"}`, sent > 0 && `${sent} sent`].filter(Boolean).join(" · ");
-  return (
-    <div role="img" aria-label={`${left} of ${of} ${unit} left`} className="flex items-center gap-6">
-      <SegmentRing segments={states} size={124}>
-        <NumberFlow value={v} className="text-[44px] font-semibold leading-none tracking-[-0.05em] tabular-nums" />
-      </SegmentRing>
-      <div className="min-w-0 flex-1">
-        <p className="text-[24px] font-semibold leading-tight tracking-[-0.03em]">{left === 0 ? `All ${of} used` : `${left} of ${of} ${unit} left`}</p>
-        {detail && <p className="mt-1 text-[16px] text-ink2">{detail}</p>}
-        {action && <div className="mt-3 sm:hidden">{action}</div>}
-      </div>
-      {/* on a wider screen it sits at the far right of the row, on a phone under the sentence */}
-      {action && <div className="hidden shrink-0 sm:block">{action}</div>}
-    </div>
-  );
-}
 
 /* Team art the season pages already ship (public/teams): an opponent gets its card where there is one, its initials where not. */
 const TEAM_CARD: [RegExp, string][] = [
@@ -158,8 +133,8 @@ function DeckHero({ name, blurb, venue, vouchers }: { name: string; blurb: strin
   const tint = deckColour(blurb, name) ?? { t: "#8c1d40", t2: "#c2415f", on: "#fff" };
   const n = Math.min(Math.max(vouchers.length, 2), 8);
   return (
-    <div className="overflow-hidden rounded-[32px] bg-card">
-      <motion.div className="relative grid h-[230px] items-end justify-items-center overflow-hidden sm:h-[270px]" initial="rest" animate="rest" whileHover="hover" whileTap="hover"
+    <div className="overflow-hidden rounded-[32px] bg-card md:flex md:h-full">
+      <motion.div className="relative grid h-[230px] items-end justify-items-center overflow-hidden sm:h-[270px] md:h-auto md:min-h-[230px] md:w-[42%] md:shrink-0" initial="rest" animate="rest" whileHover="hover" whileTap="hover"
         style={{ background: `radial-gradient(70% 90% at 50% 105%, ${tint.t}66, transparent 70%), linear-gradient(180deg, ${tint.t}22, transparent)` }}>
         <div className="relative mb-10 h-[150px] w-[104px] sm:mb-12 sm:h-[172px] sm:w-[120px]" aria-hidden>
           {Array.from({ length: n }, (_, k) => {
@@ -178,10 +153,14 @@ function DeckHero({ name, blurb, venue, vouchers }: { name: string; blurb: strin
           })}
         </div>
       </motion.div>
-      <div className="p-5 sm:p-7">
+      <div className="p-5 sm:p-7 md:flex md:flex-1 md:flex-col md:justify-center">
         <p className="text-[15px] font-medium text-ink2">Flex pack</p>
-        <h2 className="mt-1 text-balance text-[clamp(28px,7vw,38px)] font-semibold leading-[1.04] tracking-[-0.035em]">{name}</h2>
+        <h2 className="mt-1 text-balance text-[clamp(28px,7vw,38px)] font-semibold leading-[1.04] tracking-[-0.035em]">{name.replace(/-/g, "\u2011")}</h2>
         <p className="mt-2 text-[16px] text-ink2">{blurb} · {venue}</p>
+        <div className="mt-5 flex flex-col gap-2.5">
+          <p className="flex items-baseline gap-2"><span className="text-[44px] font-semibold leading-none tracking-[-0.05em] tabular-nums">{vouchers.filter((v) => !v.redeemed).length}</span><span className="text-[17px] font-medium">of {vouchers.length} credits left</span></p>
+          <div aria-hidden className="flex gap-1.5">{vouchers.map((v) => <span key={v.id} className={cn("h-2.5 min-w-6 flex-1 rounded-full", v.redeemed ? "bg-foreground/12" : v.id === vouchers.find((x) => !x.redeemed)?.id ? "" : "bg-foreground/30")} style={!v.redeemed && v.id === vouchers.find((x) => !x.redeemed)?.id ? { background: tint.t } : undefined} />)}</div>
+        </div>
       </div>
     </div>
   );
@@ -192,86 +171,33 @@ const dayParts = (date: string): [string, string] => {
   return m ? [m[1], String(Number(m[2]))] : ["", ""];
 };
 
-/** The game that is next: the opponent, when and where you sit, and a compact button. One quiet row that wraps to two on a phone. */
-function NextUp({ game, sub, onCode }: { game: WalletGame; sub: string; onCode: () => void }) {
-  const [mon, day] = dayParts(game.date);
-  return (
-    <div className="flex flex-col gap-4 rounded-[28px] bg-card p-4 sm:flex-row sm:items-center sm:pr-5">
-      <div className="flex min-w-0 flex-1 items-center gap-4">
-        <Opponent title={game.title} className="size-14 shrink-0" />
-        <div className="min-w-0">
-          <p className="text-[14px] text-ink2">Next game · {mon} {day}</p>
-          <p className="truncate text-[20px] font-semibold leading-snug tracking-[-0.02em]">{game.title}</p>
-          <p className="truncate text-[15px] text-ink2">{game.seat}</p>
-        </div>
-      </div>
-      <Button size="md" className="max-sm:w-full" onClick={onCode}><QrCode weight="bold" /> Show code</Button>
-      <p className="sr-only">{sub}</p>
-    </div>
-  );
-}
 
-/** The season as a rail: a node a game, joined by a line that is green as far as you have come. */
-function Season({ games, nextId }: { games: WalletGame[]; nextId?: string }) {
-  /* the rail is green as far as you have come: up to the next game, or to the end when nothing is left to use */
-  const nextAt = games.findIndex((g) => g.id === nextId);
-  const reached = nextAt >= 0 ? nextAt : games.length - 1;
-  return (
-    <div className="flex flex-col gap-3">
-      <h3 className="text-[19px] font-semibold tracking-[-0.02em]">The season</h3>
-      <ol className="flex flex-col">
-        {games.map((g, i) => {
-          const [mon, day] = dayParts(g.date);
-          const next = g.id === nextId;
-          const done = g.state === "attended";
-          const sent = g.state === "transferred";
-          const away = /^Away/.test(g.seat);
-          return (
-            <li key={g.id} className="relative flex gap-4 pb-6 last:pb-0">
-              {i < games.length - 1 && <span aria-hidden className={cn("absolute left-[15px] top-8 h-[calc(100%-2rem)] w-0.5 rounded-full", i < reached ? "bg-foreground/30" : "bg-foreground/12")} />}
-              <span aria-hidden className={cn("relative z-10 mt-1 flex size-8 shrink-0 items-center justify-center rounded-full", next ? "bg-primary text-primary-foreground shadow-[0_0_0_6px_color-mix(in_srgb,var(--color-primary)_22%,transparent)]" : done ? "bg-foreground/10 text-ink2" : sent ? "bg-seat text-white" : "bg-secondary shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--color-foreground)_22%,transparent)]")}>
-                {done ? <Check weight="bold" className="size-4" /> : sent ? <ArrowBendUpRight weight="bold" className="size-4" /> : next ? <span className="size-2.5 animate-pulse rounded-full bg-primary-foreground motion-reduce:animate-none" /> : null}
-              </span>
-              <Opponent title={g.title} className={cn("size-11", (done || sent || away) && "opacity-70")} />
-              <div className={cn("min-w-0 flex-1", (done || sent || away) && "opacity-75")}>
-                <p className="text-[14px] text-ink2">{mon} {day}{next ? <span className="font-medium text-foreground"> · Next up</span> : done ? " · Attended" : sent ? " · Sent to someone" : ""}</p>
-                <p className="text-[18px] font-medium leading-snug tracking-[-0.01em]">{g.title}</p>
-                <p className="text-[15px] text-ink2">{away ? "Away game, not included" : g.seat}</p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
 
 function CodeDialog({ game, sub, code, onClose }: { game: WalletGame | null; sub: string; code: string; onClose: () => void }) {
   return (
     <ResponsiveDialog open={!!game} onOpenChange={(o) => !o && onClose()} align="center" title={game?.title} description={`${game?.date} · ${sub}`}
       footer={<Button variant="secondary" fullWidth onClick={onClose}>Close</Button>}>
       <WalletQr code={code} className="aspect-square w-[min(72vw,260px)]" />
-      <span className="text-[14px] tracking-[0.06em] text-ink2">{game?.seat}</span>
+      <span className="text-[14px] tracking-[0.06em] text-ink2">{game?.codeSeat ?? game?.seat}</span>
     </ResponsiveDialog>
   );
 }
 
-const gameStates = (games: WalletGame[]) => games.map((g) => (g.state === "upcoming" ? "left" : g.state === "transferred" ? "sent" : "used") as "left" | "sent" | "used");
-
 /* ---------- Packages ---------- */
-export function PackageDetail({ pkg, onBack, onTransfer }: { pkg: WalletPackage; onBack?: () => void; onTransfer?: (name: string) => void }) {
+/** `onOpenGame` opens the game's own ticket (a code for each seat); it says whether it could, else a single code is shown here */
+export function PackageDetail({ pkg, onBack, onTransfer, onOpenGame, onSendGame }: { pkg: WalletPackage; onBack?: () => void; onTransfer?: (name: string) => void; onOpenGame?: (g: WalletGame) => boolean; /** send one game of the package to someone */ onSendGame?: (g: WalletGame) => void }) {
   const left = pkg.games.filter((g) => g.state === "upcoming").length;
   const next = pkg.games.find((g) => g.state === "upcoming");
   const [code, setCode] = useState<WalletGame | null>(null);
-  const img = imageFor(pkg.name) ?? imageFor(pkg.venue);
+  const img = pkg.image ?? imageFor(pkg.name) ?? imageFor(pkg.venue);
   return (
     <Rise className={SHEET}>
       {onBack && <Beat><Back onClick={onBack} label="All packages" /></Beat>}
-      <Beat><Hero img={img} tone={pkg.tone} mark={pkg.initials} season={pkg.season} state={pkg.transferred ? "Transferred" : `${left} left`} title={pkg.name} sub={`${pkg.venue} · ${pkg.games.length} home games`} /></Beat>
-      <Beat><Standing left={left} of={pkg.games.length} unit="games" states={gameStates(pkg.games)} label={`${pkg.games.length - left} done, ${left} left, of ${pkg.games.length} games`} action={<Button size="sm" variant="tertiary" disabled={!!pkg.transferred} onClick={() => onTransfer?.(pkg.name)}><PaperPlaneTilt weight="bold" /> Transfer</Button>} /></Beat>
-      {!pkg.transferred && next && <Beat><NextUp game={next} sub={pkg.name} onCode={() => setCode(next)} /></Beat>}
-      <Beat><Season games={pkg.games} nextId={pkg.transferred ? undefined : next?.id} /></Beat>
-      <CodeDialog game={code} sub={pkg.name} code={`BT-PKG-${pkg.id}-${code?.id}`} onClose={() => setCode(null)} />
+      <Beat>
+        <Hero img={img} tone={pkg.tone} mark={pkg.initials} season={pkg.season} state={pkg.transferred ? "Transferred" : `${left} left`} title={pkg.name} sub={`${pkg.venue} · ${pkg.games.length} home games`} />
+      </Beat>
+      <Beat><SeasonOverview games={pkg.games} action={<Button size="md" variant="secondary" disabled={!!pkg.transferred} onClick={() => onTransfer?.(pkg.name)}><PaperPlaneTilt weight="bold" /> Transfer all</Button>} onSend={pkg.transferred ? undefined : onSendGame} onOpen={pkg.transferred ? undefined : (g) => { if (!onOpenGame?.(g)) setCode(g); }} /></Beat>
+      <CodeDialog game={code} sub={pkg.name} code={code?.code ?? `BT-PKG-${pkg.id}-${code?.id}`} onClose={() => setCode(null)} />
     </Rise>
   );
 }
@@ -280,59 +206,127 @@ export function PackageDetail({ pkg, onBack, onTransfer }: { pkg: WalletPackage;
 
 /** A voucher as one row of a list: its number, what it is good for, and the one thing to do with it. Redeemed ones are quiet. Only the next voucher's
     button is green; the others are plain, so the list reads as one thing to do, not four. */
-function Voucher({ n, label, redeemed, first, onRedeem }: { n: number; label: string; redeemed?: string; first?: boolean; onRedeem: () => void }) {
-  return (
-    <li className="flex items-center gap-4 px-5 py-4">
-      <span aria-hidden className={cn("flex size-11 shrink-0 items-center justify-center rounded-full text-[18px] font-semibold tabular-nums", redeemed ? "bg-foreground/8 text-ink2" : "bg-secondary")}>{n}</span>
-      <div className={cn("min-w-0 flex-1", redeemed && "text-ink2")}>
-        <p className="text-[17px] font-medium leading-snug">{label}</p>
-        <p className="truncate text-[15px] text-ink2">{redeemed ? `Redeemed · ${redeemed}` : "Good for any home game"}</p>
+/** The season, said plainly: how many are left, three small counts (yours to use, sent on, attended), and then the games in order on one line down the page.
+    The next game is filled, games ahead are numbered outlines, attended ones fade, and a game you sent on steps off to the side with who has it.
+    Each game still yours has its own "Show code". A long season shows eight from the next one on, the rest behind a button. */
+function SeasonOverview({ games: all, unit = "games", action, onOpen, onSend }: { games: WalletGame[]; unit?: string; action?: React.ReactNode; /** open a game's own ticket; without it a game has no button */ onOpen?: (g: WalletGame) => void; /** send one game on; without it a game has no Send */ onSend?: (g: WalletGame) => void }) {
+  const ahead = all.filter((g) => g.state === "upcoming");
+  const sentN = all.filter((g) => g.state === "transferred").length;
+  const doneN = all.filter((g) => g.state === "attended").length;
+  const nextId = ahead[0]?.id;
+  const [v, setV] = useState(0);
+  useEffect(() => { const t = setTimeout(() => setV(ahead.length), 250); return () => clearTimeout(t); }, [ahead.length]);
+  const [open, setOpen] = useState(false);
+  const LIMIT = 8;
+  const start = Math.max(0, all.findIndex((g) => g.id === nextId));
+  const games = all.length > LIMIT && !open ? all.slice(start, start + LIMIT) : all;
+  const reached = Math.max(0, games.findIndex((g) => g.id === nextId));
+  const stat = (icon: React.ReactNode, n: number, label: string, tone: string) => (
+    <div className="flex items-center gap-3 rounded-[20px] bg-card px-3.5 py-3">
+      <span aria-hidden className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", tone)}>{icon}</span>
+      <div className="min-w-0">
+        <p className="text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums">{n}</p>
+        <p className="mt-1 truncate text-[13.5px] leading-none text-foreground/70">{label}</p>
       </div>
-      {redeemed ? <Check weight="bold" aria-label="Redeemed" className="size-5 shrink-0 text-ink2" /> : <Button size="md" variant={first ? "primary" : "secondary"} onClick={onRedeem}>Redeem</Button>}
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between gap-4">
+        <p className="flex items-baseline gap-2">
+          <NumberFlow value={v} className="text-[clamp(36px,5vw,44px)] font-semibold leading-none tracking-[-0.04em] tabular-nums" />
+          <span className="text-[17px] font-semibold tracking-[-0.015em]">{ahead.length === 0 ? `of ${all.length} ${unit}, none left` : `of ${all.length} ${unit} left`}</span>
+        </p>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
+      <div className="grid grid-cols-1 gap-2.5 min-[480px]:grid-cols-3">
+        {stat(<Ticket weight="bold" className="size-4" />, ahead.length, "Yours to use", "bg-primary text-white")}
+        {stat(<ArrowBendUpRight weight="bold" className="size-4" />, sentN, "Sent to others", "bg-foreground text-background")}
+        {stat(<Check weight="bold" className="size-4" />, doneN, "Attended", "bg-foreground/12 text-foreground/70")}
+      </div>
+      <div className="flex flex-col gap-3">
+        <h3 className="text-[19px] font-semibold tracking-[-0.02em]">The season</h3>
+        <ol className="flex flex-col">
+          {games.map((g, i) => {
+            const [mon, day] = dayParts(g.date);
+            const next = g.id === nextId;
+            const done = g.state === "attended";
+            const sent = g.state === "transferred";
+            return (
+              <li key={g.id} className={cn("relative flex flex-wrap gap-x-4 gap-y-3 pb-6 last:pb-0", sent && "pl-8")}>
+                {/* the season runs straight down; a game you sent on steps off to the side and the line carries on past it */}
+                {i < games.length - 1 && <span aria-hidden className={cn("absolute left-[15px] w-0.5", sent ? "top-0 h-full" : "top-9 h-[calc(100%-2.25rem)]", i < reached && nextId ? "rounded-full bg-primary/30" : "border-l-2 border-dashed border-foreground/15")} />}
+                {sent && <span aria-hidden className="absolute left-[15px] top-0 h-[18px] w-[17px] rounded-bl-[12px] border-b-2 border-l-2 border-foreground/25" />}
+                <span aria-hidden className={cn("relative z-10 mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold tabular-nums",
+                  next ? "bg-primary text-white shadow-[0_0_0_5px_color-mix(in_srgb,var(--color-primary)_20%,transparent)]" : done ? "bg-foreground/10 text-foreground/70" : sent ? "bg-foreground text-background" : "bg-card text-foreground/80 shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--color-foreground)_18%,transparent)]")}>
+                  {done ? <Check weight="bold" className="size-4" /> : sent ? <ArrowBendUpRight weight="bold" className="size-4" /> : all.indexOf(g) + 1}
+                </span>
+                <Opponent title={g.title} className="size-11" />
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="break-words text-[14px] text-foreground/70">{mon} {day}{next ? <span className="font-medium text-foreground"> · Next up</span> : done ? " · Attended" : sent ? ` · Sent to ${g.to ?? "someone"}` : ""}</p>
+                  <p className="text-[18px] font-medium leading-snug tracking-[-0.01em]">{g.title}</p>
+                  <p className="text-[15px] text-foreground/70">{g.seat}</p>
+                </div>
+                {(onOpen || onSend) && g.state === "upcoming" && (
+                  <div className="flex shrink-0 items-center gap-2 self-center max-sm:basis-full max-sm:pl-12">
+                    {onSend && <Button size="md" variant="tertiary" onClick={() => onSend(g)}><PaperPlaneTilt weight="bold" />Transfer</Button>}
+                    {onOpen && <Button size="md" variant={next ? "primary" : "secondary"} onClick={() => onOpen(g)}><QrCode weight="bold" />Show code</Button>}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        {all.length > LIMIT && <Button variant="tertiary" className="self-start" onClick={() => setOpen((o) => !o)}>{open ? "Show fewer games" : `Show all ${all.length} games`}</Button>}
+      </div>
+    </div>
+  );
+}
+
+/** a voucher's 6-digit code: the one the account sends, else a steady stand-in made from the pack and voucher ids */
+const voucherCode = (packId: string, v: { id: string; code?: string }) => v.code ?? String(100000 + ((packId + v.id).split("").reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 900000));
+
+/** One voucher, as a row: its number, its code, and the two things to do with it. A used one says where it went. */
+function Voucher({ n, code, redeemed, first, onCode }: { n: number; code: string; redeemed?: string; first?: boolean; onCode: () => void }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+      <span aria-hidden className={cn("flex size-11 shrink-0 items-center justify-center rounded-full text-[18px] font-semibold tabular-nums", redeemed ? "bg-foreground/8 text-ink2" : "bg-secondary")}>{n}</span>
+      <div className="min-w-0 flex-1 basis-48">
+        <p className={cn("text-[20px] font-semibold leading-tight tracking-[0.06em] tabular-nums", redeemed && "text-ink2 line-through decoration-1")}>{code.slice(0, 3)} {code.slice(3)}</p>
+        <p className={cn("mt-0.5 text-[15px] leading-snug", redeemed ? "text-ink2" : "text-foreground/70")}>{redeemed ? `Redeemed · ${redeemed}` : `Voucher ${n} · redeemed at the box office`}</p>
+      </div>
+      {redeemed ? <Check weight="bold" aria-label="Redeemed" className="size-5 shrink-0 text-ink2" /> : (
+        <Button size="md" variant={first ? "primary" : "secondary"} onClick={onCode}><QrCode weight="bold" />Show code</Button>
+      )}
     </li>
   );
 }
 
 export function FlexDetail({ pack, onBack }: { pack: WalletFlex; onBack?: () => void }) {
-  const [done, setDone] = useState<Record<string, string>>({});
-  const [redeem, setRedeem] = useState<string | null>(null);
-  const [game, setGame] = useState<string | null>(null);
-  const vouchers = pack.vouchers.map((v) => ({ ...v, redeemed: v.redeemed ?? done[v.id] }));
-  const games = EVENTS.filter((e) => !e.past && e.venue === pack.venue);
-  const used = vouchers.filter((v) => v.redeemed).length;
-  const left = vouchers.length - used;
+  const [show, setShow] = useState<string | null>(null);
+  const vouchers = pack.vouchers;
   return (
     <Rise className={SHEET}>
       {onBack && <Beat><Back onClick={onBack} label="All flex packs" /></Beat>}
       <Beat><DeckHero name={pack.name} blurb={pack.blurb} venue={pack.venue} vouchers={vouchers} /></Beat>
-      <Beat><Standing left={left} of={vouchers.length} unit="credits" states={vouchers.map((v) => (v.redeemed ? "used" : "left"))} label={`${used} of ${vouchers.length} vouchers redeemed`} /></Beat>
       <Beat>
         <ul className="divide-y divide-border overflow-hidden rounded-[28px] bg-card">
-          {vouchers.map((v, i) => <Voucher key={v.id} n={i + 1} label={v.label} redeemed={v.redeemed} first={i === vouchers.findIndex((x) => !x.redeemed)} onRedeem={() => { setRedeem(v.id); setGame(null); }} />)}
+          {vouchers.map((v, i) => <Voucher key={v.id} n={i + 1} code={voucherCode(pack.id, v)} redeemed={v.redeemed} first={i === vouchers.findIndex((x) => !x.redeemed)} onCode={() => setShow(v.id)} />)}
         </ul>
       </Beat>
-      <ResponsiveDialog open={!!redeem} onOpenChange={(o) => !o && setRedeem(null)} size="md" title="Pick a game" description={`This voucher is good for any home game at ${pack.venue}.`}
-        footer={
-          <>
-            <Button variant="tertiary" onClick={() => setRedeem(null)}>Cancel</Button>
-            {/* a redeemed voucher can't be taken back, so it takes a hold */}
-            <HoldButton variant="primary" duration={1200} disabled={!game} holdLabel="Keep holding…" onHoldComplete={() => {
-              const g = games.find((x) => x.id === game);
-              if (!g) return;
-              setDone((p) => ({ ...p, [redeem!]: `${g.date} · ${g.title}` }));
-              demoLog("flex-redeem", { voucher: redeem, game: g.title });
-              setRedeem(null); toast("Voucher redeemed");
-            }}>Hold to redeem</HoldButton>
-          </>
-        }>
-        {games.length === 0 && <p className="text-[15px] text-ink2">No home games are on sale to redeem for yet.</p>}
-        {games.map((g) => (
-          <button key={g.id} type="button" aria-pressed={game === g.id} onClick={() => setGame(g.id)}
-            className={cn("flex min-h-14 w-full items-center justify-between gap-3 rounded-[16px] p-4 text-left outline-none transition-[background-color,box-shadow,transform] duration-150 ease-[var(--e-out)] active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-[var(--h-focus)]", game === g.id ? "bg-primary/10 shadow-[inset_0_0_0_2px_var(--color-primary)]" : "bg-secondary/50 hover:bg-secondary")}>
-            <span className="min-w-0"><span className="block text-[16px] font-medium">{g.title}</span><span className="block text-[14px] text-ink2">{g.date} · {g.time}</span></span>
-          </button>
-        ))}
-      </ResponsiveDialog>
+      {/* the voucher's own code, for the box office to scan or read out */}
+      {(() => {
+        const v = vouchers.find((x) => x.id === show);
+        const code = v ? voucherCode(pack.id, v) : "";
+        return (
+          <ResponsiveDialog open={!!v} onOpenChange={(o) => !o && setShow(null)} align="center" title={v?.label} description={`${pack.name} · good for any home game`}
+            footer={<Button variant="secondary" fullWidth onClick={() => setShow(null)}>Close</Button>}>
+            <WalletQr code={`BT-FLEX-${pack.id}-${code}`} className="aspect-square w-[min(72vw,240px)]" />
+            <span className="text-[28px] font-semibold tabular-nums tracking-[0.12em]">{code.slice(0, 3)} {code.slice(3)}</span>
+            <span className="max-w-[30ch] text-balance text-center text-[14px] text-ink2">Show this at the box office to trade it for a ticket to any available home game. It is marked redeemed once it is scanned.</span>
+          </ResponsiveDialog>
+        );
+      })()}
     </Rise>
   );
 }
@@ -372,8 +366,7 @@ export function PassDetail({ pass, onBack, onTransfer }: { pass: WalletPassCard;
     <Rise className={SHEET}>
       {onBack && <Beat><Back onClick={onBack} label="All access passes" /></Beat>}
       <Beat><PassCredential pass={pass} live={active} onEnlarge={() => setCode(true)} /></Beat>
-      <Beat><Standing left={left} of={pass.games.length} unit="games" states={gameStates(pass.games)} label={`${pass.games.length - left} done, ${left} left, of ${pass.games.length} games`} action={active ? <Button size="sm" variant="tertiary" onClick={() => onTransfer?.(pass.name)}><PaperPlaneTilt weight="bold" /> Transfer</Button> : undefined} /></Beat>
-      <Beat><Season games={pass.games} nextId={active ? next?.id : undefined} /></Beat>
+      <Beat><SeasonOverview games={pass.games} action={active ? <Button size="md" variant="secondary" onClick={() => onTransfer?.(pass.name)}><PaperPlaneTilt weight="bold" /> Transfer</Button> : undefined} /></Beat>
       <ResponsiveDialog open={code} onOpenChange={setCode} align="center" title={pass.name} description={pass.season}
         footer={<Button variant="secondary" fullWidth onClick={() => setCode(false)}>Close</Button>}>
         <WalletQr code={pass.code} className="aspect-square w-[min(72vw,260px)]" />

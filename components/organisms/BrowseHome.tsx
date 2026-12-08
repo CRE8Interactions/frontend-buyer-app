@@ -12,15 +12,12 @@ import SiteFooter from "@/components/organisms/SiteFooter";
 
 const NAVY = "var(--paper)";
 const GREEN = "var(--green)";
-const NMLOGO = "/nmstate/nmstate-logo-nowordmark.png";
+const NMLOGO = "/clients/nmstate.png";
 
 type Kind = "seated" | "ga";
 type Ev = { when: string; title: string; venue: string; city: string; p: number; status: string; kind: Kind; slug: string; href?: string };
 
 const ALL: Ev[] = [
-  { when: "Fri Oct 9 · 8:00 PM", title: "Generic Event", venue: "The Fillmore Denver", city: "Denver, CO", p: 13, status: "On sale", kind: "seated", slug: "concert", href: "/concert" },
-  { when: "Sat Oct 10 · 8:00 PM", title: "Generic GA Event", venue: "The Fillmore Denver", city: "Denver, CO", p: 10, status: "On sale", kind: "ga", slug: "concert", href: "/concert?type=ga" },
-  { when: "Fri Aug 14 · 6:30 PM", title: "Ogden Raptors vs. Long Beach Coast", venue: "Lindquist Field", city: "Ogden, UT", p: 18, status: "On sale", kind: "seated", slug: "ogden-raptors" },
   { when: "Sat Aug 29 · 6:00 PM", title: "NM State Aggies vs. UTEP Miners", venue: "Aggie Memorial Stadium", city: "Las Cruces, NM", p: 28, status: "Few left", kind: "seated", slug: "nm-state" },
   { when: "Thu Sep 3 · 7:00 PM", title: "NM State Soccer vs. Grand Canyon", venue: "NMSU Soccer Field", city: "Las Cruces, NM", p: 12, status: "On sale", kind: "ga", slug: "nm-state" },
   { when: "Sat Sep 5 · 7:00 PM", title: "Niagara IceDogs vs. Barrie Colts", venue: "Meridian Centre", city: "St. Catharines, ON", p: 24, status: "On sale", kind: "seated", slug: "niagara-icedogs" },
@@ -46,7 +43,6 @@ const VENUES = [
   { name: "Pan American Center", count: 14 },
   { name: "NMSU Soccer Field", count: 9 },
   { name: "Meridian Centre", count: 12 },
-  { name: "Lindquist Field", count: 6 },
   { name: "Rio Grande Theatre", count: 5 },
   { name: "Presley Askew Field", count: 8 },
 ];
@@ -54,7 +50,6 @@ const VENUES = [
 /** Teams & venues surfaced in the nav search autocomplete. */
 const SEARCH_TEAMS = [
   { name: "NM State Aggies", sub: "Las Cruces, NM · 38 upcoming events", href: "/nm-state" },
-  { name: "Ogden Raptors", sub: "Ogden, UT · 21 upcoming events", href: "/browse" },
   { name: "Niagara IceDogs", sub: "St. Catharines, ON · 17 upcoming events", href: "/browse" },
 ];
 const SEARCH_VENUES = [
@@ -62,7 +57,6 @@ const SEARCH_VENUES = [
   { name: "Pan American Center", sub: "Las Cruces, NM", href: "/browse" },
   { name: "Meridian Centre", sub: "St. Catharines, ON", href: "/browse" },
   { name: "Rio Grande Theatre", sub: "Las Cruces, NM", href: "/browse" },
-  { name: "Lindquist Field", sub: "Ogden, UT", href: "/browse" },
 ];
 const RECENT_SEARCHES = ["NM State Aggies", "Pan American Center", "IceDogs"];
 const initials2 = (t: string) =>
@@ -72,7 +66,6 @@ const GRADIENT = "linear-gradient(135deg, #0a2747 0%, var(--paper) 60%, #071a30 
 
 function imageFor(text: string): string | null {
   const t = text.toLowerCase();
-  if (t.includes("raptor") || t.includes("long beach")) return "/cases/raptors.jpg";
   if (t.includes("nm state") || t.includes("aggie")) return "/cases/nmstate.jpg";
   if (t.includes("icedogs") || t.includes("niagara")) return "/cases/icedogs.jpg";
   if (t.includes("buccaneer")) return "/cases/buccaneers.jpg";

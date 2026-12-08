@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Component catalog · Blocktickets</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./catalog.css">
+  <script type="module" src="./catalog.js"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to preview</a>
+  <header class="masthead">
+    <a href="./index.html" aria-label="Blocktickets component catalog"><img class="wordmark" src="../blocktickets-logo.svg" alt="Blocktickets" width="126" height="19"></a>
+    <span class="masthead-label">Design system</span>
+    <a class="quiet-link" href="../" id="storybook-link">Storybook <span aria-hidden="true">↗</span></a>
+  </header>
+  <div class="library">
+    <aside class="rail">
+      <h2>Components</h2>
+      <label class="sr-only" for="search">Find a component</label>
+      <input id="search" type="search" placeholder="Find a component…" autocomplete="off">
+      <nav id="components" aria-label="Components"></nav>
+      <p id="status" role="status">Loading components…</p>
+    </aside>
+    <main id="workspace" tabindex="-1">
+      <div class="heading">
+        <p class="eyebrow" id="category">Component catalog</p>
+        <h1 id="component-name">Component preview</h1>
+      </div>
+      <div class="workspace-tools" id="tools" hidden>
+        <div class="story-picker">
+          <label for="story">Example</label>
+          <select id="story"></select>
+        </div>
+        <div class="appearance" role="group" aria-label="Preview appearance">
+          <button type="button" data-mode="light" aria-pressed="false">Light</button>
+          <button type="button" data-mode="dark" aria-pressed="true">Dark</button>
+          <button type="button" data-mode="compare" aria-pressed="false">Compare</button>
+        </div>
+      </div>
+      <div id="previews" class="previews"></div>
+      <p class="hint" id="hint" hidden>Try the examples directly here. Open Storybook for props, code, and accessibility checks.</p>
+    </main>
+  </div>
+</body>
+</html>

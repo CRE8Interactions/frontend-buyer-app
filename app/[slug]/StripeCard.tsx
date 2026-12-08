@@ -124,8 +124,14 @@ function Fields({ apiRef, onComplete, onProgress, onReady, dark }: { apiRef: Rea
   onProgressRef.current = onProgress;
   useEffect(() => { onProgressRef.current?.(steps); }, [steps]);
 
-  const watch = (set: React.Dispatch<React.SetStateAction<Field>>) => ({
-    onChange: (e: Ev) => set((p) => ({ ...p, complete: e.complete, error: e.error?.message ?? null })),
+  /* when a field becomes complete (not on every later keystroke), the cursor moves on to the next one: number, expiry, code, ZIP */
+  const was = useRef<Record<string, boolean>>({});
+  const watch = (set: React.Dispatch<React.SetStateAction<Field>>, key: string, next?: () => void) => ({
+    onChange: (e: Ev) => {
+      set((p) => ({ ...p, complete: e.complete, error: e.error?.message ?? null }));
+      if (e.complete && !was.current[key]) next?.();
+      was.current[key] = e.complete;
+    },
     onFocus: () => set((p) => ({ ...p, focus: true })),
     onBlur: () => set((p) => ({ ...p, focus: false })),
     onReady: () => { ready.current += 1; if (ready.current === 3) onReady(); },
@@ -158,22 +164,22 @@ function Fields({ apiRef, onComplete, onProgress, onReady, dark }: { apiRef: Rea
   }, [stripe, elements, apiRef, all, num.complete, exp.complete, cvc.complete, zipOk, zip]);
 
   return (
-    <div ref={host}>
+    <div ref={host} data-pay-card>
       {style ? (
         <>
           <div className="grid gap-4">
             <div>
               <Label>Card number</Label>
-              <div className="mt-1.5"><FieldBox look={look(num)}><CardNumberElement options={{ style, showIcon: true, placeholder: "1234 1234 1234 1234" }} {...watch(setNum)} /></FieldBox></div>
+              <div className="mt-1.5"><FieldBox look={look(num)}><CardNumberElement options={{ style, showIcon: true, placeholder: "1234 1234 1234 1234" }} {...watch(setNum, "num", () => elements?.getElement(CardExpiryElement)?.focus())} /></FieldBox></div>
             </div>
             <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <Label>Expiry</Label>
-                <div className="mt-1.5"><FieldBox look={look(exp)}><CardExpiryElement options={{ style, placeholder: "MM / YY" }} {...watch(setExp)} /></FieldBox></div>
+                <div className="mt-1.5"><FieldBox look={look(exp)}><CardExpiryElement options={{ style, placeholder: "MM / YY" }} {...watch(setExp, "exp", () => elements?.getElement(CardCvcElement)?.focus())} /></FieldBox></div>
               </div>
               <div>
                 <Label>CVC</Label>
-                <div className="mt-1.5"><FieldBox look={look(cvc)}><CardCvcElement options={{ style, placeholder: "123" }} {...watch(setCvc)} /></FieldBox></div>
+                <div className="mt-1.5"><FieldBox look={look(cvc)}><CardCvcElement options={{ style, placeholder: "123" }} {...watch(setCvc, "cvc", () => zipEl.current?.focus())} /></FieldBox></div>
               </div>
               <div>
                 <Label htmlFor="pg-zip">ZIP</Label>
@@ -185,9 +191,9 @@ function Fields({ apiRef, onComplete, onProgress, onReady, dark }: { apiRef: Rea
                   onChange={(e) => setZip(e.target.value.slice(0, 10))}
                   autoComplete="postal-code"
                   placeholder="88003"
-                  isValid={zipOk}
                   isInvalid={touched && !zipOk}
-                  className="mt-1.5 w-full"
+                  /* the same green ring as the card boxes above when it is complete, and no tick (the library's isValid adds one) */
+                  className={`mt-1.5 w-full ${zipOk ? "shadow-[inset_0_0_0_1px_var(--h-success),0_0_0_3px_color-mix(in_oklab,var(--h-success)_22%,transparent)]" : ""}`}
                 />
               </div>
             </div>
@@ -203,10 +209,32 @@ function Fields({ apiRef, onComplete, onProgress, onReady, dark }: { apiRef: Rea
   );
 }
 
+/* Client demo build: no Stripe. The same four fields, filled with the test card, always pays. */
+function DemoCard({ apiRef, onComplete, onProgress }: { apiRef: React.MutableRefObject<CardApi | null>; onComplete: (done: boolean) => void; onProgress?: (steps: number) => void }) {
+  useEffect(() => {
+    apiRef.current = { touch: () => {}, submit: async () => { await new Promise((r) => setTimeout(r, 700)); return { ok: true, brand: "visa", last4: "4242" }; } };
+    onComplete(true);
+    onProgress?.(4);
+    return () => { apiRef.current = null; };
+  }, [apiRef, onComplete, onProgress]);
+  return (
+    <div data-pay-card className="grid gap-4">
+      <div><Label>Card number</Label><Input size="lg" readOnly defaultValue="4242 4242 4242 4242" className="mt-1.5 w-full" /></div>
+      <div className="grid grid-cols-3 gap-2.5">
+        <div><Label>Expiry</Label><Input size="lg" readOnly defaultValue="12 / 29" className="mt-1.5 w-full" /></div>
+        <div><Label>CVC</Label><Input size="lg" readOnly defaultValue="123" className="mt-1.5 w-full" /></div>
+        <div><Label>ZIP</Label><Input size="lg" readOnly defaultValue="88003" className="mt-1.5 w-full" /></div>
+      </div>
+    </div>
+  );
+}
+
+
 export default function StripeCard({ apiRef, onComplete, onProgress, dark = false }: { apiRef: React.MutableRefObject<CardApi | null>; onComplete: (done: boolean) => void; /** called with how many of the four fields are complete (0 to 4) */ onProgress?: (steps: number) => void; dark?: boolean; amount?: number }) {
   const [stripe, setStripe] = useState<Promise<Stripe | null> | null>(null);
   const [ready, setReady] = useState(false);
   const [broken, setBroken] = useState(false);
+  if (process.env.NEXT_PUBLIC_DEMO === "true") return <DemoCard apiRef={apiRef} onComplete={onComplete} onProgress={onProgress} />;
 
   useEffect(() => {
     const s = getStripe();

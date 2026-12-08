@@ -6,10 +6,11 @@
  *
  * Snapshots cover two real events:
  *   • KpIeUYbz — New Mexico State Soccer (GA)
- *   • W50prW0I — Ogden Raptors vs. Long Beach Coast (seated, full seatmap)
+ *   • W50prW0I — Mesa Ridge Rockets vs. Long Beach Coast (seated, full seatmap)
  */
 import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import { DEMO_SESSION, demoCart } from "./fixtures";
+import { buildEvent, demoBrowseList, demoEventBySlug, demoOrgs, snapOf, SNAPSHOTS } from "./catalog";
 
 type DemoResult = { data: unknown; status?: number };
 type Route = {
@@ -22,7 +23,7 @@ const endsWith = (suffix: string) => (path: string) => path.split("?")[0].endsWi
 const GA_CODE = "KpIeUYbz";
 const SEATED_CODE = "W50prW0I";
 /** Only two events are snapshotted; map any shortcode onto the right one. */
-const mapCode = (sc?: string) => (sc === GA_CODE ? GA_CODE : SEATED_CODE);
+const mapCode = (sc?: string) => snapOf(sc);
 const lastSeg = (path: string) => {
   const segs = path.split("?")[0].split("/").filter(Boolean);
   return segs[segs.length - 1];
@@ -42,16 +43,11 @@ function snap(file: string): Promise<unknown> {
 let uuidMapP: Promise<Record<string, string>> | null = null;
 function uuidToCode(): Promise<Record<string, string>> {
   if (!uuidMapP) {
-    uuidMapP = Promise.all([snap(`event-${GA_CODE}.json`), snap(`event-${SEATED_CODE}.json`)]).then(
-      ([a, b]) => {
-        const m: Record<string, string> = {};
-        const au = (a as { event?: { uuid?: string } })?.event?.uuid;
-        const bu = (b as { event?: { uuid?: string } })?.event?.uuid;
-        if (au) m[au] = GA_CODE;
-        if (bu) m[bu] = SEATED_CODE;
-        return m;
-      },
-    );
+    uuidMapP = Promise.all(SNAPSHOTS.map((c) => snap(`event-${c}.json`))).then((all) => {
+      const m: Record<string, string> = {};
+      all.forEach((x, i) => { const u = (x as { event?: { uuid?: string } })?.event?.uuid; if (u) m[u] = SNAPSHOTS[i]; });
+      return m;
+    });
   }
   return uuidMapP;
 }
@@ -71,8 +67,8 @@ function parseBody(config: InternalAxiosRequestConfig): Record<string, unknown> 
 
 const routes: Route[] = [
   // ---- Browse / discovery (real snapshots) ----
-  { methods: ["get"], match: endsWith("/organizations/on-sale"), handle: async () => ({ data: await snap("organizations-on-sale.json") }) },
-  { methods: ["get"], match: endsWith("/events/on-sale"), handle: async () => ({ data: await snap("browse-events.json") }) },
+  { methods: ["get"], match: endsWith("/organizations/on-sale"), handle: async () => ({ data: demoOrgs((await snap("organizations-on-sale.json")) as never) }) },
+  { methods: ["get"], match: endsWith("/events/on-sale"), handle: async () => ({ data: demoBrowseList(Object.fromEntries(await Promise.all(SNAPSHOTS.map(async (c) => [c, await snap(`event-${c}.json`)]))) as never) }) },
 
   // ---- Seatmap (must come before the event route) ----
   {
@@ -98,7 +94,12 @@ const routes: Route[] = [
     match: (p) =>
       /\/events\/[^/?]+\/[^/?]+(\?|$)/.test(p) &&
       !/\/events\/(seatmap|on-sale|search|offers|my)/.test(p),
-    handle: async (p) => ({ data: await snap(`event-${mapCode(lastSeg(p))}.json`) }),
+    handle: async (p) => {
+      const base = await snap(`event-${mapCode(lastSeg(p))}.json`);
+      const slug = decodeURIComponent(p.split("?")[0].split("/").filter(Boolean).slice(-2)[0] ?? "");
+      const e = demoEventBySlug(slug);
+      return { data: e ? buildEvent(base as never, e) : base };
+    },
   },
 
   // ---- Ticket groups: POST /ticket-group/get-ticket-groups (GA + seated inventory) ----

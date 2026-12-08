@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import AppProviders from "@/components/providers/AppProviders";
+import KeyboardComfort from "@/components/providers/KeyboardComfort";
 import {
   DEFAULT_DESCRIPTION,
   DEFAULT_OG_IMAGE,
@@ -12,7 +13,7 @@ import {
 
 // Brand v0.1 type: Geist for text and headlines, Geist Mono for numbers and labels.
 const sans = Geist({ subsets: ["latin"], display: "swap", variable: "--font-geist-sans" });
-const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], display: "swap", variable: "--font-geist-mono" });
+const mono = Geist_Mono({ subsets: ["latin"], display: "swap", variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
@@ -61,6 +62,7 @@ export default function RootLayout({
         {/* a plain inline script, not next/script: beforeInteractive scripts in the app router run after the JS bundle loads, which is after the skeleton's first paint */}
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('concept-theme');if(t==='light'||t==='dark')document.documentElement.dataset.lt=t}catch(e){}" }} />
         <AppProviders>{children}</AppProviders>
+        <KeyboardComfort />
       </body>
     </html>
   );

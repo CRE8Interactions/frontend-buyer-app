@@ -13,7 +13,7 @@ const FOOT_COLS: { title: string; links: { label: string; href: string }[] }[] =
     { label: "Home", href: "/" },
     { label: "Our Story", href: "/our-story" },
     { label: "Browse", href: "/browse" },
-    { label: "Sell with us", href: "/sell" },
+    { label: "Sell with us", href: "/sell-with-us" },
   ] },
   { title: "Legal", links: [
     { label: "Purchase Policy", href: "/purchase-policy" },

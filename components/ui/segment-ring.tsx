@@ -4,8 +4,8 @@ import * as React from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-/* SegmentRing: how much of something is left, as one ring with an arc for each item (a game, a credit, a seat). Faint arcs are used, grey arcs are
-   still to come, blue arcs were sent on, and the next one is the single green mark, because green is for the thing to do next. Whatever you put inside
+/* SegmentRing: how much of something is left, as one ring with an arc for each item (a game, a credit, a seat). Faint arcs are used, light arcs are
+   still to come, dark arcs were sent on, and the next one is the single mark in the brand colour. The season timeline and the flex bars use the same four looks. Whatever you put inside
    sits in the middle (usually the number left). The arcs fade in one after another; reduced motion shows them at once. */
 export type Segment = "used" | "left" | "sent";
 
@@ -41,7 +41,7 @@ function SegmentRing({ segments, size = 44, label, className, style, children, .
           <motion.circle
             key={i}
             cx="50" cy="50" r={R} fill="none" strokeLinecap="round" strokeWidth="8"
-            className={s === "sent" ? "stroke-seat" : s === "left" ? (i === next ? "stroke-primary" : "stroke-foreground/45") : "stroke-foreground/12"}
+            className={s === "sent" ? "stroke-foreground" : s === "left" ? (i === next ? "stroke-primary" : "stroke-foreground/30") : "stroke-foreground/12"}
             strokeDasharray={`${Math.max(seg - 0.01, 0.01)} ${C}`}
             strokeDashoffset={-(i * (seg + gap) + gap / 2)}
             initial={reduce ? false : { opacity: 0 }}

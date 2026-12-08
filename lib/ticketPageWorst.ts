@@ -18,8 +18,8 @@ export const WORST: Record<string, WalletEvent> = {
   },
   /* a 24-ticket group order: dots, counter, add-all */
   many: {
-    id: "raptors", past: false, inDays: 0, title: "Ogden Raptors vs. Long Beach Coast", date: "Tonight", time: "6:30 PM", doors: "5:30 PM",
-    venue: "Lindquist Field", city: "Ogden, UT", address: "2330 Lincoln Ave, Ogden, UT 84401", tone: "navy", initials: "OR", kind: "Single game",
+    id: "rockets", past: false, inDays: 0, title: "Mesa Ridge Rockets vs. Long Beach Coast", date: "Tonight", time: "6:30 PM", doors: "5:30 PM",
+    venue: "Ridgeline Park", city: "Mesa Ridge, UT", address: "2330 Lincoln Ave, Mesa Ridge, UT 84401", tone: "navy", initials: "MR", kind: "Single game",
     row: "Sec 112 · Row AA", seats: Array.from({ length: 24 }, (_, i) => String(i + 1)), total: "$1,152.00", bought: "Wed, Jul 22 · 4:12 PM",
   },
   /* the order shown in the text-delivery announcement email */
@@ -30,8 +30,8 @@ export const WORST: Record<string, WalletEvent> = {
   },
   /* a 50-ticket group order: the windowed dots and the jump list */
   fifty: {
-    id: "raptors", past: false, inDays: 0, title: "Ogden Raptors vs. Long Beach Coast", date: "Tonight", time: "6:30 PM", doors: "5:30 PM",
-    venue: "Lindquist Field", city: "Ogden, UT", address: "2330 Lincoln Ave, Ogden, UT 84401", tone: "navy", initials: "OR", kind: "Single game",
+    id: "rockets", past: false, inDays: 0, title: "Mesa Ridge Rockets vs. Long Beach Coast", date: "Tonight", time: "6:30 PM", doors: "5:30 PM",
+    venue: "Ridgeline Park", city: "Mesa Ridge, UT", address: "2330 Lincoln Ave, Mesa Ridge, UT 84401", tone: "navy", initials: "MR", kind: "Single game",
     row: "Sec 112 · Row AA", seats: Array.from({ length: 50 }, (_, i) => String(i + 1)), total: "$2,400.00", bought: "Wed, Jul 22 · 4:12 PM",
   },
   /* general admission: no Sec/Row pattern, no badges, short title, no artwork */

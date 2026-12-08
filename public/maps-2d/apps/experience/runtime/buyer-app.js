@@ -113,6 +113,7 @@ const {
   recenter,
   showSection,
   chooseSeat,
+  focusSeat,
   backToSection,
   returnFromSeat,
   buyerPick,
@@ -264,11 +265,14 @@ window.__studio = {
   loadBundle,
   showSection,
   chooseSeat,
+  focusSeat,
   loadDefaultMap,
   refresh: () => {
     state.inventoryRevision++;
     refresh();
   },
+  // redraw after a change of picked or focused seats only: the inventory is the same, so only the seats that changed are recoloured (refresh() above recolours all of them)
+  repaint: () => refresh(),
   setWorkspace,
   adminToggle,
 };

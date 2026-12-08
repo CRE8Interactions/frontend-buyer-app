@@ -8,7 +8,7 @@
  * (the library button cannot wear a platform badge); behaviour matches PhoneWalletButtons, including the demo log.
  */
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,9 @@ const BADGE: Record<PhoneKind, string> = { apple: "/wallet/add-to-apple-wallet.s
 /** Intrinsic ratios of the official files, so width is always derived from height. */
 const RATIO: Record<PhoneKind, number> = { apple: 110.095 / 34.016, google: 199 / 55 };
 
+/** Provided by the signed-in ticket page: adding really downloads the pass (kind, how many) instead of the demo's pretend send. It rejects with a message when it fails. */
+export const LiveWallet = createContext<((k: PhoneKind, count: number) => Promise<void>) | null>(null);
+
 /** The add flow both the badges and the add-all buttons share: busy wallet, error copy, demo log, toast. */
 function useWalletAdd(count: number, force?: PhoneKind) {
   const { kinds: all, phone } = usePhoneKinds();
@@ -29,10 +32,15 @@ function useWalletAdd(count: number, force?: PhoneKind) {
   const kinds = force ? [force] : phone ? all : [];
   const [busy, setBusy] = useState<PhoneKind | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const live = useContext(LiveWallet);
 
   const add = (k: PhoneKind, n: number = count) => {
     setBusy(k);
     setError(null);
+    if (live) {
+      live(k, n).catch((e: unknown) => setError(e instanceof Error ? e.message : `Could not add this ticket to ${NAME[k]}. Please try again.`)).finally(() => setBusy(null));
+      return;
+    }
     setTimeout(() => {
       setBusy(null);
       const fail = (window as unknown as { __walletDemo?: { failWallet?: boolean } }).__walletDemo?.failWallet;

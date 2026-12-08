@@ -20,11 +20,12 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { Switch } from "@/components/ui/switch";
 import { demoLog } from "@/lib/walletDemo";
 import type { Address } from "@/lib/walletUtils";
+import { canAutoFocus } from "@/lib/autofocus";
 
 export type Card = { brand: string; last4: string; exp: string };
 export type { Address };
 
-const Actions = ({ children }: { children: React.ReactNode }) => <div className="flex flex-wrap items-center gap-2 pt-1">{children}</div>;
+const Actions = ({ children }: { children: React.ReactNode }) => <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:flex-wrap sm:items-center [&>*]:max-sm:w-full">{children}</div>;
 
 /** Email or phone: type the new value, then confirm it with a code sent to it. */
 export function VerifiedEditor({
@@ -74,17 +75,17 @@ export function VerifiedEditor({
       <Field>
         <FieldLabel htmlFor={`pe-${kind}`}>{kind === "email" ? "New email" : "New mobile number"}</FieldLabel>
         {kind === "email" ? (
-          <Input id={`pe-${kind}`} type="email" size="lg" autoFocus value={val} aria-invalid={touched && !!problem} onChange={(e) => setValue(e.target.value)} onBlur={() => val && setTouched(true)} onKeyDown={(e) => e.key === "Enter" && send()} />
+          <Input id={`pe-${kind}`} type="email" size="lg" autoFocus={canAutoFocus()} value={val} aria-invalid={touched && !!problem} onChange={(e) => setValue(e.target.value)} onBlur={() => val && setTouched(true)} onKeyDown={(e) => e.key === "Enter" && send()} />
         ) : (
-          <PhoneInput id={`pe-${kind}`} size="lg" autoFocus value={value} onValueChange={setValue} aria-invalid={touched && !!problem} onKeyDown={(e) => e.key === "Enter" && send()} />
+          <PhoneInput id={`pe-${kind}`} size="lg" autoFocus={canAutoFocus()} value={value} onValueChange={setValue} aria-invalid={touched && !!problem} onKeyDown={(e) => e.key === "Enter" && send()} />
         )}
         <FieldError isVisible={touched && !!problem}>{problem}</FieldError>
         <FieldDescription>{kind === "email" ? "We’ll email a code to confirm it. Ticket transfers and sign-in codes go here." : "We’ll text a code to confirm it. Used for event-day texts and gate support."}</FieldDescription>
       </Field>
       <Actions>
-        <Button onClick={send}>Send code</Button>
         <Button variant="tertiary" onClick={onCancel}>Cancel</Button>
-        {onRemove && current && <HoldButton variant="danger-soft" className="ml-auto" duration={1200} holdLabel="Keep holding…" onHoldComplete={onRemove}>Hold to remove number</HoldButton>}
+        <Button onClick={send}>Send code</Button>
+        {onRemove && current && <><hr aria-hidden className="my-2 border-border max-sm:col-span-2 sm:hidden" /><HoldButton variant="danger-soft" className="max-sm:col-span-2 sm:ml-auto" duration={1200} holdLabel="Keep holding…" onHoldComplete={onRemove}>Hold to remove number</HoldButton></>}
       </Actions>
     </div>
   );
@@ -119,7 +120,7 @@ export function CardEditor({ card, onSave, onRemove, onCancel }: { card: Card | 
     <div className="flex flex-col gap-4">
       <Field>
         <FieldLabel htmlFor="pc-num">Card number</FieldLabel>
-        <Input id="pc-num" size="lg" autoFocus inputMode="numeric" autoComplete="cc-number" placeholder="1234 1234 1234 1234" value={num} aria-invalid={!!e("num")}
+        <Input id="pc-num" size="lg" autoFocus={canAutoFocus()} inputMode="numeric" autoComplete="cc-number" placeholder="1234 1234 1234 1234" value={num} aria-invalid={!!e("num")}
           onChange={(ev) => setNum(digits(ev.target.value).slice(0, 19).replace(/(.{4})/g, "$1 ").trim())} />
         <FieldError isVisible={!!e("num")}>{errs.num}</FieldError>
       </Field>
@@ -143,9 +144,9 @@ export function CardEditor({ card, onSave, onRemove, onCancel }: { card: Card | 
       </div>
       <FieldDescription>Demo only: card details are not sent anywhere.</FieldDescription>
       <Actions>
-        <Button onClick={save}>{card ? "Replace card" : "Save card"}</Button>
         <Button variant="tertiary" onClick={onCancel}>Cancel</Button>
-        {card && <HoldButton variant="danger-soft" className="ml-auto" duration={1200} holdLabel="Keep holding…" onHoldComplete={onRemove}>Hold to remove card</HoldButton>}
+        <Button onClick={save}>{card ? "Replace card" : "Save card"}</Button>
+        {card && <><hr aria-hidden className="my-2 border-border max-sm:col-span-2 sm:hidden" /><HoldButton variant="danger-soft" className="max-sm:col-span-2 sm:ml-auto" duration={1200} holdLabel="Keep holding…" onHoldComplete={onRemove}>Hold to remove card</HoldButton></>}
       </Actions>
     </div>
   );
@@ -182,7 +183,7 @@ export function AddressEditor({
         <>
           <Field>
             <FieldLabel htmlFor="pa-street">Street address</FieldLabel>
-            <Input id="pa-street" size="lg" autoFocus autoComplete="address-line1" value={a.street} aria-invalid={!!e("street")} onChange={(ev) => set("street")(ev.target.value)} />
+            <Input id="pa-street" size="lg" autoFocus={canAutoFocus()} autoComplete="address-line1" value={a.street} aria-invalid={!!e("street")} onChange={(ev) => set("street")(ev.target.value)} />
             <FieldError isVisible={!!e("street")}>{errs.street}</FieldError>
           </Field>
           <Field>
@@ -212,9 +213,9 @@ export function AddressEditor({
         </>
       )}
       <Actions>
-        <Button onClick={save}>Save address</Button>
         <Button variant="tertiary" onClick={onCancel}>Cancel</Button>
-        {onRemove && (address || sameAs?.on) && <HoldButton variant="danger-soft" className="ml-auto" duration={1200} holdLabel="Keep holding…" onHoldComplete={onRemove}>Hold to remove address</HoldButton>}
+        <Button onClick={save}>Save address</Button>
+        {onRemove && (address || sameAs?.on) && <><hr aria-hidden className="my-2 border-border max-sm:col-span-2 sm:hidden" /><HoldButton variant="danger-soft" className="max-sm:col-span-2 sm:ml-auto" duration={1200} holdLabel="Keep holding…" onHoldComplete={onRemove}>Hold to remove address</HoldButton></>}
       </Actions>
     </div>
   );

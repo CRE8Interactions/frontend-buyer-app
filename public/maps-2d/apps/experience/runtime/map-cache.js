@@ -1,6 +1,6 @@
 import {sectionLevelsFromSVG} from './svg-levels.js';
 import {normalizeMap} from './model.js';
-import {prepareSVG,svgFromJSON,presentationFromSVG} from './svg.js?v=bench-tread-slope-8-20260923';
+import {prepareSVG,svgFromJSON,presentationFromSVG,readSVGArtwork} from './svg.js'; // 2026-11-29 the same path as published-presentation.js, so svg.js loads once
 import {visualRevisionKey} from './visual-cache.js';
 import {readPublishedPresentation} from './published-presentation.js';
 // At most two imported revisions; never share mutable inventory or scene objects.
@@ -23,9 +23,16 @@ export async function prepareMapRevision(json,svg,{seatSource='auto'}={}) {
   if(!cached){
     const map=await normalize(json);let published=null;
     try{if(seatSource==='auto')published=await readPublishedPresentation(map,svg);}catch{/* Invalid derived data uses the legacy import path. */}
-    const info=published?.info||prepareSVG(svg||svgFromJSON(map),map,{seatSource:!svg&&seatSource==='auto'?'json':seatSource});
-    const presentation={...(published?.presentation||presentationFromSVG(info.root)),sectionLevels:sectionLevelsFromSVG(info.root)};
-    cached={json,svg,seatSource,map,info,presentation,preparationSource:published?'published':'runtime-svg',visualRevision:visualRevisionKey(json,svg)+'-'+seatSource};revisions.push(cached);if(revisions.length>2)revisions.shift();
+    // a baked venue (bake-art.mjs) has no SVG: the presentation and the few things the SVG settled in the map come from the bake, and the root is an empty svg
+    const bake=window.maps2d?.venue?.artBaked;let info,presentation;
+    if(bake){info={root:readSVGArtwork('<svg xmlns="http://www.w3.org/2000/svg"/>'),uuidMatches:0,classMatches:0};for(const [k,v] of Object.entries(bake.rootAttrs||{}))if(k!=='xmlns'&&k!=='style')info.root.setAttribute(k,v);
+     for(const [id,da,accessible] of bake.seatFlags||[])Object.assign(map.seatById.get(id),{da,accessible});for(const [id,width] of bake.sectionStrokes||[])map.sectionById.get(id).boundaryStroke={width};
+     presentation=structuredClone({...bake.presentation,sectionLevels:bake.sectionLevels});}
+    else{info=published?.info||prepareSVG(svg||svgFromJSON(map),map,{seatSource:!svg&&seatSource==='auto'?'json':seatSource});
+     presentation={...(published?.presentation||presentationFromSVG(info.root)),sectionLevels:sectionLevelsFromSVG(info.root)};}
+    // a level the map itself names (read from the SVG's level groups at import) fills in wherever the artwork gave none
+    for(const s of map.sections)if(s.level)(presentation.sectionLevels||={})[s.id]=String(s.level);
+    cached={json,svg,seatSource,map,info,presentation,preparationSource:bake?'baked':published?'published':'runtime-svg',visualRevision:visualRevisionKey(json,svg)+'-'+seatSource};revisions.push(cached);if(revisions.length>2)revisions.shift();
   }
   return {map:structuredClone(cached.map),info:{...cached.info,root:cached.info.root.cloneNode(true)},presentation:structuredClone(cached.presentation),preparationSource:cached.preparationSource,visualRevision:cached.visualRevision};
 }

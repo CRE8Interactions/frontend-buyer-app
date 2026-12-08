@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import CartButton from "@/components/organisms/CartButton";
 import WalletMenu from "@/components/organisms/WalletMenu";
-import PageLoader from "@/components/molecules/PageLoader";
+import { Loader } from "@/components/ui/loader";
 import { displayName, useAuth, setLastKnown } from "@/lib/auth";
 import Button from "@/components/atoms/Button";
 
@@ -100,7 +100,7 @@ export default function AppShell({
       )}
       <main className={`container-x relative pb-24 pt-10 lg:pt-12 ${hideHeader ? "pt-6" : ""}`}>
         {requireAuth && (!ready || !isAuthenticated) ? (
-          <PageLoader label={ready ? "Redirecting" : "Loading"} />
+          <div className="grid min-h-[50vh] place-items-center"><Loader label={ready ? "Redirecting" : "Loading"} /></div>
         ) : (
           children
         )}

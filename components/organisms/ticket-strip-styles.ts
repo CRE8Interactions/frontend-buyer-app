@@ -13,6 +13,8 @@ export const TICKET_STRIP_CSS = `
 .tk-a:focus-visible{outline:none}
 .tk-a:focus-visible::after{box-shadow:inset 0 0 0 2px var(--ink)}
 .tk:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--ink)}
+.tk[data-nodate]{grid-template-columns:72px minmax(0,1fr) var(--sw);padding-left:20px}
+@media(min-width:640px){.tk[data-nodate][data-nopic]{grid-template-columns:minmax(0,1fr) var(--sw);padding-left:26px}}
 .tk-d{display:grid;justify-items:center;gap:4px;line-height:1}
 .tk-d i{font-style:normal;font-size:13px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em}
 .tk-d b{font-size:32px;font-weight:600;letter-spacing:-.05em;font-variant-numeric:tabular-nums;transition:transform .4s var(--land)}
@@ -45,6 +47,7 @@ export const TICKET_STRIP_CSS = `
     -webkit-mask:radial-gradient(circle var(--r) at 0 calc(100% - var(--sh)),transparent 98%,var(--shade)),radial-gradient(circle var(--r) at 100% calc(100% - var(--sh)),transparent 98%,var(--shade));-webkit-mask-composite:source-in;
     mask:radial-gradient(circle var(--r) at 0 calc(100% - var(--sh)),transparent 98%,var(--shade)),radial-gradient(circle var(--r) at 100% calc(100% - var(--sh)),transparent 98%,var(--shade));mask-composite:intersect}
   .tk-pic{display:none}
+  .tk[data-nodate]{grid-template-columns:minmax(0,1fr)}
   .tk-m{padding-right:16px}
   .tk-s{grid-column:1/-1;align-self:auto;height:var(--sh);margin:6px 0 0 -16px;padding:0 16px;background:radial-gradient(circle,rgb(var(--ink-rgb) / .34) 1px,transparent 1.5px) 0 0/8px 3px repeat-x}
   .tk:hover .tk-s{animation:none}

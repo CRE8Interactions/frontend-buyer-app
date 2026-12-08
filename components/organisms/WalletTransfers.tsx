@@ -20,6 +20,7 @@ import TicketStrip from "@/components/organisms/TicketStrip";
 import { Chips, GroupHeader, PageHead, ResponsiveDialog, SCREEN, Toolbar } from "@/components/organisms/WalletParts";
 import { glow } from "@/lib/walletUtils";
 import { dayOf, demoLog, imageFor, type Transfer } from "@/lib/walletDemo";
+import { acceptTransfer, cancelTransfer, failure, live as walletLive } from "@/lib/walletLive";
 
 type Side = "sent" | "received";
 type Confirm = { mode: "accept" | "cancel"; t: Transfer } | null;
@@ -63,6 +64,19 @@ export default function WalletTransfers({
     if (!confirm) return;
     const { mode, t } = confirm;
     setBusy(true);
+    /* signed in: the real call; the demo answers after a beat, with the outcomes its rows are marked for */
+    const settle = (err: string | null) => {
+      setBusy(false);
+      if (err) { setError(err); return; }
+      if (mode === "cancel") setSent((p) => p.map((x) => (x.id === t.id ? { ...x, status: "cancelled" } : x)));
+      else setReceived((p) => p.map((x) => (x.id === t.id ? { ...x, status: "claimed", on: "Today" } : x)));
+      setConfirm(null);
+      toast(mode === "cancel" ? "Transfer canceled" : "Transfer accepted");
+    };
+    if (walletLive.on) {
+      (mode === "cancel" ? cancelTransfer(t.id) : acceptTransfer(t.id)).then(() => settle(null), (e) => settle(failure(e, TECH)));
+      return;
+    }
     setTimeout(() => {
       setBusy(false);
       const err = t.fail === "claimed" ? "Transfer has already been claimed." : t.fail === "tech" ? TECH : null;
@@ -71,7 +85,7 @@ export default function WalletTransfers({
       if (mode === "cancel") setSent((p) => p.map((x) => (x.id === t.id ? { ...x, status: "cancelled" } : x)));
       else setReceived((p) => p.map((x) => (x.id === t.id ? { ...x, status: "claimed", on: "Today" } : x)));
       setConfirm(null);
-      toast(mode === "cancel" ? "Transfer cancelled" : "Transfer accepted");
+      toast(mode === "cancel" ? "Transfer canceled" : "Transfer accepted");
     }, 700);
   };
 

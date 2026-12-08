@@ -84,8 +84,8 @@ const AGGIE_CLUB: Membership = {
 };
 
 /** A second club with its own thresholds, perks and earn rules, so nothing in the UI can assume the first club's numbers. */
-const RAPTORS_INSIDERS: Membership = {
-  id: "raptors-insiders", club: "Raptors Insiders", memberId: "9120 3375", since: "2025", points: 380, boost: "Double points on Friday nights",
+const ROCKETS_INSIDERS: Membership = {
+  id: "rockets-insiders", club: "Rockets Insiders", memberId: "9120 3375", since: "2025", points: 380, boost: "Double points on Friday nights",
   levels: [
     { name: "Basic", at: 0, perks: ["Member pricing on concessions"] },
     { name: "Bronze", at: 400, teaser: "Free parking, once a month", perks: ["Free parking at one home game a month"] },
@@ -98,7 +98,7 @@ const RAPTORS_INSIDERS: Membership = {
     { label: "Bring a first-time guest", value: "+75" },
   ],
   activity: [
-    { id: "r1", label: "Bought 2 tickets, Ogden Raptors", points: 64, on: "Aug 14" },
+    { id: "r1", label: "Bought 2 tickets, Mesa Ridge Rockets", points: 64, on: "Aug 14" },
     { id: "r2", label: "Attended vs. Missoula", points: 25, on: "Jun 16" },
     { id: "r3", label: "Redeemed: free parking", points: -100, on: "Jun 16" },
   ],
@@ -108,4 +108,4 @@ export type ClubsDemo = "none" | "one" | "two";
 
 /** Demo stand-in for the backend read. `state` is only the demo switch; the real call takes nothing but the session. */
 export const demoMemberships = (state: ClubsDemo): Membership[] =>
-  state === "none" ? [] : state === "one" ? [AGGIE_CLUB] : [AGGIE_CLUB, RAPTORS_INSIDERS];
+  state === "none" ? [] : state === "one" ? [AGGIE_CLUB] : [AGGIE_CLUB, ROCKETS_INSIDERS];

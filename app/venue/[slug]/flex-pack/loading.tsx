@@ -1,14 +1,5 @@
-"use client";
-
-import AppShell from "@/components/templates/AppShell";
-import PageSkeleton from "@/components/molecules/PageSkeleton";
+import StageSkeleton from "@/components/molecules/StageSkeleton";
 
 export default function Loading() {
-  return (
-    <AppShell>
-      <div className="mx-auto max-w-[1040px] pb-20 pt-6">
-        <PageSkeleton variant="detail" label="Loading" />
-      </div>
-    </AppShell>
-  );
+  return <StageSkeleton variant="season" label="Loading flex pack" />;
 }

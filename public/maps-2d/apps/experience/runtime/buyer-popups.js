@@ -51,31 +51,28 @@ export function closePopupDialog(dialog) {
 const accessIcon = () => icons.wheelchair;
 export const seatInformationHTML = (seat, compact = false) => {
   if (compact) {
-    const notice =
-      seat.accessibleType === 'DA' || seat.da
-        ? { kind: 'accessibility', icon: 'wheelchair.svg', text: 'Wheelchair space' }
-        : seat.obstructedView
-          ? {
-              kind: 'information',
-              icon: 'obstructed.svg',
-              text: seat.obstructedViewLabel || 'Obstructed view - Rail',
-            }
-          : null;
-    return notice
-      ? `<div class="seat-information compact"><span class="${notice.kind}"><img src="./runtime/assets/figma/${notice.icon}" alt="" aria-hidden="true"><b>${esc(notice.text)}</b></span></div>`
+    // every notice the seat carries, one line each: its accessibility type, an obstructed view (with the reason when the map gives one), then the venue's own notes
+    const notices = [];
+    if (seat.accessibleType === 'DB') notices.push({ kind: 'accessibility', icon: 'wheelchair.svg', text: 'Accessible chairback seat' });
+    else if (seat.accessibleType === 'DA' || seat.da) notices.push({ kind: 'accessibility', icon: 'wheelchair.svg', text: 'Wheelchair space' });
+    if (seat.obstructedView) notices.push({ kind: 'information', icon: 'obstructed.svg', text: seat.obstructedViewLabel || 'Obstructed view' });
+    for (const note of seat.viewNotes || []) notices.push({ kind: 'information', icon: 'obstructed.svg', text: note });
+    return notices.length
+      ? `<div class="seat-information compact">${notices.map((n) => `<span class="${n.kind}"><img src="./runtime/assets/figma/${n.icon}" alt="" aria-hidden="true"><b>${esc(n.text)}</b></span>`).join('')}</div>`
       : '';
   }
   const items = [];
-  if (seat.accessibleType === 'DA' || seat.da)
-    items.push({ kind: 'accessibility', icon: accessIcon('DA'), text: 'Wheelchair space' });
-  else if (seat.accessibleType === 'DB')
+  // DB first: a DB seat also carries the general accessible flag (seat.da), which used to label it a wheelchair space
+  if (seat.accessibleType === 'DB')
     items.push({
       kind: 'accessibility',
       icon: accessIcon('DB'),
       text: 'Accessible chairback seat',
     });
+  else if (seat.accessibleType === 'DA' || seat.da)
+    items.push({ kind: 'accessibility', icon: accessIcon('DA'), text: 'Wheelchair space' });
   if (seat.obstructedView)
-    items.push({ kind: 'information', icon: icons.info, text: 'Obstructed view' });
+    items.push({ kind: 'information', icon: icons.info, text: seat.obstructedViewLabel || 'Obstructed view' });
   for (const note of seat.viewNotes || [])
     items.push({ kind: 'information', icon: icons.info, text: note });
   return items.length
@@ -84,8 +81,10 @@ export const seatInformationHTML = (seat, compact = false) => {
 };
 
 /* Pass header pieces shared by the seat card, the seat popup and the general-admission popup. */
+// a long single word (SEATING, HOSPITALITY) steps the name down so it never breaks inside the word
+const nameFit = (name) => { const n = Math.max(0, ...String(name).split(/\s+/).map((w) => w.length)); return n <= 7 ? 1 : n <= 10 ? 0.8 : 0.65; };
 export const passIdsHTML = (section, row, seat, seatLabel = 'Seat') =>
-  `<div class="bt-ids"><div><small>Section</small><b>${esc(section)}</b></div><div><small>Row</small><b>${esc(row)}</b></div><div><small>${esc(seatLabel)}</small><b>${esc(seat)}</b></div></div>`;
+  `<div class="bt-ids${String(section).length > 5 ? ' bt-ids--wide' : ''}"><div><small>Section</small><b style="--fit:${nameFit(section)}">${esc(section)}</b></div><div><small>Row</small><b>${esc(row)}</b></div><div><small>${esc(seatLabel)}</small><b>${esc(seat)}</b></div></div>`;
 export const offerChipHTML = (name, color) =>
   `<span class="bt-chip bt-chip--offer" style="--offer-color:${esc(color)}"><i aria-hidden="true"></i>${esc(name)}</span>`;
 export const seasonChipHTML = () => {
