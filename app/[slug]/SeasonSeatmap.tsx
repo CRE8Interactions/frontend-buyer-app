@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { secName } from "@/lib/secName";
 import { getEventByShortCode, getSeatmapByShortCode, getTicketGroups } from "@/lib/api";
 import { createSeatLookupTables, createSectionLookupTable, type SeatmapBackground, type SeatmapMapping } from "@/lib/seatmapLookups";
 import useFiltersStore, { type TicketGroup } from "@/stores/filtersStore";
@@ -14,7 +15,7 @@ export type SeasonEventRef = { slug: string; code: string };
 
 /** "Sec FF · Row 4 · Seat 12" for a seat picked on the map */
 export const seatLabel = (g: TicketGroup) =>
-  g.GA ? `${g.sectionName || "General admission"}${g.quantity ? ` × ${g.quantity}` : ""}` : `Sec ${g.sectionName || g.sectionNumber} · Row ${g.rowName || g.rowNumber} · Seat ${g.seatNumber}`;
+  g.GA ? `${g.sectionName ? secName(String(g.sectionName)) : "General admission"}${g.quantity ? ` × ${g.quantity}` : ""}` : `${secName(String(g.sectionName || g.sectionNumber))} · Row ${g.rowName || g.rowNumber} · Seat ${g.seatNumber}`;
 
 type Loaded = { key: string; map: Record<string, unknown>; groups: TicketGroup[]; event: Record<string, unknown> };
 let cache: Loaded | null = null;

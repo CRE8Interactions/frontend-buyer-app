@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { secName as secNameRule } from "@/lib/secName";
 import { bakedView, mapHas3D, onBakedViews, onMapHas3D, onSeatViewOpen, onSnapperReady, sectionShot, viewFromSeat } from "./PlayerSeatmap";
 import { SectionLocator } from "./SectionLocator";
 import { pressable } from "@/components/ui/card";
@@ -88,11 +89,8 @@ function useSectionPictures(venueSlug: string | undefined, section: string) {
   return { slides: all.filter((s) => !bad.includes(s.k)), src, drop: (k: string) => setBad((b) => (b.includes(k) ? b : [...b, k])) };
 }
 
-/* "Sec 108" for a section that is a code (108, 2B, C12); a named one ("Prime Rib Club") is shown as it is, never "Sec Prime Rib Club" */
-const isCode = (name: string) => /^[A-Za-z]{0,3}\s?\d+[A-Za-z]?$/.test(name.trim());
-/* 2026-11-29 always "Sec", never "Section": the long form only made headers truncate. A named one keeps its name with every word starting in a capital ("club d" reads "Club D",
-   "ice-level lounge" reads "Ice-Level Lounge"): our section names are always written that way, so a lower-case name in the data is only a data slip. The rest of each word is left alone (VIP). */
-export const secName = (name: string, _long = false) => { const n = name.trim(); return isCode(n) ? `Sec ${n}` : n.replace(/(^|[\s-])([a-z])/g, (_m, lead: string, c: string) => lead + c.toUpperCase()); }; // eslint-disable-line @typescript-eslint/no-unused-vars
+/* the section naming rule ("Sec 108", a named one as it is) lives in lib/secName.ts so the SVG seat map says it the same way */
+export const secName = (name: string, _long = false) => secNameRule(name); // eslint-disable-line @typescript-eslint/no-unused-vars
 
 /* the small picture on a listing, by the same rule as the opened listing: the 3D view from the section when the venue has one (a still the map player draws), else the
    venue's photo, else the generated section preview. The preview also stands in while a still or photo is on its way, and the picture fades in over it. The whole card

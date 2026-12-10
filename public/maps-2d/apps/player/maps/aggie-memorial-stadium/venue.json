@@ -44,13 +44,13 @@
       ],
       "sport": "football",
       "apron": [
-        735,
-        667,
-        2253,
-        1599
+        713,
+        642,
+        2275,
+        1624
       ],
       "round": 36,
-      "turf": "#1f6a2c",
+      "turf": "#1b6029",
       "turfAlt": "#2a7f37",
       "endzone": "#8f1b2c",
       "endzoneText": "NEW MEXICO STATE",
@@ -62,23 +62,38 @@
         ]
       },
       "sideText": "NM STATE AGGIES",
-      "goalposts": "#f2c81e"
+      "goalposts": "#f2c81e",
+      "walk": 1.4
+    },
+    "plan": {
+      "pull": {
+        "x": [
+          5.7,
+          6.5
+        ],
+        "y": [
+          4.0,
+          4.0
+        ]
+      },
+      "hold": 25,
+      "rings": true
     },
     "decks": [
       {
         "level": "Lower Bowl",
         "firstRow": 1,
-        "base": 1.5,
-        "rise": 0.32
+        "base": 1.1,
+        "rise": 0.19
       },
       {
         "level": "Upper Bowl",
         "firstRow": 27,
-        "base": 12.9,
-        "rise": 0.335
+        "base": 8.8,
+        "rise": 0.3
       }
     ],
-    "concourse": 9.85,
+    "concourse": 6,
     "concessions": {
       "text": "CONCESSIONS",
       "stairs": "aisle",
@@ -92,19 +107,21 @@
     },
     "ga": {
       "sections": "^(K|L|X|P|C|Y|O|B)$",
-      "base": 1.5,
-      "depth": 0.68,
+      "base": 1.1,
       "riser": "#a8323e",
-      "rise": 0.32,
+      "rise": 0.19,
       "slant": 1.1,
       "wall": "#cfcabd",
       "outline": "map",
       "plain": "^(O|K|L)$",
       "tread": "#c9ab9b",
-      "endRail": "^(Y|B)$"
+      "endRail": "^(Y|B)$",
+      "smooth": 6,
+      "halfStep": true
     },
     "bench": {
-      "numbers": true
+      "numbers": true,
+      "aisle": 1.5
     },
     "buildings": [
       {
@@ -115,8 +132,8 @@
           1588,
           226
         ],
-        "base": 19.9,
-        "foot": 9.8,
+        "base": 15.1,
+        "foot": 5.95,
         "wall": "#e9e6df",
         "allSides": true,
         "strips": [
@@ -166,8 +183,8 @@
           1397,
           206
         ],
-        "base": 19.9,
-        "foot": 9.8,
+        "base": 15.1,
+        "foot": 5.95,
         "wall": "#e9e6df",
         "allSides": true,
         "strips": [
@@ -185,8 +202,8 @@
           1611,
           206
         ],
-        "base": 19.9,
-        "foot": 9.8,
+        "base": 15.1,
+        "foot": 5.95,
         "wall": "#e9e6df",
         "allSides": true,
         "strips": [
@@ -204,8 +221,8 @@
           1785,
           2085
         ],
-        "base": 20,
-        "foot": 9.8,
+        "base": 15.2,
+        "foot": 5.95,
         "strips": [
           {
             "h": 1.7,
@@ -246,8 +263,8 @@
           1215,
           2085
         ],
-        "base": 20,
-        "foot": 9.8,
+        "base": 15.2,
+        "foot": 5.95,
         "strips": [
           {
             "h": 6.4,
@@ -267,8 +284,8 @@
           1840,
           2085
         ],
-        "base": 20,
-        "foot": 9.8,
+        "base": 15.2,
+        "foot": 5.95,
         "strips": [
           {
             "h": 6.4,
@@ -288,7 +305,7 @@
           2770,
           1400
         ],
-        "base": 9.85,
+        "base": 6,
         "foot": 0,
         "wall": "#f0efea",
         "ring": true,
@@ -373,7 +390,7 @@
           2700,
           870
         ],
-        "base": 9.85,
+        "base": 6,
         "foot": 0,
         "wall": "#f0efea",
         "strips": [
@@ -400,7 +417,7 @@
           2700,
           1470
         ],
-        "base": 9.85,
+        "base": 6,
         "foot": 0,
         "wall": "#f0efea",
         "ring": true,
@@ -419,7 +436,7 @@
           2730,
           1587
         ],
-        "base": 9.85,
+        "base": 6,
         "foot": 0,
         "wall": "#f0efea",
         "strips": [
@@ -442,7 +459,7 @@
           400,
           1400
         ],
-        "base": 9.85,
+        "base": 6,
         "wall": "#f0efea",
         "strips": [
           {
@@ -459,7 +476,7 @@
           400,
           1068
         ],
-        "base": 9.85,
+        "base": 6,
         "wall": "#f0efea",
         "strips": [
           {
@@ -472,7 +489,7 @@
     "decksFlat": [
       {
         "sections": "^Patio Party$",
-        "y": 9.85,
+        "y": 6,
         "color": "#cbbda9",
         "rail": false
       }
@@ -486,7 +503,7 @@
           1338
         ],
         "from": 0,
-        "to": 9.85,
+        "to": 6,
         "mark": {
           "lines": [
             "NM",
@@ -570,10 +587,10 @@
           1097,
           1172
         ],
-        "rise": 4,
-        "tunnel": 5,
-        "wallH": 1.4,
-        "sink": 2.4,
+        "rise": 2.44,
+        "tunnel": 3.05,
+        "wallH": 0.85,
+        "sink": 1.46,
         "palms": 0,
         "fence": "#1b1c1f",
         "head": "#e4e0d8",
@@ -928,13 +945,15 @@
     },
     "fieldStairs": {
       "width": 1.2,
-      "rise": 0.25,
-      "cheek": 0.2
+      "rise": 0.18,
+      "cheek": 0.2,
+      "along": true
     },
     "bank": {
       "walk": 3,
       "fall": 7,
-      "color": "#8f9a66"
+      "color": "#8f9a66",
+      "endWall": true
     },
     "aisles": {
       "open": true

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { secPair } from "@/lib/secName";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, CaretDown, CaretUp, HandTap, Info, ListBullets, MapPin, Minus, Plus, Sparkle, SlidersHorizontal, Wheelchair, X } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
@@ -72,7 +73,7 @@ type Group = ReturnType<typeof groupSeats>[number];
 /** one picked place, a frosted glass card in the dock's list of your seats: the place in the pass style (small labels over large numerals), what it costs, or take it off */
 function SeatRow({ g, still, onDrop }: { g: Group; still: boolean; onDrop: () => void }) {
   const w = useContext(Wording);
-  const cells: [string, string][] = [["Section", g.section], ["Row", g.row], [g.count === 1 ? "Seat" : "Seats", g.seats]];
+  const cells: [string, string][] = [secPair(g.section), ["Row", g.row], [g.count === 1 ? "Seat" : "Seats", g.seats]];
   return (
     <motion.li
       layout={still ? false : "position"}

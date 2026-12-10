@@ -5,6 +5,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { ArrowsOutSimple, MapPin, PaperPlaneTilt, QrCode, Tag } from "@phosphor-icons/react";
+import { EndedCard, PhoneHandoff } from "@/components/organisms/KeyTiles";
+import { useShowCode } from "@/lib/useShowCode";
 import { Button } from "@/components/ui/button";
 import PhoneWalletButtons from "@/components/organisms/WalletPhoneWallet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -45,7 +47,13 @@ export function WalletMonogram({ event, className }: { event: WalletEvent; class
 /** Provided by the signed-in ticket page: the codes are real there, so they are drawn as real QR codes (the wallet demo draws a made-up pattern). */
 export const RealCodes = createContext(false);
 
-export function WalletQr({ code, className, sweep = true }: { code: string; className?: string; sweep?: boolean }) {
+export function WalletQr({ code, className, sweep = true, ended }: { code: string; className?: string; sweep?: boolean; /** set when the ticket is no longer valid: a desktop then shows a status instead of the hand-off */ ended?: "transferred" | "past" }) {
+  const show = useShowCode();
+  if (show) return <QrPlate code={code} className={className} sweep={sweep} />;
+  return ended ? <EndedCard ended={ended} className={className} /> : <PhoneHandoff className={className} />;
+}
+
+function QrPlate({ code, className, sweep = true }: { code: string; className?: string; sweep?: boolean }) {
   const reduce = useReducedMotion();
   const real = useContext(RealCodes);
   const { n, on } = useMemo(() => qrMatrix(code), [code]);
@@ -113,6 +121,7 @@ export default function WalletPass({
   onTransfer: () => void;
   onSell?: () => void;
 }) {
+  const showCode = useShowCode(); // a desktop shows the hand-off to the phone where the code would be
   const reduce = useReducedMotion();
   const tickets = ticketsFor(event);
   const t = tickets[Math.min(seat, tickets.length - 1)];
@@ -191,7 +200,7 @@ export default function WalletPass({
 
       {/* Stub */}
       <div className="flex flex-col items-center gap-4 p-5 @2xl:w-[300px] @2xl:shrink-0 @2xl:justify-center @2xl:p-8">
-        <SeatSwitch event={event} value={seat} onChange={onSeat} />
+        {showCode && <SeatSwitch event={event} value={seat} onChange={onSeat} />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={t.code}
@@ -201,12 +210,12 @@ export default function WalletPass({
             transition={{ duration: 0.18, ease: EASE_OUT }}
             className="w-full max-w-[236px]"
           >
-            <WalletQr code={t.code} sweep={live} className="aspect-square w-full" />
+            <WalletQr code={t.code} sweep={live} ended={live ? undefined : event.state === "transferred" ? "transferred" : "past"} className="aspect-square w-full" />
           </motion.div>
         </AnimatePresence>
         <div className="flex flex-col items-center gap-1.5 text-center">
-          <span className="flex items-center gap-1.5 text-[13px] tracking-[0.06em] text-ink2"><QrCode weight="bold" className="size-4" />{t.code}</span>
-          <span className="text-[13px] text-mute">{live ? "Demo code. Scan at the gate once tickets are live." : (event.state === "transferred" ? "These seats were transferred. The code no longer works." : "This event has passed.")}</span>
+          {showCode && <span className="flex items-center gap-1.5 text-[13px] tracking-[0.06em] text-ink2"><QrCode weight="bold" className="size-4" />{t.code}</span>}
+          <span className="text-[13px] text-mute">{live ? (showCode ? "Demo code. Scan at the gate once tickets are live." : "") : (event.state === "transferred" ? "These seats were transferred. The code no longer works." : "This event has passed.")}</span>
         </div>
         {live && <PhoneWalletButtons className="w-full [&>div]:justify-center" />}
         <details className="w-full text-[13px] text-ink2 @2xl:hidden">

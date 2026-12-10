@@ -102,8 +102,8 @@ export default function OurStoryPage() {
         <CubesCta>
           <Reveal className="cb-copy">
             <h2>Ready to <span>build bigger?</span></h2>
-            <p>Schedule a discovery call and we’ll show you the entire platform.</p>
-            <Button href="/sell-with-us" size="md">Schedule a discovery call <Arrow /></Button>
+            <p>Book a discovery call and we’ll show you the entire platform.</p>
+            <Button href="/sell-with-us" size="md">Book a discovery call <Arrow /></Button>
           </Reveal>
         </CubesCta>
       </section>

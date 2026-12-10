@@ -85,7 +85,7 @@ export default function Home() {
               The ticketing platform that puts leagues, teams, and venues in control of their revenue, their data, and their fans.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Button href="/sell-with-us" className="min-w-[210px]">Schedule a discovery call <ArrowRight /></Button>
+              <Button href="/sell-with-us" className="min-w-[210px]">Book a discovery call <ArrowRight /></Button>
             </div>
           </Reveal>
         </div>
@@ -322,7 +322,7 @@ export default function Home() {
                 Book a walkthrough and we&rsquo;ll show you the entire platform.
               </p>
               <div className="mt-9 flex justify-center">
-                <Button href="/sell-with-us" className="min-w-[210px]">Schedule a discovery call <ArrowRight /></Button>
+                <Button href="/sell-with-us" className="min-w-[210px]">Book a discovery call <ArrowRight /></Button>
               </div>
             </div>
           </Reveal>

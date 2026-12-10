@@ -14,9 +14,9 @@ export type ActivityKind = "purchase" | "refund" | "resale" | "pass" | "flex";
 export type ActivityRow = { id: string; kind: ActivityKind; title: string; inDays: number; amount: number; fail?: boolean };
 
 const TITLES = [
-  "Mesa Ridge Rockets vs. Long Beach Coast", "Neon Vibes — 2026 Summer Series", "Niagara IceDogs vs. Erie Otters",
-  "Harvest Nights Food & Wine", "Aggie Football Season Seats", "Boise Hawks vs. Missoula PaddleHeads",
-  "Summer Nights Live: The Wharf Sessions", "Aggie Pick-4 Flex Pack", "Aggie Club Access Pass", "Long Beach Coast vs. Idaho Falls",
+  "Niagara IceDogs vs Brantford Bulldogs", "Houston Bulls vs. Shreveport Mudbugs", "Niagara IceDogs vs North Bay Battalion",
+  "Des Moines Buccaneers vs. Cedar Rapids Roughriders", "Aggie Football Season Seats", "North Iowa Bulls vs. Minnesota Vulcans",
+  "North Iowa Bulls vs. Willmar WarHawks", "Aggie Pick-4 Flex Pack", "Aggie Club Access Pass", "Houston Bulls vs. Shreveport Mudbugs",
 ];
 const KINDS: ActivityKind[] = ["purchase", "purchase", "purchase", "resale", "purchase", "refund", "purchase", "flex", "pass", "purchase"];
 
@@ -29,10 +29,10 @@ export const ACTIVITY_ROWS: ActivityRow[] = Array.from({ length: 28 }, (_, i) =>
 
 export type Payout = { id: string; title: string; amount: number; status: "hold" | "processing" | "deposited" | "failed"; note: string };
 export const PAYOUTS: Payout[] = [
-  { id: "p1", title: "Niagara IceDogs vs. Erie Otters", amount: 42, status: "hold", note: "Held until the event ends, then deposited to your bank." },
-  { id: "p2", title: "Neon Vibes — 2026 Summer Series", amount: 85.5, status: "processing", note: "Deposit started. It usually lands in 1–2 business days." },
-  { id: "p3", title: "Harvest Nights Food & Wine", amount: 54, status: "deposited", note: "Deposited May 18 to the account ending 6021." },
-  { id: "p4", title: "Boise Hawks vs. Missoula PaddleHeads", amount: 60, status: "failed", note: "Your bank returned this deposit. Check the account details and we’ll retry." },
+  { id: "p1", title: "Niagara IceDogs vs North Bay Battalion", amount: 42, status: "hold", note: "Held until the event ends, then deposited to your bank." },
+  { id: "p2", title: "Houston Bulls vs. Shreveport Mudbugs", amount: 85.5, status: "processing", note: "Deposit started. It usually lands in 1–2 business days." },
+  { id: "p3", title: "Des Moines Buccaneers vs. Cedar Rapids Roughriders", amount: 54, status: "deposited", note: "Deposited May 18 to the account ending 6021." },
+  { id: "p4", title: "North Iowa Bulls vs. Minnesota Vulcans", amount: 60, status: "failed", note: "Your bank returned this deposit. Check the account details and we’ll retry." },
 ];
 
 export type Gift = { id: string; fund: string; amount: number; inDays: number };

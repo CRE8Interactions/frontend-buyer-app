@@ -21,6 +21,7 @@ import Footer from "./Footer";
 import { Ingest, Diagnose, Recommend, Protect } from "./EnginePanels";
 import { CSS } from "./styles";
 import Button from "@/components/atoms/Button";
+import { Phone } from "@phosphor-icons/react/dist/ssr";
 import { FanViz, BotViz } from "./Viz";
 import ThemeScript from "@/components/atoms/ThemeScript";
 
@@ -40,8 +41,9 @@ export const metadata: Metadata = pageMetadata({
 
 const DELIVER = [
   "Your events, seat maps, fan data and pricing come across with you, so nothing starts from scratch.",
-  "Hands-on onboarding for your staff, and direct access to experienced ticketing professionals.",
-  "We build your seat maps and pricing alongside you, then open sales together.",
+  "Salesforce, HubSpot, Mailchimp and more, plus an open API for custom connections.",
+  "Hands-on training for your staff, with a dedicated client success lead.",
+  "We go on sale with you, then check in weekly after launch.",
 ];
 /* Four matching line drawings: same 64px frame, same 1.5px stroke, grey outline with one green accent each.
    They draw in once when the card is revealed, then the accent idles slowly. */
@@ -89,10 +91,10 @@ const STATS = [
   { n: <>+<Cnt to={12} />%</>, l: "Mobile checkout conversion", d: "Two-tap checkout with Apple Pay and Google Pay vs. traditional flows." },
 ];
 const SWITCH = [
-  { t: "A dedicated rep who knows your building", hl: "dedicated rep", d: "Not a help desk. Not a chatbot. A real person who knows your venue, your calendar, and your operations." },
-  { t: "Launch in weeks, not months", hl: "weeks, not months", d: "Onboarding, migration, and your first on-sale, handled with a timeline built around your season." },
-  { t: "All-in pricing fans trust", hl: "All-in pricing", d: "The price on the listing is the price at checkout. No surprise fees. Higher conversion. Fewer complaints." },
-  { t: "Built for leagues, teams, and venues. Nothing else", hl: "leagues, teams, and venues", d: "Every product decision, every integration, every update is shaped by what organizations like yours actually need." },
+  { t: "A dedicated rep who knows your building", hl: "dedicated rep", d: "Not a help desk. A real person who knows your venue, your calendar, and your operations." },
+  { t: "Launch in 30–90 days", hl: "30–90 days", d: "Onboarding, migration, and your first on-sale, handled with a timeline built around your season." },
+  { t: "Built around your workflows", hl: "your workflows", d: "Every box office has its own way of working. We build around yours." },
+  { t: "Changes in days, not seasons", hl: "days, not seasons", d: "We own our technology, so the features you ask for ship in days or weeks." },
 ];
 const CASES = [
   { slug: "niagara-icedogs", org: "Niagara IceDogs · OHL", r: "90% faster season-ticket exchanges for staff and fans.", img: "/cases/icedogs.jpg", logo: "/cases/logos/icedogs.svg", b: 1 },
@@ -105,8 +107,8 @@ const QUOTES = [
   { name: "Joe Fields", img: "/people/joe-fields.jpg", role: "Director of Athletics · New Mexico State University", pre: "A ", hl: "transformational partnership", post: " that will set our athletics department on an upward trajectory like never before." },
 ];
 /* number of lights in the chip's orbiting trail */
-const PT_TAGS = ["Migrate", "Onboard", "Launch"];
-const PT_STEPS = ["We move you over", "We set your team up", "We go on sale together"];
+const PT_TAGS = ["Migrate", "Connect", "Onboard", "Launch"];
+const PT_STEPS = ["We move you over", "We plug into your tools", "We set your team up", "We go on sale together"];
 const ENGINE = [
   { k: "01 · Ingest", t: "Drag in your data. We clean it", d: "No mapping wizard, no template. Drop in the export you already have and the dashboard populates as it processes." },
   { k: "02 · Diagnose", t: "See the revenue gap instantly", d: "That empty 27.5% is the gap, and it’s the first thing the engine targets." },
@@ -148,15 +150,15 @@ export default function ConceptLanding() {
                 <img src="/cases/logos/nmstate.png" alt="" className="n-chip-logo" />
                 <span>Now powering <b>NM State Athletics</b></span> <Arrow />
               </a>
-              <h1 className="n-h1"><span>Build Bigger.</span><span>Block by Block.</span></h1></Reveal>
+              <h1 className="n-h1"><span>Built for today’s fan.</span><span>Ready for tomorrow’s.</span></h1></Reveal>
             <Reveal delay={120} className="n-hero-copy">
-              <p>The ticketing platform that puts leagues, teams, and venues <b>in control of their revenue, their data, and their fans.</b></p>
+              <p>The ticketing platform built around how you work, putting leagues, teams, and venues <b>in control of their revenue, data, and fans.</b></p>
               <div className="n-row">
-                <Button href="/sell-with-us">Schedule a discovery call <Arrow /></Button>
+                <Button href="/sell-with-us" size="lg"><Phone weight="bold" aria-hidden /> Book a discovery call</Button>
               </div>
             </Reveal>
           </div>
-          <a className="n-down" href="#features">See the platform<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></a>
+          <a className="n-down" href="#features" aria-label="Scroll to the platform"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></a>
         </div>
       </section>
 
@@ -193,19 +195,19 @@ export default function ConceptLanding() {
             <Reveal className="n-card n-c4">
               <SeatMap />
               <h3>Interactive seat maps &amp; live inventory</h3>
-              <p>Price and manage inventory by seat, row, or section, with changes live across every sales channel.</p>
+              <p>Price and manage inventory by seat, row, or section. Update availability, holds, and pricing in real time across every sales channel.</p>
             </Reveal>
             <Reveal delay={80} className="n-card n-card-dark n-c2">
               <AiViz />
-              <h3>AI-powered pricing based on real demand</h3>
-              <p>Our AI reads historical sales and market demand to find pricing opportunities across your inventory, with no spreadsheets.</p>
+              <h3>Dynamic pricing based on real demand</h3>
+              <p>Prices adjust automatically as inventory sells or on your schedule. AI recommendations coming in 2027. No spreadsheets. No guesswork.</p>
               <Button href="#ai-engine" size="sm" variant="secondary" className="n-pushbtn" style={{ marginTop: "auto", alignSelf: "flex-start" }}>See how the engine works <Arrow /></Button>
             </Reveal>
-            <Reveal className="n-card n-c3"><FanViz /><h3>Know your fans</h3><p>Track attendance, purchases, and renewals in one place, and turn occasional buyers into long-term supporters.</p></Reveal>
-            <Reveal delay={80} className="n-card n-c3"><BotViz /><h3>Bot and fraud protection</h3><p>CAPTCHA, rate limits, and identity checks switch on automatically during high-demand on-sales.</p></Reveal>
+            <Reveal className="n-card n-c3"><FanViz /><h3>Know your fans</h3><p>Track attendance, purchasing behavior, and renewals in one place. Turn occasional buyers into long-term supporters.</p></Reveal>
+            <Reveal delay={80} className="n-card n-c3"><BotViz /><h3>Bot and fraud protection</h3><p>CAPTCHA, rate limiting, and identity verification turn on for high-demand on-sales.</p></Reveal>
             <Reveal className="n-card n-c6">
               <div className="n-wide">
-                <div><h3>Grow recurring revenue</h3><p>Season memberships, flex plans, group sales, payment plans, and invoicing in one platform.</p></div>
+                <div><h3>Grow recurring revenue</h3><p>Season memberships, flex plans, group sales, payment plans, and invoicing managed in one platform.</p></div>
                 <div className="n-ren rv" role="img" aria-label="Season membership with auto-renew on, a payment plan with 4 of 6 payments made, and a paid group invoice for 20 tickets">
                   <div className="rv-row">
                     <span className="rv-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9a2 2 0 0 0 0 4v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a2 2 0 0 1 0-4V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1Z" /><path d="M14 7v10" strokeDasharray="2 2.4" /></svg></span>
@@ -272,13 +274,12 @@ export default function ConceptLanding() {
         <div className="n-wrap">
           <Reveal className="n-head">
             <h2 className="n-h2">Stop pricing tickets in a spreadsheet</h2>
-            {/* TODO(copy): "15–30%" has no source on the page. Cite it, or label it as Blocktickets' own analysis, before launch. */}
-            <p className="n-lede">Every seat that goes out the door unsold is revenue you priced wrong. Most teams leave 15–30% of revenue on the table every season. Drop in your existing ticket data and the engine cleans it, scores demand, and tells you exactly which seats to move, and why.</p>
+            <p className="n-lede">Every seat that goes out the door unsold is revenue you priced wrong. Drop in your existing ticket data and the engine cleans it, scores demand, and tells you exactly which seats to move, and why.</p>
           </Reveal>
           <Engine items={ENGINE} panels={[<Ingest key="1" />, <Diagnose key="2" />, <Recommend key="3" />, <Protect key="4" />]} />
           <Reveal className="n-cta-row">
             <div className="n-cta-copy"><b>Try it on your own numbers</b><span>Upload one season export, see your revenue gap in minutes.</span></div>
-            <Button href="#demo">See it on your data <Arrow /></Button>
+            <Button href="#demo">Request early access <Arrow /></Button>
           </Reveal>
         </div>
       </section>
@@ -338,9 +339,9 @@ export default function ConceptLanding() {
       <section id="demo" data-chapter="Let’s talk" className="n-final">
         <CubesCta>
           <Reveal className="cb-copy">
-            <h2>Ready to <span>build bigger?</span></h2>
+            <h2>Ready for <span>tomorrow’s fan?</span></h2>
             <p>Book a walkthrough and we’ll show you the entire platform.</p>
-            <Button href="/sell-with-us">Schedule a discovery call <Arrow /></Button>
+            <Button href="/sell-with-us">Book a discovery call <Arrow /></Button>
           </Reveal>
         </CubesCta>
       </section>

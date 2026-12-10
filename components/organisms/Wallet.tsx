@@ -252,7 +252,7 @@ export default function Wallet({ initialScreen = "events", team }: { initialScre
     ? <WalletTransfers key={tSide} initialSide={tSide} sent={sentView} setSent={teamSetter(setSent)} received={receivedView} setReceived={teamSetter(setReceived)} />
     : <WalletTransfers sent={[]} setSent={setSent} received={[]} setReceived={setReceived} />;
   const money = <WalletMoney bank={bank} setBank={setBank} empty={emptyScenario} jump={payoutJump} />;
-  const profile = <WalletProfile extra={team ? <WalletActivity team={team} empty={emptyScenario} /> : undefined} isBuyer={isBuyer} email={email} memberships={real ? [] : demoMemberships(team ? "one" : clubs)} real={real ? { name: snap?.name ?? "", phone: snap?.phone, since: snap?.since } : undefined} />;
+  const profile = <WalletProfile team={team ?? null} extra={team ? <WalletActivity team={team} empty={emptyScenario} /> : undefined} isBuyer={isBuyer} email={email} memberships={real ? [] : demoMemberships(team ? "one" : clubs)} real={real ? { name: snap?.name ?? "", phone: snap?.phone, since: snap?.since } : undefined} />;
 
   const login = (
     <div className="mx-auto flex w-full max-w-[440px] flex-col gap-6 pt-6 md:pt-16">

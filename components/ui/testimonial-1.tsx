@@ -27,7 +27,7 @@ const partners: Partner[] = [
   { logo: "/clients/iowa-bulls.png", alt: "North Iowa Bulls", name: <>North Iowa<br />Bulls</> },
 ];
 
-const tags = ["NCAA Division I", "60-Team League Deployment", "OHL & USHL Clubs", "Professional Baseball"];
+const tags = ["NCAA Division I", "70+ Sports Properties", "OHL & USHL Clubs", "Professional Baseball"];
 
 /* Hover card reveal. The card is portaled to <body>, so these rules are global.
    Radix sets data-state (delayed-open / instant-open / closed) and data-side. */
@@ -130,7 +130,7 @@ export default function Testimonial1() {
             the game
           </h2>
           <p className="mx-auto mt-5 max-w-[52ch] text-[clamp(17px,1.5vw,20px)] leading-[1.5] text-[var(--ink2)] [text-wrap:pretty]">
-            From NCAA Division I athletics to 60-team league deployments, OHL and USHL clubs, and professional baseball organizations, blocktickets powers ticketing across North America.
+            From NCAA Division I athletics to OHL and USHL clubs and professional baseball organizations, blocktickets powers ticketing across North America.
           </p>
         </div>
       </div>

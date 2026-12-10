@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { secPair } from "@/lib/secName";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import NumberFlow from "@number-flow/react";
@@ -196,7 +197,7 @@ export function CheckoutClassic({ onBack, holdSeconds, onExpired, productTitle, 
               <ul className="my-auto grid gap-5 md:gap-7">
                 {seatLines.map((l, n) => {
                   const s = l.seat!;
-                  const cells: [string, string][] = [["Section", s.section], ["Row", s.row], [s.count === 1 ? "Seat" : "Seats", s.seats]];
+                  const cells: [string, string][] = [secPair(s.section), ["Row", s.row], [s.count === 1 ? "Seat" : "Seats", s.seats]];
                   /* the numerals take the room there is: huge when the place is short ("G, 16, 23"), smaller for a long one, smaller again for several places */
                   const chars = s.section.length + s.row.length + s.seats.length;
                   const size = seatLines.length > 1 ? "text-[clamp(30px,4.2vw,58px)]" : chars <= 7 ? "text-[clamp(44px,8.6vw,120px)]" : chars <= 11 ? "text-[clamp(36px,6.2vw,84px)]" : "text-[clamp(30px,4.4vw,60px)]";
@@ -297,9 +298,10 @@ function FlyerArt({ flyer }: { flyer?: ConfirmFlyer }) {
   /* eslint-disable @next/next/no-img-element */
   if (crests.length === 2) {
     return (
-      <div className="relative isolate aspect-square">
-        <img src={crests[0]} alt="" decoding="async" className="absolute left-0 top-0 aspect-square w-[64%] -rotate-[7deg] rounded-[22%] border-[3px] border-white object-cover shadow-[0_22px_40px_-18px_rgb(0_0_0/.65)]" />
-        <img src={crests[1]} alt="" decoding="async" className="absolute bottom-0 right-0 aspect-square w-[64%] rotate-[6deg] rounded-[22%] border-[3px] border-white object-cover shadow-[0_22px_40px_-18px_rgb(0_0_0/.65)]" />
+      /* side by side, overlapping and tilted the same way as before, so the pair is wide and short: it used to stand in a square that pushed the buttons off a phone's screen */
+      <div className="relative isolate aspect-[2/1]">
+        <img src={crests[0]} alt="" decoding="async" className="absolute left-0 top-1/2 aspect-square w-[54%] -translate-y-[56%] -rotate-[7deg] rounded-[22%] border-[3px] border-white object-cover shadow-[0_22px_40px_-18px_rgb(0_0_0/.65)]" />
+        <img src={crests[1]} alt="" decoding="async" className="absolute right-0 top-1/2 aspect-square w-[54%] -translate-y-[44%] rotate-[6deg] rounded-[22%] border-[3px] border-white object-cover shadow-[0_22px_40px_-18px_rgb(0_0_0/.65)]" />
       </div>
     );
   }
@@ -333,6 +335,7 @@ export function DoneView({ title, text, subject, items, againLabel, onAgain, wal
     return () => { metas.forEach((m, i) => { m.content = prev[i]; }); };
   }, []);
   const glow = flyer?.photo ?? flyer?.crests?.find(Boolean);
+  const pair = (flyer?.crests ?? []).filter(Boolean).length >= 2; // two team crests stand side by side, so that flyer is wide
   const seated = items.filter((i) => i.seat);
   const plain = items.filter((i) => !i.seat);
   const lead = seated.length === 1 ? seated[0] : null;
@@ -371,7 +374,7 @@ export function DoneView({ title, text, subject, items, againLabel, onAgain, wal
         <div className="grid min-h-0 content-start gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,400px)] md:grid-rows-[minmax(0,1fr)_auto] md:gap-x-14 md:gap-y-4">
           {/* the flyer above the headline, then the words and the place, on one left edge */}
           <section aria-label="Your order" className="grid content-end gap-6 md:col-start-1 md:row-span-2 md:row-start-1 md:gap-6">
-            <motion.div className="relative mt-2 w-[min(40vw,168px)] shrink-0 md:mt-0 md:w-[min(15vw,19svh,190px)]" initial={still ? false : { opacity: 0, y: 22, rotate: -7, scale: 0.94 }} animate={{ opacity: 1, y: 0, rotate: -3, scale: 1 }} transition={{ type: "spring", stiffness: 240, damping: 24, delay: 0.1 }}>
+            <motion.div className={`relative shrink-0 md:mt-0 ${pair ? "mt-4" : "mt-2"} ${pair ? "w-[min(52vw,200px)] md:w-[min(24vw,30svh,300px)]" : "w-[min(40vw,168px)] md:w-[min(15vw,19svh,190px)]"}`} initial={still ? false : { opacity: 0, y: 22, rotate: -7, scale: 0.94 }} animate={{ opacity: 1, y: 0, rotate: -3, scale: 1 }} transition={{ type: "spring", stiffness: 240, damping: 24, delay: 0.1 }}>
               <FlyerArt flyer={flyer} />
               <motion.span aria-hidden className="absolute -bottom-3 -right-3 grid size-12 place-items-center rounded-full bg-[var(--on-t,var(--h-accent-foreground))] text-[var(--t,var(--h-accent))] ring-[5px] ring-[var(--t,var(--h-accent))] md:size-14" initial={still ? false : { scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 420, damping: 22, delay: 0.5 }}>
                 <svg viewBox="0 0 24 24" className="size-6 md:size-7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><motion.path d="M5 12.5 10 17.5 19 7" initial={still ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.34, ease: EASE, delay: 0.62 }} /></svg>
@@ -385,7 +388,7 @@ export function DoneView({ title, text, subject, items, againLabel, onAgain, wal
 
             {lead?.seat ? (
               <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-x-6 sm:gap-x-10">
-                {([["Section", lead.seat.section], ["Row", lead.seat.row], [lead.seat.count === 1 ? "Seat" : "Seats", lead.seat.seats]] as [string, string][]).map(([label, value], i) => {
+                {([secPair(lead.seat.section), ["Row", lead.seat.row], [lead.seat.count === 1 ? "Seat" : "Seats", lead.seat.seats]] as [string, string][]).map(([label, value], i) => {
                   const chars = lead.seat!.section.length + lead.seat!.row.length + lead.seat!.seats.length;
                   const size = chars <= 7 ? "text-[clamp(52px,min(9vw,15svh),132px)]" : chars <= 11 ? "text-[clamp(40px,min(6.4vw,11svh),92px)]" : "text-[clamp(30px,min(4.6vw,8svh),64px)]";
                   return (

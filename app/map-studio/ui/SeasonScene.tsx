@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { secPair } from "@/lib/secName";
 import { AnimatePresence, motion, useReducedMotion, type MotionValue } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check, CaretDown, CaretLeft, CaretUp, HandTap, Info, ListBullets, MapPin, Minus, Plus, Sparkle, SlidersHorizontal, Ticket, Wheelchair, X, MapTrifold } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
@@ -82,7 +83,7 @@ type Group = ReturnType<typeof groupSeats>[number];
 function SeatRow({ g, still, onDrop }: { g: Group; still: boolean; onDrop: () => void }) {
   const w = useContext(Wording);
   /* a general-admission pick has no row or seats: the area, "Not assigned", and how many tickets */
-  const cells: [string, string][] = g.ga ? [["Section", g.section], ["Seat", "Not assigned"], [g.count === 1 ? "Ticket" : "Tickets", String(g.count)]] : [["Section", g.section], ["Row", g.row], [g.count === 1 ? "Seat" : "Seats", g.seats]];
+  const cells: [string, string][] = g.ga ? [secPair(g.section), ["Seat", "Not assigned"], [g.count === 1 ? "Ticket" : "Tickets", String(g.count)]] : [secPair(g.section), ["Row", g.row], [g.count === 1 ? "Seat" : "Seats", g.seats]];
   return (
     <motion.li
       layout={still ? false : "position"}

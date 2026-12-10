@@ -368,7 +368,7 @@ export default function Story() {
             <h1 className="os-h1"><span>Sports organizations deserved</span>{" "}<span><em className="os-mark">a better option</em><i className="os-stop" aria-hidden="true" /></span></h1>
             <p className="os-lede">We started blocktickets for teams caught between expensive enterprise platforms and budget tools they’d outgrown.</p>
             <div className="os-actions">
-              <Button href="/sell-with-us" size="lg"><span className="os-bt-l">Schedule a discovery call</span><span className="os-bt-s">Book a call</span> <ArrowRight weight="bold" aria-hidden /></Button>
+              <Button href="/sell-with-us" size="lg"><span className="os-bt-l">Book a discovery call</span><span className="os-bt-s">Book a call</span> <ArrowRight weight="bold" aria-hidden /></Button>
               <Button href="#team" size="lg" variant="glass" data-variant="glass">Meet the team</Button>
             </div>
             <span className="os-scroll" aria-hidden="true"><i /><b>Scroll</b></span>

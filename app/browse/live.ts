@@ -72,8 +72,8 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
     .filter((e) => (seen.has(e.uuid) ? false : (seen.add(e.uuid), true)) && new Date(e.start).getTime() > Date.now() - 864e5)
     .filter((e) => !GONE.test(`${e.name} ${e.organization?.name ?? ""} ${e.venue?.name ?? ""}`))
     .sort((x, y) => +new Date(x.start) - +new Date(y.start));
-  const prices: number[] = [];
-  for (let i = 0; i < raw.length; i += 12) prices.push(...(await Promise.all(raw.slice(i, i + 12).map((e) => lowestPrice(e.uuid)))));
+  /* prices arrive after the page has drawn (one request per event): the list shows at once without them and each price fills in as it lands */
+  const prices: number[] = raw.map(() => 0);
 
   const events: Ev[] = raw.map((e, i) => {
     const tz = e.venue?.timezone;
@@ -144,17 +144,33 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
 
   const data: BrowseData = { events, orgs: [...teams, ...venues], featured };
 
-  /* a tile's glow and tint follow its picture's dominant colour (the host sends no CORS headers, so the browser could not read the pixels itself). A team's own brand colour stands.
-     The lookups run together and are waited for (at most 2.5 s) so the tiles draw in their own colour the first time, not purple first. */
-  await Promise.race([
-    Promise.all(data.orgs.map(async (o, i) => {
+  /* The page draws from `data` now. Prices and tile colours keep arriving: they are collected in `prices` / `accents` and handed to `onUpdate` in one batch every 150 ms,
+     so the tiles fade their tint in and the "From $" appears without the first paint waiting on up to one request per event. */
+  const accents = new Map<number, string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    timer = undefined;
+    onUpdate?.({
+      events: data.events.map((e, i) => (prices[i] ? { ...e, p: prices[i] } : e)),
+      featured: data.featured.map((f, i) => ({ ...f, price: prices[i] || f.price })),
+      orgs: data.orgs.map((o, i) => (accents.has(i) ? { ...o, accent: accents.get(i) } : o)),
+    });
+  };
+  const soon = () => { timer ??= setTimeout(flush, 150); };
+  const pool = async (n: number, work: (i: number) => Promise<void>) => {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(16, n) }, async () => { while (next < n) await work(next++); }));
+  };
+  /* a tile's glow follows its picture's dominant colour (the host sends no CORS headers, so the browser could not read the pixels itself). A team's own brand colour stands. */
+  void Promise.all([
+    pool(raw.length, async (i) => { prices[i] = await lowestPrice(raw[i].uuid); if (prices[i]) soon(); }),
+    pool(data.orgs.length, async (i) => {
+      const o = data.orgs[i];
       if (!o.logo || (o.kind === "team" && o.accent)) return;
       const accent = await accentFrom(o.logo.startsWith("/") ? `${window.location.origin}${o.logo}` : o.logo);
-      if (accent) data.orgs[i] = { ...o, accent };
-    })),
-    new Promise((r) => setTimeout(r, 2500)),
-  ]);
-  void onUpdate;
+      if (accent) { accents.set(i, accent); soon(); }
+    }),
+  ]).then(() => { if (timer) clearTimeout(timer); flush(); });
 
   return data;
 }

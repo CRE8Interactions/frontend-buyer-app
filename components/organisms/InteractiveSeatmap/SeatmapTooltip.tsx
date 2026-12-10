@@ -1,6 +1,7 @@
 "use client";
 
 import { priceIncludes } from "@/lib/priceNote";
+import { secCell, secName } from "@/lib/secName";
 import React, { useEffect, useMemo, useState } from "react";
 import FloatingCard from "./FloatingCard";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
@@ -274,14 +275,14 @@ export default function SeatmapTooltip({ target, onClose, onPick, onUnlock, glas
         <Pass
           chips={seatOffers.length > 1 ? undefined : offerName && offerName !== "Standard" && offerName !== "Standard Admission" ? [offerName] : undefined}
           cells={[
-            { label: "Section", value: String(primary?.sectionName || primary?.sectionNumber || "—") },
+            secCell(String(primary?.sectionName || primary?.sectionNumber || "—")),
             { label: "Row", value: String(primary?.rowName || primary?.rowNumber || "—") },
             { label: range ? "Seats" : "Seat", value: range ?? String(seat?.seatNumber ?? "—") },
           ]} />
       </>
     ) : (
       <div className="flex items-start gap-5">
-        <Cell label="Sec" value={String(primary?.sectionName || primary?.sectionNumber || "—")} />
+        <Cell {...secCell(String(primary?.sectionName || primary?.sectionNumber || "—"))} />
         <Cell label="Row" value={String(primary?.rowName || primary?.rowNumber || "—")} />
         <Cell label="Seat" value={String(seat?.seatNumber ?? "—")} grow />
         <Close onClose={onClose} />
@@ -392,10 +393,10 @@ export default function SeatmapTooltip({ target, onClose, onPick, onUnlock, glas
   const selectedGaQty = Math.min(Math.max(gaQty, minQty), maxQty);
 
   const gaHeader = glass ? (
-    <Pass cells={[{ label: "General admission", value: String(sectionMeta?.sectionNumber || primary?.sectionName || "Section") }]} />
+    <Pass cells={[{ label: "General admission", value: secName(String(sectionMeta?.sectionNumber || primary?.sectionName || "Section")) }]} />
   ) : (
     <div className="flex items-start gap-5">
-      <Cell label="General admission" value={String(sectionMeta?.sectionNumber || primary?.sectionName || "Section")} grow />
+      <Cell label="General admission" value={secName(String(sectionMeta?.sectionNumber || primary?.sectionName || "Section"))} grow />
       <Close onClose={onClose} />
     </div>
   );

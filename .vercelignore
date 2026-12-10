@@ -4,3 +4,11 @@ node_modules
 .vercel
 *.log
 .DS_Store
+.env
+.env.local
+.env.*.local
+
+.brand-dist
+storybook-static
+backups
+*.zip

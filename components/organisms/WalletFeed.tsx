@@ -8,6 +8,7 @@
  */
 
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { useShowCode } from "@/lib/useShowCode";
 import { AnimatePresence, motion } from "framer-motion";
 import { EASE_OUT } from "@/lib/motion";
 import { Baseball, Basketball, CaretRight, Football, Hockey, IdentificationCard, Lightning, MagnifyingGlass, MusicNotes, Package, SoccerBall, Ticket, type Icon } from "@phosphor-icons/react";
@@ -120,6 +121,7 @@ export default function WalletFeed({
   onGate: () => void; onTransfer: (seatNo?: string) => void; onSell: (seatNo?: string) => void;
   onTransferPack: (name: string, kind: "package" | "pass") => void; incomingList?: { from: string; kind: string }[]; onReview?: () => void;
 }) {
+  const showCode = useShowCode();
   const mine = <T extends { team?: string }>(l: T[]) => (team ? l.filter((x) => x.team === team) : l);
   const events = useMemo(() => (team ? EVENTS.filter((e) => e.team === team && e.season) : EVENTS), [team]); // eslint-disable-line react-hooks/exhaustive-deps
   const packages = useMemo(() => mine(PACKAGES), [team]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -267,7 +269,7 @@ export default function WalletFeed({
                             </div>
                             <div className="br-et-b">
                               <span className="br-pr"><small>{e.seats.length === 1 ? "Seat" : "Seats"}</small><b>{e.seats.length}</b></span>
-                              <span className="br-et-cta"><Button variant="ghost" size="sm" onClick={() => open(r)}>{tonight ? "Open code" : "View"}<CaretRight weight="bold" aria-hidden /></Button></span>
+                              <span className="br-et-cta"><Button variant="ghost" size="sm" onClick={() => open(r)}>{tonight && showCode ? "Open code" : "View"}<CaretRight weight="bold" aria-hidden /></Button></span>
                             </div>
                           </article>
                         </li>
@@ -282,7 +284,7 @@ export default function WalletFeed({
                           title={e.title} href="#" meta={`${e.time} · ${e.venue} · ${e.city}`}
                           priceLabel={e.seats.length === 1 ? "Seat" : "Seats"} price={String(e.seats.length)}
                           selected={pick?.kind === "game" && pick.id === e.id} onSelect={() => open(r)}
-                          cta={<Button variant="ghost" size="sm" onClick={() => open(r)}>{tonight ? "Open code" : "View"}<CaretRight weight="bold" aria-hidden /></Button>}
+                          cta={<Button variant="ghost" size="sm" onClick={() => open(r)}>{tonight && showCode ? "Open code" : "View"}<CaretRight weight="bold" aria-hidden /></Button>}
                         />
                       </li>
                     );

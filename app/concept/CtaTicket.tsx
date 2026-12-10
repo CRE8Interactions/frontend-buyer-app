@@ -36,16 +36,16 @@ export default function CtaTicket() {
         <div className="ct-ticket" ref={ref} onPointerMove={move} onPointerLeave={leave}>
           <div className="ct-main">
             <p className="ct-top"><span>Admit one</span><span>No. 0001</span></p>
-            <h2>Ready to <span>build bigger?</span></h2>
+            <h2>Ready for <span>tomorrow’s fan?</span></h2>
             <p className="ct-sub">Book a walkthrough and we’ll show you the entire platform.</p>
             <Button href="/sell-with-us">
-              Schedule a discovery call
+              Book a discovery call
               <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
             </Button>
           </div>
           <div className="ct-stub" aria-hidden="true">
             <div className="ct-blocks">{BLOCKS.map((on, i) => <i key={i} className={on ? "on" : ""} style={{ ["--i" as string]: i }} />)}</div>
-            <span className="ct-tag">Block by Block</span>
+            <span className="ct-tag">Tomorrow’s fan</span>
           </div>
           <i className="ct-shine" aria-hidden="true" />
         </div>

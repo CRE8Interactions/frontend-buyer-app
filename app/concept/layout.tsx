@@ -16,7 +16,7 @@ const CSS = `
 @keyframes n-intro-fail{to{opacity:0;visibility:hidden}}
 #n-intro[data-s="on"]{animation:n-intro-fail .6s cubic-bezier(.22,1,.36,1) 18s forwards;touch-action:none}
 #n-intro[data-s="off"]{display:none}
-#n-intro .n-intro-anim{width:150px;height:187px;max-width:40vw}
+#n-intro .n-intro-anim{width:75px;height:94px;max-width:20vw}
 @media(prefers-reduced-motion:reduce){#n-intro{transition:opacity .2s}}`;
 
 const BOOT = `(function(){

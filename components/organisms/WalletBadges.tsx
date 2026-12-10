@@ -14,6 +14,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { usePhoneKinds, type PhoneKind } from "@/hooks/usePhoneKinds";
+import { useWalletKinds } from "@/lib/useShowCode";
 import { demoLog } from "@/lib/walletDemo";
 import { cn } from "@/lib/utils";
 
@@ -27,9 +28,9 @@ export const LiveWallet = createContext<((k: PhoneKind, count: number) => Promis
 
 /** The add flow both the badges and the add-all buttons share: busy wallet, error copy, demo log, toast. */
 function useWalletAdd(count: number, force?: PhoneKind) {
-  const { kinds: all, phone } = usePhoneKinds();
-  // A desktop has no wallet to add to: it gets the hand-off (QR + link) instead of a badge that would do nothing.
-  const kinds = force ? [force] : phone ? all : [];
+  const wallets = useWalletKinds();
+  // A badge shows only where adding works (see useWalletKinds): a desktop gets the hand-off card instead of a badge that would do nothing.
+  const kinds = force ? [force] : wallets;
   const [busy, setBusy] = useState<PhoneKind | null>(null);
   const [error, setError] = useState<string | null>(null);
   const live = useContext(LiveWallet);

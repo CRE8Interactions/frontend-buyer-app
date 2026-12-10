@@ -135,7 +135,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
               <Reveal delay={120} className="n-hero-copy">
                 <p>{s.sub}</p>
                 <div className="n-row">
-                  <Button href="/sell-with-us">Schedule a discovery call <Arrow /></Button>
+                  <Button href="/sell-with-us">Book a discovery call <Arrow /></Button>
                   <Button href="#story" variant="glass">Read the story</Button>
                 </div>
               </Reveal>
@@ -328,7 +328,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
             <Reveal className="cb-copy">
               <h2>{lead}{lead && " "}<span>{tail}</span></h2>
               <p>{s.cta.sub}</p>
-              <Button href="/sell-with-us">Schedule a discovery call <Arrow /></Button>
+              <Button href="/sell-with-us">Book a discovery call <Arrow /></Button>
             </Reveal>
           </CubesCta>
         </section>

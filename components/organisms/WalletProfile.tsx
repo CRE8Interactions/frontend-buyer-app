@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { ResponsiveDialog } from "@/components/organisms/WalletParts";
 import WalletRewards from "@/components/organisms/WalletRewards";
+import ProfileSwitcher from "@/components/organisms/ProfileSwitcher";
 import { AddressEditor, CardEditor, VerifiedEditor, type Address, type Card } from "@/components/organisms/WalletProfileEditors";
 import type { Membership } from "@/lib/walletMemberships";
 import { fmtAddress } from "@/lib/walletUtils";
@@ -84,7 +85,7 @@ function Group({ title, note, delay, bare, children }: { title: string; note?: s
   );
 }
 
-export default function WalletProfile({ isBuyer, email: signedInEmail, memberships = [], real, extra }: { isBuyer: boolean; email: string; memberships?: Membership[]; /** a team account adds its own section after the rewards (account activity) */ extra?: React.ReactNode; /** the signed-in buyer's own details, in place of the sample ones */ real?: { name: string; phone?: string; since?: string } }) {
+export default function WalletProfile({ isBuyer, email: signedInEmail, memberships = [], real, extra, team = null }: { /** the team account this is, null on the regular wallet */ team?: string | null; isBuyer: boolean; email: string; memberships?: Membership[]; /** a team account adds its own section after the rewards (account activity) */ extra?: React.ReactNode; /** the signed-in buyer's own details, in place of the sample ones */ real?: { name: string; phone?: string; since?: string } }) {
   const reduce = useReducedMotion();
   const [name, setName] = useState(real ? real.name : isBuyer ? "Jordan Reyes" : "");
   const [editingName, setEditingName] = useState(false);
@@ -147,6 +148,7 @@ export default function WalletProfile({ isBuyer, email: signedInEmail, membershi
               </button>
             )}
             <p className="mt-1 text-[15px] text-ink2">{real ? (real.since ? `Member since ${real.since}` : "") : isBuyer ? "Member since 2023" : "No orders on this email yet"}</p>
+            {isBuyer && <ProfileSwitcher team={team} />}
           </div>
         </div>
       </section>

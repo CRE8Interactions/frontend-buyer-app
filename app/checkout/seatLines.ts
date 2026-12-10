@@ -1,4 +1,5 @@
 import { formatCurrency } from "@/lib/helpers";
+import { secName } from "@/lib/secName";
 import type { TicketGroup } from "@/stores/filtersStore";
 import { groupSeats } from "../[slug]/SeasonSeatmap";
 
@@ -19,7 +20,7 @@ export function seatLinesOf(tickets: Array<Record<string, unknown>>): SeatLine[]
   }
   const out: SeatLine[] = groupSeats(seated).map((g) => ({
     key: g.key,
-    title: `Sec ${g.section} · Row ${g.row} · ${g.count === 1 ? "Seat" : "Seats"} ${g.seats}`,
+    title: `${secName(g.section)} · Row ${g.row} · ${g.count === 1 ? "Seat" : "Seats"} ${g.seats}`,
     note: `${g.count} ${g.count === 1 ? "seat" : "seats"} × ${formatCurrency(g.price)}`,
     amount: g.price * g.count,
     seat: { section: g.section, row: g.row, seats: g.seats, count: g.count },

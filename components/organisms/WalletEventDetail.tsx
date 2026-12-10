@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef } from "react";
+import { useShowCode } from "@/lib/useShowCode";
 import DirectionsButton from "@/components/organisms/WalletDirections";
 import { ArrowsOutSimple, Backpack, CaretDown, Clock, DeviceMobile, DoorOpen, MagnifyingGlass, Car, MapPin, PaperPlaneTilt, Printer, Tag } from "@phosphor-icons/react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -201,6 +202,7 @@ function Folds({ event, seat, onSeat, tickets, order }: { event: WalletEvent; se
 function PhoneDetail({ event, seat, onSeat, onGate, onTransfer, onSell }: {
   event: WalletEvent; seat: number; onSeat: (i: number) => void; onGate: () => void; onTransfer: (seatNo?: string) => void; onSell: (seatNo?: string) => void;
 }) {
+  const showCode = useShowCode(); // the code, Open at the gate and Print are for a phone or tablet
   const tickets = ticketsFor(event);
   const t = tickets[Math.min(seat, tickets.length - 1)];
   const order = orderFor(event);
@@ -263,7 +265,7 @@ function PhoneDetail({ event, seat, onSeat, onGate, onTransfer, onSell }: {
           : <p className="mt-3 px-1 text-center text-[13px] text-ink2">{event.state === "transferred" ? "These seats were transferred, so the codes no longer work." : "This event has passed. The codes no longer work."}</p>}
       </section>
 
-      {live && <Button size="lg" fullWidth onClick={onGate}><ArrowsOutSimple weight="bold" /> Open at the gate</Button>}
+      {live && showCode && <Button size="lg" fullWidth onClick={onGate}><ArrowsOutSimple weight="bold" /> Open at the gate</Button>}
       <div className="grid grid-cols-3 gap-2.5">
         <Tile icon={PaperPlaneTilt} label="Transfer" disabled={!live || !!event.guest} onClick={() => onTransfer(t.no)} />
         <Tile icon={Tag} label="Sell" disabled={!live || !!event.guest} onClick={() => onSell(t.no)} />
@@ -331,6 +333,7 @@ function WideDetail({
   event: WalletEvent; seat: number; onSeat: (i: number) => void; onGate: () => void;
   onTransfer: (seatNo?: string) => void; onSell: (seatNo?: string) => void;
 }) {
+  const showCode = useShowCode();
   const tickets = ticketsFor(event);
   const t = tickets[Math.min(seat, tickets.length - 1)];
   const order = orderFor(event);
@@ -360,28 +363,32 @@ function WideDetail({
         }
       >
         <section aria-label={`Ticket for ${event.title}`} className="overflow-hidden rounded-[32px] bg-card/85 backdrop-blur-xl">
-          <div className="flex flex-col items-center gap-4 px-6 pb-8 pt-8 text-center">
+          <div className={cn("flex flex-col items-center gap-4 px-6 pt-8 text-center", showCode ? "pb-8" : "pb-7 pt-6")}>
             <div className="relative">
-              <WalletQr code={t.code} sweep={live} className={cn("aspect-square w-[min(66vw,240px)] transition-opacity duration-200", !live && "opacity-30")} />
-              {!live && <span className="absolute inset-0 flex items-center justify-center text-[16px] font-semibold">{event.state === "transferred" ? "Transferred" : "Past event"}</span>}
+              <WalletQr code={t.code} sweep={live} ended={live ? undefined : event.state === "transferred" ? "transferred" : "past"} className={cn("aspect-square w-[min(66vw,240px)] transition-opacity duration-200", !live && showCode && "opacity-30")} />
+              {!live && showCode && <span className="absolute inset-0 flex items-center justify-center text-[16px] font-semibold">{event.state === "transferred" ? "Transferred" : "Past event"}</span>}
             </div>
-            <p className="break-all text-[13px] tracking-[0.06em] text-ink2">{t.code}</p>
-            <div className="flex flex-col items-center gap-3">
-              <span className="text-[14px] text-ink2">{when}</span>
-              <SeatSwitch event={event} value={seat} onChange={onSeat} />
-            </div>
+            {showCode && <p className="break-all text-[13px] tracking-[0.06em] text-ink2">{t.code}</p>}
+            {showCode && (
+              <div className="flex flex-col items-center gap-3">
+                <span className="text-[14px] text-ink2">{when}</span>
+                <SeatSwitch event={event} value={seat} onChange={onSeat} />
+              </div>
+            )}
           </div>
 
           {/* perforation: a dashed line with a notch cut out of each side, in the sheet's own colour */}
+          {showCode && (
           <div aria-hidden className="relative h-0">
             <span className="absolute -left-3 -top-3 size-6 rounded-full bg-h-overlay" />
             <span className="absolute -right-3 -top-3 size-6 rounded-full bg-h-overlay" />
             <span className="absolute inset-x-6 top-0 border-t-2 border-dashed border-border" />
           </div>
+          )}
 
-          <div className="px-6 pb-6 pt-8">
+          <div className={cn("px-6 pb-6", showCode ? "pt-8" : "pt-7")}>
             <dl className="flex rounded-[22px] bg-secondary/60">
-              {seatParts(t.seat).map((p, i) => (
+              {seatParts(t.seat).map((q) => (!showCode && q.label === "Seat" && tickets.length > 1 ? { label: "Seats", value: `${tickets[0].seat.replace(/^.*Seat /, "")}–${tickets[tickets.length - 1].seat.replace(/^.*Seat /, "")}` } : q)).map((p, i) => (
                 <Fragment key={p.label}>
                   {i > 0 && <span aria-hidden className="flex shrink-0 items-center self-stretch"><span className="h-1/2 w-px rounded-full bg-foreground/15" /></span>}
                   <div className="min-w-0 flex-1 px-3 py-4 text-center">
@@ -394,7 +401,7 @@ function WideDetail({
           </div>
         </section>
 
-        {live && <Button size="lg" fullWidth onClick={onGate}><ArrowsOutSimple weight="bold" /> Open at the gate</Button>}
+        {live && showCode && <Button size="lg" fullWidth onClick={onGate}><ArrowsOutSimple weight="bold" /> Open at the gate</Button>}
 
         <div className="grid grid-cols-3 gap-2.5">
           <Tile icon={PaperPlaneTilt} label="Transfer" disabled={!live || !!event.guest} onClick={() => onTransfer(t.no)} />
@@ -402,7 +409,7 @@ function WideDetail({
         <PrintTile event={event} tickets={tickets} disabled={!live} />
         </div>
         {live && <WalletBadges count={tickets.length} className="[&>div]:justify-center" />}
-        {!live && <p className="px-1 text-[13px] text-ink2">{event.state === "transferred" ? "These seats were transferred, so they can’t be sent or sold again." : "This event has passed."}</p>}
+        {!live && showCode && <p className="px-1 text-[13px] text-ink2">{event.state === "transferred" ? "These seats were transferred, so they can’t be sent or sold again." : "This event has passed."}</p>}
 
         <Folds event={event} seat={seat} onSeat={onSeat} tickets={tickets} order={order} />
       </FlyerSheet>

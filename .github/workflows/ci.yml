@@ -5,42 +5,32 @@ on:
   push:
     branches: [main]
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  lint:
+  verify:
+    name: Types, lint and component checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run lint:lib
+      - run: npm run check-stories -- --strict
 
-  test:
+  visual:
+    name: Visual regression (computed styles, every story, dark and light)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-
-  build:
-    runs-on: ubuntu-latest
-    env:
-      NEXT_PUBLIC_DEMO: "true"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - run: npm ci
-      - run: npm run build
+      - run: npm run build-storybook
+      - run: npm run visual -- --static --platform linux
+        env:
+          CHROME_PATH: /usr/bin/google-chrome

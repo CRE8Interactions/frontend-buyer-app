@@ -33,7 +33,7 @@ export default function Footer() {
           <div className="n-foot-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/blocktickets-logo-navy.svg" alt="blocktickets" />
-            <p className="n-foot-tag"><b>Build Bigger.</b><span>Block by Block.</span></p>
+            <p className="n-foot-tag"><b>Built for today’s fan.</b><span>Ready for tomorrow’s.</span></p>
           </div>
           <nav className="n-foot-cols" aria-label="Footer">
             {FOOT_COLS.map((c) => (

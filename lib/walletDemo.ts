@@ -45,20 +45,31 @@ export type WalletEvent = {
 
 export type WalletTicket = { seat: string; code: string; no: string };
 
-export const EVENTS: WalletEvent[] = [
-  { id: "rockets", past: false, inDays: 0, title: "Mesa Ridge Rockets vs. Long Beach Coast", date: "Tonight", time: "6:30 PM", doors: "5:30 PM", venue: "Ridgeline Park", city: "Mesa Ridge, UT", address: "2330 Lincoln Ave, Mesa Ridge, UT 84401", tone: "navy", initials: "MR", kind: "Single game", row: "Sec A · Row F", seats: ["6", "7"], total: "$48.00", bought: "Wed, Jul 22 · 4:12 PM", badges: ["Accessible seating"], photo: "/cases/buccaneers.jpg" },
-  { id: "neon", past: false, inDays: 22, title: "Neon Vibes — 2026 Summer Series", date: "Fri, Aug 14", time: "8:00 PM", doors: "7:00 PM", venue: "The Wharf Amphitheater", city: "Long Beach, CA", address: "1200 Queensway Dr, Long Beach, CA 90802", tone: "seat", initials: "NV", kind: "General admission", row: "GA Pit", seats: ["1", "2"], total: "$164.00", bought: "Mon, Jun 08 · 9:40 AM" },
-  { id: "icedogs", past: false, inDays: 72, title: "Niagara IceDogs vs. Erie Otters", date: "Sat, Oct 03", time: "7:00 PM", doors: "6:00 PM", venue: "Meridian Centre", city: "St. Catharines, ON", address: "1 IceDogs Way, St. Catharines, ON L2R 0E2", tone: "feature", initials: "NI", kind: "Single game", row: "Sec 109 · Row A", seats: ["11"], total: "$32.00", bought: "Thu, Jul 30 · 1:05 PM", badges: ["Student offer"], photo: "/cases/icedogs.jpg" },
-  { id: "hawks", past: false, inDays: 9, title: "Long Beach Coast vs. Boise Hawks", date: "Sun, Aug 01", time: "1:05 PM", doors: "12:05 PM", venue: "Blair Field", city: "Long Beach, CA", address: "4700 Deukmejian Dr, Long Beach, CA 90804", tone: "navy", initials: "LB", kind: "Single game", row: "Sec C · Row K", seats: ["3", "4"], total: "$56.00", bought: "Sat, Jul 11 · 8:30 PM", state: "transferred" },
-  { id: "harvest", past: true, inDays: -78, title: "Harvest Nights Food & Wine", date: "Sat, May 16", time: "5:00 PM", doors: "4:30 PM", venue: "Riverfront Pavilion", city: "Boise, ID", address: "601 W Front St, Boise, ID 83702", tone: "card", initials: "HN", kind: "General admission", row: "General admission", seats: ["1", "2"], total: "$90.00", bought: "Tue, Apr 07 · 6:22 PM", state: "attended" },
-];
-
-/* The demo's "today" is Thu, Jul 23, 2026 (the Rockets game is tonight). More events so the feed has real length. */
-const BASE = Date.UTC(2026, 6, 23);
+/* The demo's "today" is the real today, so every upcoming game is in the future whenever the page is opened (a fixed date went stale: its "upcoming" games were already past).
+   All the dates below count from it. */
+/* the venue pictures the platform already holds for its two hockey venues that have no local photo (the same ones its venue pages use) */
+const DEEP_SOUTH = "https://blocktickets-development.nyc3.digitaloceanspaces.com/4379e7547f9b309e2d819854a20f3255.avif";
+const MASON_CITY = "https://blocktickets-development.nyc3.digitaloceanspaces.com/87c62611cc4a620be094d0dce1f8e6bb.jpeg";
+const _n = new Date();
+const BASE = Date.UTC(_n.getFullYear(), _n.getMonth(), _n.getDate());
 /** the sample "today" in ms, for turning a real date into a day count the lists can print */
 export const BASE_MS = BASE;
 export const dayOf = (inDays: number) => new Date(BASE + inDays * 86400000);
 const fmtDate = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "2-digit", timeZone: "UTC" });
+/** "Jul 30, 2026" and "Jul 30": a day that many days from today, for the transfer and listing rows */
+const onLong = (n: number) => dayOf(n).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric", timeZone: "UTC" });
+const onShort = (n: number) => dayOf(n).toLocaleDateString("en-US", { month: "short", day: "2-digit", timeZone: "UTC" });
+const wd = (n: number) => fmtDate(dayOf(n));
+
+export const EVENTS: WalletEvent[] = [
+  /* real teams, matchups and venues from the platform (the dates run on the demo's own clock, below) */
+  { id: "rockets", past: false, inDays: 0, title: "Niagara IceDogs vs Brantford Bulldogs", date: "Tonight", time: "7:00 PM", doors: "6:00 PM", venue: "Meridian Centre", city: "St. Catharines, ON", address: "1 David S. Howes Way, St. Catharines, ON L2R 0B3", tone: "feature", initials: "NI", kind: "Single game", row: "Sec 108 · Row E", seats: ["1", "2"], total: "$42.78", bought: `${wd(-1)} · 4:12 PM`, photo: "/cases/icedogs.jpg" },
+  { id: "neon", past: false, inDays: 22, title: "Houston Bulls vs. Shreveport Mudbugs", date: wd(22), time: "7:05 PM", doors: "6:05 PM", venue: "Deep South Ice & Sports Complex", city: "Richmond, TX", address: "8925 Harlem Rd, Richmond, TX 77407", tone: "seat", initials: "HB", kind: "Single game", row: "Sec 102 · Row H", seats: ["7", "8"], total: "$58.00", bought: `${wd(-45)} · 9:40 AM`, photo: DEEP_SOUTH },
+  { id: "icedogs", past: false, inDays: 72, title: "Niagara IceDogs vs North Bay Battalion", date: wd(72), time: "7:00 PM", doors: "6:00 PM", venue: "Meridian Centre", city: "St. Catharines, ON", address: "1 David S. Howes Way, St. Catharines, ON L2R 0B3", tone: "feature", initials: "NI", kind: "Single game", row: "Sec 109 · Row A", seats: ["11"], total: "$32.00", bought: `${wd(-3)} · 1:05 PM`, badges: ["Student offer"], photo: "/cases/icedogs.jpg" },
+  { id: "hawks", past: false, inDays: 9, title: "North Iowa Bulls vs. Willmar WarHawks", date: wd(9), time: "7:10 PM", doors: "6:10 PM", venue: "Mason City Arena", city: "Mason City, IA", address: "111 S Washington Ave, Mason City, IA 50401", tone: "navy", initials: "NB", kind: "Single game", row: "Sec 113 · Row F", seats: ["17", "18"], total: "$30.34", bought: `${wd(-12)} · 8:30 PM`, state: "transferred", photo: MASON_CITY },
+  { id: "harvest", past: true, inDays: -78, title: "Des Moines Buccaneers vs. Cedar Rapids Roughriders", date: wd(-78), time: "7:05 PM", doors: "6:05 PM", venue: "MidAmerican Energy Company RecPlex", city: "West Des Moines, IA", address: "6500 Grand Ave Suite 160, West Des Moines, IA 50266", tone: "card", initials: "DM", kind: "Single game", row: "Sec 104 · Row C", seats: ["5", "6"], total: "$44.00", bought: `${wd(-104)} · 6:15 PM`, state: "attended", photo: "/cases/buccaneers.jpg" },
+];
+
 type More = { team?: string; title: string; venue: string; city: string; kind: string; tone: WalletTone; ini: string; photo?: string; poster?: string; crest?: string; time?: string; season?: boolean; art?: string };
 const STADIUM = "Aggie Memorial Stadium";
 const NMSU = { team: "nm-state", city: "Las Cruces, NM", tone: "feature" as WalletTone, ini: "NM" };
@@ -66,25 +77,25 @@ const FOOTBALL = { ...NMSU, venue: STADIUM, kind: "Single game", photo: "/cases/
 /* Real games from the NM State schedule on the team page, on their real dates (the demo's today is Jul 23, 2026). Only art that belongs to the
    game is used: the matchup poster, the opponent's crest, and the stadium photo for football. */
 const UPCOMING: [number, More][] = [
-  [4, { title: "Mesa Ridge Rockets vs. Great Falls", venue: "Ridgeline Park", city: "Mesa Ridge, UT", kind: "Single game", tone: "navy", ini: "MR", photo: "/cases/buccaneers.jpg" }],
-  [11, { title: "Summer Nights Live: The Wharf Sessions", venue: "The Wharf Amphitheater", city: "Long Beach, CA", kind: "General admission", tone: "seat", ini: "SN" }],
-  [30, { title: "Niagara IceDogs vs. Sudbury Wolves", venue: "Meridian Centre", city: "St. Catharines, ON", kind: "Single game", tone: "feature", ini: "NI", photo: "/cases/icedogs.jpg" }],
-  [42, { ...NMSU, title: "Soccer vs. Grand Canyon", venue: "NMSU Soccer Field", kind: "General admission", crest: "/teams/grand-canyon.png" }],
+  [4, { title: "Des Moines Buccaneers vs. Cedar Rapids Roughriders", venue: "MidAmerican Energy Company RecPlex", city: "West Des Moines, IA", kind: "Single game", tone: "navy", ini: "DM", photo: "/cases/buccaneers.jpg" }],
+  [11, { title: "North Iowa Bulls vs. Minnesota Vulcans", venue: "Mason City Arena", city: "Mason City, IA", kind: "Single game", tone: "navy", ini: "NB", photo: MASON_CITY }],
+  [30, { title: "Niagara IceDogs vs Brantford Bulldogs", venue: "Meridian Centre", city: "St. Catharines, ON", kind: "Single game", tone: "feature", ini: "NI", photo: "/cases/icedogs.jpg" }],
+  [42, { ...NMSU, title: "Soccer vs. Grand Canyon", venue: "NMSU Soccer Field", kind: "General admission", photo: "/venues/nmsu-soccer-field.webp", crest: "/teams/grand-canyon.png" }],
   [44, { ...FOOTBALL, title: "Aggies vs. Mercyhurst", poster: "/matchups/sm/nmsu-vs-mercyhurst.webp", art: "/teams/mercyhurst-card.png", crest: "/teams/mercyhurst.png" }],
   [65, { ...FOOTBALL, title: "Aggies vs. New Mexico", time: "3:30 PM", poster: "/matchups/sm/nmsu-vs-new-mexico.webp", art: "/teams/new-mexico-lobos-card.png", crest: "/teams/new-mexico-lobos.png" }],
   [70, { ...FOOTBALL, title: "Aggies vs. Western Kentucky", time: "8:00 PM", poster: "/matchups/sm/nmsu-vs-wku.webp", art: "/teams/wku-hilltoppers-card.png", crest: "/teams/wku-hilltoppers.png" }],
   [97, { ...FOOTBALL, title: "Aggies vs. Jax State", time: "8:00 PM", poster: "/matchups/nmsu-vs-jax-state.png", art: "/teams/jax-state-card.png", crest: "/teams/jax-state.png" }],
   [107, { ...FOOTBALL, title: "Aggies vs. Liberty", time: "5:00 PM", poster: "/matchups/nmsu-vs-liberty.png", art: "/teams/liberty-flames-card.png", crest: "/teams/liberty-flames.png" }],
   [121, { ...FOOTBALL, title: "Aggies vs. Delaware", time: "3:00 PM", poster: "/matchups/nmsu-vs-delaware.png", art: "/teams/delaware-blue-hens-card.png", crest: "/teams/delaware-blue-hens.png" }],
-  [88, { title: "Harvest Nights: Autumn Tasting", venue: "Riverfront Pavilion", city: "Boise, ID", kind: "General admission", tone: "card", ini: "HN" }],
-  [112, { ...NMSU, title: "Men's Basketball vs. UTEP", venue: "Pan American Center", kind: "Single game", crest: "/teams/utep-miners.png" }],
+  [88, { title: "Houston Bulls vs. Shreveport Mudbugs", venue: "Deep South Ice & Sports Complex", city: "Richmond, TX", kind: "Single game", tone: "seat", ini: "HB", photo: DEEP_SOUTH }],
+  [112, { ...NMSU, title: "Men's Basketball vs. UTEP", venue: "Pan American Center", kind: "Single game", photo: "/venues/pan-american-center.png", crest: "/teams/utep-miners.png" }],
 ];
 /* Past events are the teams and places whose games have already been played by the demo's today. */
 const PAST_KINDS: More[] = [
-  { title: "Mesa Ridge Rockets vs. Rocky Mountain", venue: "Ridgeline Park", city: "Mesa Ridge, UT", kind: "Single game", tone: "navy", ini: "MR", photo: "/cases/buccaneers.jpg" },
-  { title: "Niagara IceDogs vs. Erie Otters", venue: "Meridian Centre", city: "St. Catharines, ON", kind: "Single game", tone: "feature", ini: "NI", photo: "/cases/icedogs.jpg" },
-  { title: "Summer Nights Live: The Wharf Sessions", venue: "The Wharf Amphitheater", city: "Long Beach, CA", kind: "General admission", tone: "seat", ini: "SN" },
-  { title: "Harvest Nights: Spring Tasting", venue: "Riverfront Pavilion", city: "Boise, ID", kind: "General admission", tone: "card", ini: "HN" },
+  { title: "Des Moines Buccaneers vs. Cedar Rapids Roughriders", venue: "MidAmerican Energy Company RecPlex", city: "West Des Moines, IA", kind: "Single game", tone: "navy", ini: "DM", photo: "/cases/buccaneers.jpg" },
+  { title: "Niagara IceDogs vs North Bay Battalion", venue: "Meridian Centre", city: "St. Catharines, ON", kind: "Single game", tone: "feature", ini: "NI", photo: "/cases/icedogs.jpg" },
+  { title: "Houston Bulls vs. Shreveport Mudbugs", venue: "Deep South Ice & Sports Complex", city: "Richmond, TX", kind: "Single game", tone: "seat", ini: "HB", photo: DEEP_SOUTH },
+  { title: "North Iowa Bulls vs. Willmar WarHawks", venue: "Mason City Arena", city: "Mason City, IA", kind: "Single game", tone: "navy", ini: "NB", photo: MASON_CITY },
   { ...FOOTBALL, title: "Aggies vs. Sam Houston", crest: "/teams/mercyhurst.png" },
 ];
 const MORE_PAST = [-4, -9, -15, -23, -31, -38, -47, -55, -64, -90, -112, -140, -171, -204];
@@ -161,17 +172,17 @@ export type Transfer = { /** the team this belongs to (shown in that team's acco
   fail?: "claimed" | "tech" };
 
 export const SENT_DEFAULT: Transfer[] = [
-  { id: "s4", team: "nm-state", to: "d.salas@gmail.com", title: "Aggies vs. Mercyhurst", seat: "Sec 112 · Row 18 · Seat 8", on: "Jul 30, 2026", status: "claimed" },
-  { id: "s1", to: "m.ortega@gmail.com", title: "Niagara IceDogs vs. Erie Otters", seat: "Sec 109 · Row A · Seat 11", on: "Jul 31, 2026", status: "pending" },
-  { id: "s3", to: "late.claimer@gmail.com", title: "Neon Vibes — 2026 Summer Series", seat: "GA Pit · Seat 1", on: "Jul 20, 2026", status: "pending", fail: "claimed" },
-  { id: "s2", to: "rach.venneri@gmail.com", title: "Harvest Nights Food & Wine", seat: "General admission · Seat 2", on: "May 09, 2026", status: "claimed" },
+  { id: "s4", team: "nm-state", to: "d.salas@gmail.com", title: "Aggies vs. Mercyhurst", seat: "Sec 112 · Row 18 · Seat 8", on: onLong(7), status: "claimed" },
+  { id: "s1", to: "m.ortega@gmail.com", title: "Niagara IceDogs vs North Bay Battalion", seat: "Sec 109 · Row A · Seat 11", on: onLong(8), status: "pending" },
+  { id: "s3", to: "late.claimer@gmail.com", title: "Houston Bulls vs. Shreveport Mudbugs", seat: "Sec 102 · Row H · Seat 7", on: onLong(-3), status: "pending", fail: "claimed" },
+  { id: "s2", to: "rach.venneri@gmail.com", title: "Des Moines Buccaneers vs. Cedar Rapids Roughriders", seat: "Sec 104 · Row C · Seat 6", on: onLong(-75), status: "claimed" },
 ];
 export const RECEIVED: Transfer[] = [
-  { id: "r2", from: "sam.okafor@gmail.com", title: "Mesa Ridge Rockets vs. Rocky Mountain", seat: "Sec B · Row D · Seats 5–6", on: "Today", status: "pending", behalf: "the Okafor family" },
+  { id: "r2", from: "sam.okafor@gmail.com", title: "North Iowa Bulls vs. Minnesota Vulcans", seat: "Sec 113 · Row F · Seats 5–6", on: "Today", status: "pending", behalf: "the Okafor family" },
   { id: "r4", team: "nm-state", from: "alex.m@gmail.com", title: "Aggie Football Season Seats", seat: "6 games · Sec 112 · Row 18 · Seats 7–8", on: "Today", status: "pending", kind: "package" },
   { id: "r5", team: "nm-state", from: "member.services@aggieclub.org", title: "Aggie Club Access Pass", seat: "3 games · Club entry", on: "Yesterday", status: "pending", kind: "pass", behalf: "Aggie Club" },
   { id: "r3", team: "nm-state", from: "priya.n@gmail.com", title: "Aggies vs. Western Kentucky", seat: "Sec 120 · Row 9 · Seat 14", on: "Yesterday", status: "pending", fail: "claimed" },
-  { id: "r1", from: "dad@reyesfamily.com", title: "Neon Vibes — 2026 Summer Series", seat: "GA Pit · Seat 2", on: "Jun 08, 2026", status: "claimed" },
+  { id: "r1", from: "dad@reyesfamily.com", title: "Houston Bulls vs. Shreveport Mudbugs", seat: "Sec 102 · Row H · Seat 8", on: onLong(-45), status: "claimed" },
 ];
 
 export const BUYER_EMAIL = "jordan.reyes@gmail.com";
@@ -199,19 +210,19 @@ export const PACKAGES: WalletPackage[] = [
   {
     id: "season", team: "nm-state", name: "Aggie Football Season Seats", venue: "Aggie Memorial Stadium", season: "2026 season", tone: "feature", initials: "AF",
     games: [
-      { id: "g2", title: "vs. Mercyhurst", date: "Sat, Sep 05", seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
-      { id: "g3", title: "vs. New Mexico", date: "Sat, Sep 26", seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
-      { id: "g4", title: "vs. Western Kentucky", date: "Thu, Oct 01", seat: "Sec 112 · Row 18 · Seats 7–8", state: "transferred", to: "d.salas@gmail.com" },
-      { id: "g5", title: "vs. Jax State", date: "Wed, Oct 28", seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
-      { id: "g6", title: "vs. Liberty", date: "Sat, Nov 07", seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
-      { id: "g7", title: "vs. Delaware", date: "Sat, Nov 21", seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
+      { id: "g2", title: "vs. Mercyhurst", date: wd(44), seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
+      { id: "g3", title: "vs. New Mexico", date: wd(65), seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
+      { id: "g4", title: "vs. Western Kentucky", date: wd(70), seat: "Sec 112 · Row 18 · Seats 7–8", state: "transferred", to: "d.salas@gmail.com" },
+      { id: "g5", title: "vs. Jax State", date: wd(97), seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
+      { id: "g6", title: "vs. Liberty", date: wd(107), seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
+      { id: "g7", title: "vs. Delaware", date: wd(121), seat: "Sec 112 · Row 18 · Seats 7–8", state: "upcoming" },
     ],
   },
   {
-    id: "partial", name: "Rockets Weekend Pack", venue: "Ridgeline Park", season: "Summer 2026", tone: "navy", initials: "RP", transferred: true,
+    id: "partial", name: "Houston Bulls Weekend Pack", venue: "Deep South Ice & Sports Complex", season: "2026–27 season", tone: "seat", initials: "HB", transferred: true,
     games: [
-      { id: "p1", title: "vs. Rocky Mountain", date: "Fri, Aug 21", seat: "Sec A · Row F · Seats 6–7", state: "transferred" },
-      { id: "p2", title: "vs. Idaho Falls", date: "Fri, Aug 28", seat: "Sec A · Row F · Seats 6–7", state: "transferred" },
+      { id: "p1", title: "vs. Shreveport Mudbugs", date: wd(29), seat: "Sec 102 · Row H · Seats 7–8", state: "transferred" },
+      { id: "p2", title: "vs. Shreveport Mudbugs", date: wd(36), seat: "Sec 102 · Row H · Seats 7–8", state: "transferred" },
     ],
   },
 ];
@@ -220,15 +231,15 @@ export const FLEX_PACKS: WalletFlex[] = [
   {
     id: "pick4", team: "nm-state", name: "Aggie Pick-4 Flex Pack", blurb: "Redeem any four home games", venue: "Aggie Memorial Stadium",
     vouchers: [
-      { id: "v1", label: "Voucher 1", redeemed: "Sat, Sep 05 · vs. Sam Houston" },
-      { id: "v2", label: "Voucher 2", redeemed: "Sat, Sep 26 · vs. Tarleton" },
+      { id: "v1", label: "Voucher 1", redeemed: `${wd(-30)} · vs. Sam Houston` },
+      { id: "v2", label: "Voucher 2", redeemed: `${wd(-9)} · vs. Tarleton` },
       { id: "v3", label: "Voucher 3", code: "482913" },
       { id: "v4", label: "Voucher 4", code: "239487" },
     ],
   },
-  { id: "pick2", name: "Rockets Pick-2 Flex Pack", blurb: "Redeem any two weeknight games", venue: "Ridgeline Park", vouchers: [
-    { id: "w1", label: "Voucher 1", redeemed: "Tue, Jun 16 · vs. Missoula" },
-    { id: "w2", label: "Voucher 2", redeemed: "Tue, Jul 07 · vs. Great Falls" },
+  { id: "pick2", name: "IceDogs Pick-2 Flex Pack", blurb: "Redeem any two weeknight games", venue: "Meridian Centre", vouchers: [
+    { id: "w1", label: "Voucher 1", redeemed: `${wd(-37)} · vs Brantford Bulldogs` },
+    { id: "w2", label: "Voucher 2", redeemed: `${wd(-16)} · vs North Bay Battalion` },
   ] },
 ];
 
@@ -236,14 +247,14 @@ export const ACCESS_PASSES: WalletPassCard[] = [
   {
     id: "club", team: "nm-state", name: "Aggie Club Access Pass", season: "2026 season", status: "active", bg: "#5c0025", fg: "#ffffff", code: "BT-PASS-AGCLUB-7741", cover: "/nmstate/aggie-country-pass.png",
     games: [
-      { id: "a1", title: "vs. Sam Houston", date: "Sat, Sep 05", seat: "Club entry", state: "attended" },
-      { id: "a2", title: "vs. Texas State", date: "Sat, Oct 10", seat: "Club entry", state: "upcoming" },
-      { id: "a3", title: "vs. UTEP", date: "Sat, Oct 24", seat: "Club entry", state: "upcoming" },
+      { id: "a1", title: "vs. Sam Houston", date: wd(-20), seat: "Club entry", state: "attended" },
+      { id: "a2", title: "vs. Texas State", date: wd(79), seat: "Club entry", state: "upcoming" },
+      { id: "a3", title: "vs. UTEP", date: wd(93), seat: "Club entry", state: "upcoming" },
     ],
   },
   {
     id: "lot", name: "Tailgate Lot Pass", season: "2026 season", status: "transferred", bg: "#1b2a41", fg: "#ffffff", code: "BT-PASS-LOT-2210",
-    games: [{ id: "l1", title: "vs. Texas State", date: "Sat, Oct 10", seat: "Lot C", state: "transferred" }],
+    games: [{ id: "l1", title: "vs. Texas State", date: wd(79), seat: "Lot C", state: "transferred" }],
   },
 ];
 
@@ -252,9 +263,9 @@ export type WalletListing = {
   on: string; soldTo?: string; payout?: number;
 };
 export const LISTINGS_DEFAULT: WalletListing[] = [
-  { id: "l1", title: "Niagara IceDogs vs. Erie Otters", seat: "Sec 109 · Row A · Seat 11", qty: 1, price: 42, status: "active", on: "Jul 31" },
-  { id: "l2", title: "Neon Vibes — 2026 Summer Series", seat: "GA Pit · Seat 2", qty: 1, price: 95, status: "sold", on: "Jul 12", soldTo: "t***@gmail.com", payout: 85.5 },
-  { id: "l3", title: "Harvest Nights Food & Wine", seat: "General admission · Seat 1", qty: 1, price: 60, status: "expired", on: "May 16" },
+  { id: "l1", title: "Niagara IceDogs vs North Bay Battalion", seat: "Sec 109 · Row A · Seat 11", qty: 1, price: 42, status: "active", on: onShort(8) },
+  { id: "l2", title: "Houston Bulls vs. Shreveport Mudbugs", seat: "Sec 102 · Row H · Seat 8", qty: 1, price: 95, status: "sold", on: onShort(-11), soldTo: "t***@gmail.com", payout: 85.5 },
+  { id: "l3", title: "Des Moines Buccaneers vs. Cedar Rapids Roughriders", seat: "Sec 104 · Row C · Seat 5", qty: 1, price: 60, status: "expired", on: onShort(-68) },
 ];
 
 /** Every demo outcome is logged here and to the console: window.__walletDemo.log */
@@ -275,7 +286,7 @@ export const imageFor = (t: string) => {
   if (s.includes("icedogs") || s.includes("niagara")) return "/cases/icedogs.jpg";
   return null;
 };
-export const thumbOf = (e: WalletEvent) => e.art ?? (e.live ? e.photo ?? imageFor(e.title) : imageFor(e.title)) ?? undefined;
+export const thumbOf = (e: WalletEvent) => e.art ?? (e.live ? e.photo ?? imageFor(e.title) : imageFor(e.title)) ?? e.photo ?? undefined; /* a sample event with no matchup art still shows its own photo */
 /** the calendar day of an event: a real one carries it, a sample one counts from the sample "today" */
 export const dayFor = (e: WalletEvent) => (e.dayIso ? new Date(e.dayIso) : dayOf(e.inDays));
 

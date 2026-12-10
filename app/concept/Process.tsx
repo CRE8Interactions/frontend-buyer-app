@@ -8,7 +8,7 @@ import { docTop, stableVh } from "./viewport";
    field of specks at 1.4x. Each milestone ignites (class `on`, plain CSS transitions) when the puck gets to it.
    Where scroll-linked animations exist the pan itself is native CSS (see styles.ts); otherwise this component writes
    the same transforms. Under prefers-reduced-motion the stage becomes a normal swipeable row, all milestones lit. */
-const THRESH = [0.16, 0.5, 0.84]; // pan progress (0 to 1) at which each milestone lights, a little before the puck arrives
+const thresh = (i: number, n: number) => (i + 1) / n - 0.17; // pan progress (0 to 1) at which each milestone lights, a little before the puck arrives
 
 const ITEMS = [
   { label: "Events", icon: "M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" },
@@ -21,21 +21,28 @@ const Icon = ({ d, w = 2 }: { d: string; w?: number }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 
-function Setup() {
+function Setup({ items = ITEMS, label = "Your setup" }: { items?: { label: string; icon: string }[]; label?: string }) {
   return (
     <div className="tl-mv">
       <div className="tl-col tl-from">
-        <em>Your setup</em>
-        {ITEMS.map((it, k) => <span key={it.label} className="tl-it" style={{ ["--k" as string]: k }}><Icon d={it.icon} />{it.label}</span>)}
+        <em>{label}</em>
+        {items.map((it, k) => <span key={it.label} className="tl-it" style={{ ["--k" as string]: k }}><Icon d={it.icon} />{it.label}</span>)}
       </div>
       <svg className="tl-ar" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
       <div className="tl-col tl-to">
         <em>blocktickets</em>
-        {ITEMS.map((it, k) => <span key={it.label} className="tl-it" style={{ ["--k" as string]: k }}><Icon d={it.icon} />{it.label}</span>)}
+        {items.map((it, k) => <span key={it.label} className="tl-it" style={{ ["--k" as string]: k }}><Icon d={it.icon} />{it.label}</span>)}
       </div>
     </div>
   );
 }
+
+const LINK = "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7";
+const TOOLS = [
+  { label: "Salesforce", icon: LINK }, { label: "HubSpot", icon: LINK }, { label: "Mailchimp", icon: LINK },
+  { label: "Open API", icon: "M16 18l6-6-6-6M8 6l-6 6 6 6" },
+];
+const Connect = () => <Setup items={TOOLS} label="Your tools" />;
 
 function Call() {
   return (
@@ -79,7 +86,7 @@ function Live() {
   );
 }
 
-const SCENES = [Setup, Call, Live];
+const SCENES = [Setup, Connect, Call, Live];
 const cl = (x: number) => Math.min(1, Math.max(0, x));
 
 export default function Process({ steps }: { steps: { k: string; t: string; d: string }[] }) {
@@ -115,7 +122,7 @@ export default function Process({ steps }: { steps: { k: string; t: string; d: s
       /* snap points: the track start, each milestone arriving at the puck, and the track end, so the page can always scroll on past the timeline.
          Snapping is firm (mandatory) only while the screen's middle line is inside the track. */
       const html = document.documentElement;
-      const snaps = [0, 1, 2, 3, 4].map(() => { const n = document.createElement("i"); n.className = "tl-sn"; n.setAttribute("aria-hidden", "true"); el.appendChild(n); return n; });
+      const snaps = Array.from({ length: ms.length + 2 }).map(() => { const n = document.createElement("i"); n.className = "tl-sn"; n.setAttribute("aria-hidden", "true"); el.appendChild(n); return n; });
       const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) html.dataset.snap = "on"; else delete html.dataset.snap; }, { rootMargin: "-50% 0px -50% 0px" });
       io.observe(el);
       const placeSnaps = () => {
@@ -142,8 +149,8 @@ export default function Process({ steps }: { steps: { k: string; t: string; d: s
         }
         ms.forEach((m, i) => {
           const lit = m.classList.contains("on");
-          if (!lit && pp >= THRESH[i]) m.classList.add("on");
-          else if (lit && pp < THRESH[i] - 0.06) m.classList.remove("on");
+          if (!lit && pp >= thresh(i, ms.length)) m.classList.add("on");
+          else if (lit && pp < thresh(i, ms.length) - 0.06) m.classList.remove("on");
         });
       }
       const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
@@ -167,17 +174,17 @@ export default function Process({ steps }: { steps: { k: string; t: string; d: s
   }, []);
 
   return (
-    <div className="tl" ref={track}>
+    <div className="tl" ref={track} style={{ ["--n" as string]: steps.length }}>
       <div className="tl-stick">
         <div className="tl-slow" aria-hidden="true">
-          {[1, 2, 3].map((m) => <span key={m} className="tl-num" style={{ ["--m" as string]: m }}>{`0${m}`}</span>)}
+          {steps.map((_, k) => <span key={k} className="tl-num" style={{ ["--m" as string]: k + 1 }}>{`0${k + 1}`}</span>)}
         </div>
         <div className="tl-world">
           <i className="tl-line" aria-hidden="true" />
           <i className="tl-fill" aria-hidden="true" />
           <div className="tl-in">
             <b>How onboarding works</b>
-            <span>From your first export to your first on-sale, with our team beside you.</span>
+            <span>From your first export to every on-sale after, with our team beside you.</span>
           </div>
           <div className="tl-hint" aria-hidden="true">
             Keep scrolling

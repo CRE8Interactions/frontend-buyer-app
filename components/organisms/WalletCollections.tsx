@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { useShowCode } from "@/lib/useShowCode";
 import { motion, useReducedMotion } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { ArrowBendUpRight, ArrowLeft, CaretRight, Check, Package, QrCode, Ticket, PaperPlaneTilt, Lightning, IdentificationCard } from "@phosphor-icons/react";
@@ -210,6 +211,7 @@ export function PackageDetail({ pkg, onBack, onTransfer, onOpenGame, onSendGame 
     The next game is filled, games ahead are numbered outlines, attended ones fade, and a game you sent on steps off to the side with who has it.
     Each game still yours has its own "Show code". A long season shows eight from the next one on, the rest behind a button. */
 function SeasonOverview({ games: all, unit = "games", action, onOpen, onSend }: { games: WalletGame[]; unit?: string; action?: React.ReactNode; /** open a game's own ticket; without it a game has no button */ onOpen?: (g: WalletGame) => void; /** send one game on; without it a game has no Send */ onSend?: (g: WalletGame) => void }) {
+  const showCode = useShowCode();
   const ahead = all.filter((g) => g.state === "upcoming");
   const sentN = all.filter((g) => g.state === "transferred").length;
   const doneN = all.filter((g) => g.state === "attended").length;
@@ -270,7 +272,7 @@ function SeasonOverview({ games: all, unit = "games", action, onOpen, onSend }: 
                 {(onOpen || onSend) && g.state === "upcoming" && (
                   <div className="flex shrink-0 items-center gap-2 self-center max-sm:basis-full max-sm:pl-12">
                     {onSend && <Button size="md" variant="tertiary" onClick={() => onSend(g)}><PaperPlaneTilt weight="bold" />Transfer</Button>}
-                    {onOpen && <Button size="md" variant={next ? "primary" : "secondary"} onClick={() => onOpen(g)}><QrCode weight="bold" />Show code</Button>}
+                    {onOpen && <Button size="md" variant={next ? "primary" : "secondary"} onClick={() => onOpen(g)}><QrCode weight="bold" />{showCode ? "Show code" : "View ticket"}</Button>}
                   </div>
                 )}
               </li>
@@ -288,6 +290,7 @@ const voucherCode = (packId: string, v: { id: string; code?: string }) => v.code
 
 /** One voucher, as a row: its number, its code, and the two things to do with it. A used one says where it went. */
 function Voucher({ n, code, redeemed, first, onCode }: { n: number; code: string; redeemed?: string; first?: boolean; onCode: () => void }) {
+  const showCode = useShowCode();
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
       <span aria-hidden className={cn("flex size-11 shrink-0 items-center justify-center rounded-full text-[18px] font-semibold tabular-nums", redeemed ? "bg-foreground/8 text-ink2" : "bg-secondary")}>{n}</span>
@@ -296,7 +299,7 @@ function Voucher({ n, code, redeemed, first, onCode }: { n: number; code: string
         <p className={cn("mt-0.5 text-[15px] leading-snug", redeemed ? "text-ink2" : "text-foreground/70")}>{redeemed ? `Redeemed · ${redeemed}` : `Voucher ${n} · redeemed at the box office`}</p>
       </div>
       {redeemed ? <Check weight="bold" aria-label="Redeemed" className="size-5 shrink-0 text-ink2" /> : (
-        <Button size="md" variant={first ? "primary" : "secondary"} onClick={onCode}><QrCode weight="bold" />Show code</Button>
+        <Button size="md" variant={first ? "primary" : "secondary"} onClick={onCode}><QrCode weight="bold" />{showCode ? "Show code" : "View ticket"}</Button>
       )}
     </li>
   );

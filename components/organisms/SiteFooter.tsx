@@ -44,7 +44,7 @@ export default function SiteFooter() {
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 16, minWidth: 240 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={LOCKUP} alt="blocktickets" style={{ height: 20, width: "auto", display: "block" }} />
-          <div style={{ fontSize: "clamp(30px, 4.4vw, 44px)", fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.08, color: "#fff", maxWidth: 420 }}>Build Bigger.<br />Block by Block.</div>
+          <div style={{ fontSize: "clamp(30px, 4.4vw, 44px)", fontWeight: 600, letterSpacing: "-0.03em", lineHeight: 1.08, color: "#fff", maxWidth: 420 }}>Built for today’s fan.<br />Ready for tomorrow’s.</div>
         </div>
         <div style={{ display: "flex", gap: 56, flexWrap: "wrap", fontSize: 14, fontWeight: 500 }}>
           {FOOT_COLS.map((col) => (

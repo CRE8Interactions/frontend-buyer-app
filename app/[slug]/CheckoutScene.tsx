@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { secPair } from "@/lib/secName";
 import { motion, useReducedMotion } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { ArrowLeft, Lock } from "@phosphor-icons/react";
@@ -184,7 +185,7 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
                   {lead?.seat?.venueSlug ? <SeatPeek venueSlug={lead.seat.venueSlug} section={lead.seat.section} row={lead.seat.row} seats={lead.seat.seats} /> : null}
                   {seatLines.map((l, n) => {
                     const s = l.seat!;
-                    const cells = ([["Section", s.section], ["Row", s.row], [s.count === 1 ? "Seat" : "Seats", s.seats]] as [string, string][]).filter(([, v]) => v); // general admission has no row or seats: only the section is shown
+                    const cells = ([secPair(s.section), ["Row", s.row], [s.count === 1 ? "Seat" : "Seats", s.seats]] as [string, string][]).filter(([, v]) => v); // general admission has no row or seats: only the section is shown
                     const chars = s.section.length + s.row.length + s.seats.length;
                     const size = chars <= 7 ? "text-[clamp(64px,9.5vw,140px)]" : chars <= 11 ? "text-[clamp(48px,6.6vw,96px)]" : "text-[clamp(34px,4.8vw,68px)]";
                     return (

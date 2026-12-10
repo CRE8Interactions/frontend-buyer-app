@@ -1,6 +1,7 @@
 "use client";
 
 import { snapOf } from "@/lib/demo/href";
+import { secName } from "@/lib/secName";
 import { useEffect, useMemo, useState } from "react";
 import { takeSeasonPrefetch } from "./seasonPrefetch";
 import { getEventByShortCode, getSeatmapByShortCode, getTicketGroups } from "@/lib/api";
@@ -23,7 +24,7 @@ export const offerTitle = (s: string) => defaultOffers.has(s.trim()) ? "Standard
 
 /** "Sec FF · Row 4 · Seat 12" for a seat picked on the map */
 export const seatLabel = (g: TicketGroup) =>
-  g.GA ? `${g.sectionName || "General admission"}${g.quantity ? ` × ${g.quantity}` : ""}` : `Sec ${g.sectionName || g.sectionNumber} · Row ${g.rowName || g.rowNumber} · Seat ${g.seatNumber}`;
+  g.GA ? `${g.sectionName ? secName(String(g.sectionName)) : "General admission"}${g.quantity ? ` × ${g.quantity}` : ""}` : `${secName(String(g.sectionName || g.sectionNumber))} · Row ${g.rowName || g.rowNumber} · Seat ${g.seatNumber}`;
 
 type Loaded = { key: string; map: Record<string, unknown>; groups: TicketGroup[]; event: Record<string, unknown> };
 let cache: Loaded | null = null;

@@ -7,6 +7,7 @@
  */
 
 import { motion, useReducedMotion } from "framer-motion";
+import { useShowCode } from "@/lib/useShowCode";
 import { ArrowsOutSimple, CaretRight, type Icon } from "@phosphor-icons/react";
 import { Status } from "@/components/ui/status";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ export default function WalletNav({
   items: NavItem[]; active: string; onChange: (id: string) => void; next?: WalletEvent; onGate: () => void;
 }) {
   const reduce = useReducedMotion();
+  const showCode = useShowCode();
   const spring = reduce ? { duration: 0 } : SPRING;
   const tonight = next?.inDays === 0;
 
@@ -70,7 +72,7 @@ export default function WalletNav({
             <span className="text-[17px] font-semibold leading-snug tracking-[-0.01em]">{next.title}</span>
             <span className="flex items-center justify-between text-[13px] text-white/70">
               {tonight ? `Doors ${next.doors}` : next.date}
-              <span className="flex items-center gap-1 font-medium text-white">Open code <CaretRight weight="bold" className="size-3.5 transition-transform duration-200 ease-[var(--e-out)] group-hover:translate-x-0.5" /></span>
+              <span className="flex items-center gap-1 font-medium text-white">{showCode ? "Open code" : "View ticket"} <CaretRight weight="bold" className="size-3.5 transition-transform duration-200 ease-[var(--e-out)] group-hover:translate-x-0.5" /></span>
             </span>
           </button>
         )}

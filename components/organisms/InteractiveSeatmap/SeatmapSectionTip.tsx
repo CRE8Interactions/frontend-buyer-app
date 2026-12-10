@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { secName } from "@/lib/secName";
 import FloatingCard from "./FloatingCard";
 import { money } from "@/lib/money";
 import useSeatmapStore from "@/stores/seatmapStore";
@@ -28,10 +29,10 @@ export default function SeatmapSectionTip({ target, preview }: { target: Section
       if (g && typeof g.price === "number") prices.push(g.price);
     }
     const name = String(sec.sectionNumber ?? target.sectionId);
-    /* a code like MAROON_PARTY_DECK reads as words: underscores become spaces and a name shouted in capitals is set in sentence case */
+    /* a code like MAROON_PARTY_DECK reads as words: underscores become spaces and a name shouted in capitals is set in sentence case; then the one section-naming rule (lib/secName.ts) */
     const words = name.replace(/_/g, " ").trim();
     const nice = words.length > 3 && words === words.toUpperCase() ? words.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : words;
-    const label = /^\d+$|^[A-Z]{1,3}$/i.test(name) ? `Sec ${name}` : nice;
+    const label = secName(nice);
     const key = name;
     const lo = prices.length ? Math.min(...prices) : null;
     return { label, key, from: lo, fixed: prices.length > 0 && Math.max(...prices) === lo, left: prices.length };

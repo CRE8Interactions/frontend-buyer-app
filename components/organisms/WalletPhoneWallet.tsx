@@ -10,7 +10,8 @@ import { useState } from "react";
 import { Wallet as WalletIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { usePhoneKinds, type PhoneKind } from "@/hooks/usePhoneKinds";
+import type { PhoneKind } from "@/hooks/usePhoneKinds";
+import { useWalletKinds } from "@/lib/useShowCode";
 import { demoLog } from "@/lib/walletDemo";
 
 const NAME: Record<PhoneKind, string> = { apple: "Apple Wallet", google: "Google Wallet" };
@@ -18,7 +19,7 @@ const NAME: Record<PhoneKind, string> = { apple: "Apple Wallet", google: "Google
 export default function PhoneWalletButtons({
   count = 1, label, className,
 }: { count?: number; label?: string; className?: string }) {
-  const { kinds } = usePhoneKinds();
+  const kinds = useWalletKinds();
   const [busy, setBusy] = useState<PhoneKind | null>(null);
   const [error, setError] = useState<string | null>(null);
 

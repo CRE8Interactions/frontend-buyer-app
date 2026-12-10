@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { secName } from "@/lib/secName";
 import { useRouter, useSearchParams } from "next/navigation";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 import {
@@ -696,7 +697,7 @@ function CheckoutPage() {
         e.n += 1; e.amount += price; ga.set(k, e);
       } else seated.push({ ...(t as object), price } as unknown as TicketGroup);
     }
-    for (const g of groupSeats(seated)) out.push({ key: g.key, seat: { section: g.section, row: g.row, seats: g.seats, count: g.count, venueSlug }, title: `Sec ${g.section} · Row ${g.row}`, note: `${g.count} ${g.count === 1 ? "seat" : "seats"} × ${money(g.price)}`, amount: g.price * g.count });
+    for (const g of groupSeats(seated)) out.push({ key: g.key, seat: { section: g.section, row: g.row, seats: g.seats, count: g.count, venueSlug }, title: `${secName(g.section)} · Row ${g.row}`, note: `${g.count} ${g.count === 1 ? "seat" : "seats"} × ${money(g.price)}`, amount: g.price * g.count });
     for (const [k, e] of ga) out.push({ key: `ga-${k}`, title: k, note: `${e.n} ${e.n === 1 ? "ticket" : "tickets"} × ${money(e.amount / e.n)}`, amount: e.amount });
     if (!out.length) out.push({ key: "order", title: eventTitle, note: when || "", amount: Number(cart.total || 0) });
     return out;

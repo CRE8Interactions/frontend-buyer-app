@@ -15,7 +15,7 @@
     },
     "venue": {
       "name": "venue.json",
-      "sha256": "09c04a20bb30147a28f7e2f82d2c48882ff39eaa2ee0a49c527fde838252d586"
+      "sha256": "c3079bac915633e1f41b62959a69a7e12742387a1d57f080b90136a52ac8f354"
     },
     "pack": {
       "name": "venue-map.pack.json",
