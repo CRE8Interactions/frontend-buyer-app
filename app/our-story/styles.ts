@@ -275,10 +275,13 @@ export const OS_CSS = `
 .os-prog i{height:3px;border-radius:2px;background:rgb(255 255 255 / .16);transition:background-color .35s var(--ease)}
 .os-prog i.on{background:var(--green)}
 .os-steps{padding:0 24px 16svh}
-.os-step{align-content:start;justify-items:start;gap:14px;min-height:60svh;padding:26px 0 0;opacity:.26}
+.os-step{align-content:start;justify-items:start;gap:14px;min-height:60svh;padding:26px 0 0;opacity:.26;scroll-snap-align:start;scroll-snap-stop:always;scroll-margin-top:calc(min(50svh,480px) + 8px)}
+/* the sticky picture covers the top half on a phone, so a step stops with its top just under the picture, not at the middle of the screen (where it sat behind the picture) */
 .os-opening{min-height:64svh;padding-top:18px;gap:14px}
 .os-h1{font-size:clamp(33px,9.4vw,46px);line-height:1.03}
-.os-h2{max-width:none;font-size:clamp(32px,9vw,44px);line-height:1.05;letter-spacing:-.034em}
+.os-h2{max-width:none;font-size:clamp(28px,8vw,40px);line-height:1.05;letter-spacing:-.034em}
+/* the gap step is too much under the pinned picture on a phone (4-line headline, two paragraphs, a hint): keep the headline and the first sentence, whose words stay tappable */
+.os-m-hide{display:none}
 .os-lede{max-width:none;font-size:18px;line-height:1.45}
 .os-opening .os-lede{font-size:17px;line-height:1.42}
 .os-sub{max-width:none;font-size:16px;line-height:1.5}

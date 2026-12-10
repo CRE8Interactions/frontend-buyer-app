@@ -368,8 +368,11 @@ export default function Story() {
             <h1 className="os-h1"><span>Sports organizations deserved</span>{" "}<span><em className="os-mark">a better option</em><i className="os-stop" aria-hidden="true" /></span></h1>
             <p className="os-lede">We started blocktickets for teams caught between expensive enterprise platforms and budget tools they’d outgrown.</p>
             <div className="os-actions">
-              <Button href="/sell-with-us" size="lg"><span className="os-bt-l">Book a discovery call</span><span className="os-bt-s">Book a call</span> <ArrowRight weight="bold" aria-hidden /></Button>
-              <Button href="#team" size="lg" variant="glass" data-variant="glass">Meet the team</Button>
+              {/* medium on a phone, large from 640px up (the media query matches the os-bt swap in styles.ts) */}
+              <Button href="/sell-with-us" size="md" className="sm:hidden">Book a call <ArrowRight weight="bold" aria-hidden /></Button>
+              <Button href="#team" size="md" variant="glass" data-variant="glass" className="sm:hidden">Meet the team</Button>
+              <Button href="/sell-with-us" size="lg" className="hidden sm:inline-flex"><span className="os-bt-l">Book a discovery call</span><span className="os-bt-s">Book a call</span> <ArrowRight weight="bold" aria-hidden /></Button>
+              <Button href="#team" size="lg" variant="glass" data-variant="glass" className="hidden sm:inline-flex">Meet the team</Button>
             </div>
             <span className="os-scroll" aria-hidden="true"><i /><b>Scroll</b></span>
           </article>
@@ -377,8 +380,8 @@ export default function Story() {
           <article className="os-step" id="why" data-st="2" data-sc="arena" data-chapter="The gap">
             <h2 className="os-h2">The legacy platforms <em className="os-mark">weren’t built</em> for modern sports organizations.</h2>
             <p className="os-lede">Growing organizations were forced to choose between <Hl k="e">enterprise software they couldn’t justify</Hl> and <Hl k="b">budget systems that couldn’t keep up</Hl>.</p>
-            <p className="os-sub">The <Hl k="g">gap</Hl> between those two worlds kept getting bigger.</p>
-            <p className="os-hint"><HandPointing weight="bold" aria-hidden />Hover or tap the highlighted words</p>
+            <p className="os-sub os-m-hide">The <Hl k="g">gap</Hl> between those two worlds kept getting bigger.</p>
+            <p className="os-hint os-m-hide"><HandPointing weight="bold" aria-hidden />Hover or tap the highlighted words</p>
           </article>
 
           <article className="os-step" data-st="3" data-sc="arena" data-chapter="Our platform">
