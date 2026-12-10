@@ -1,22 +1,25 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from "axios";
 import moment from "moment";
 import { getToken, isLoggedIn } from "@/lib/auth";
+import { browserApiBase } from "@/lib/browserApiBase";
 import { demoAdapter } from "@/lib/demo/adapter";
 
 /** Demo mode: serve local dummy data, never hit a backend. */
 const DEMO = process.env.NEXT_PUBLIC_DEMO === "true";
 
-/** In the browser, a hosted preview can send its calls through this app's own server (/api/proxy) instead of straight to the backend, which refuses some browser
- *  calls from addresses it does not know (CORS). The server side always calls the backend directly. Off unless NEXT_PUBLIC_API_PROXY is set. */
-/* a Vercel preview address (*.vercel.app) is never one the backend knows, so there the relay is used even if the variable was forgotten at deploy time */
-const onPreviewHost = typeof window !== "undefined" && /\.vercel\.app$/.test(window.location.hostname);
-const BASE_URL = typeof window !== "undefined" && (process.env.NEXT_PUBLIC_API_PROXY || onPreviewHost) ? process.env.NEXT_PUBLIC_API_PROXY || "/api/proxy" : process.env.NEXT_PUBLIC_API;
-
+/** In the browser, JSON POSTs (seat availability, cart, checkout) go through /api/proxy when the page origin is not on the backend CORS allow-list
+ *  (Vercel previews, localhost → remote preview API, etc.). The server always calls NEXT_PUBLIC_API directly. */
 const instance = axios.create({
-  baseURL: BASE_URL,
+  baseURL: process.env.NEXT_PUBLIC_API,
   timeout: 30000,
   withCredentials: false,
   ...(DEMO ? { adapter: demoAdapter } : {}),
+});
+
+instance.interceptors.request.use((config) => {
+  const base = browserApiBase();
+  if (base) config.baseURL = base;
+  return config;
 });
 
 /** Sign-in calls are made before there is a session, so they never carry one: a stored token (an earlier sign-in, an expired session) makes

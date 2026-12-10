@@ -1,3 +1,4 @@
+import { directApiBase, shouldServeApiProxy } from "@/lib/browserApiBase";
 import type { NextRequest } from "next/server";
 
 /* A same-origin door to the backend, for hosted previews.
@@ -9,12 +10,14 @@ import type { NextRequest } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const TARGET = () => (process.env.NEXT_PUBLIC_API || "").replace(/\/+$/, "");
+const TARGET = () => directApiBase();
 const PUBLIC_LISTS = /^(events\/on-sale|organizations\/on-sale|venues\/find-on-sale|organizations\/storefront\/[^/]+)\/?$/;
 const FORWARD = ["content-type", "authorization", "accept", "x-queue-session-id", "x-waiting-room-token", "idempotency-key"];
 
 async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  if ((!process.env.NEXT_PUBLIC_API_PROXY && !/\.vercel\.app$/.test(req.nextUrl.hostname)) || !/^https?:\/\//.test(TARGET())) return new Response("Not found", { status: 404 });
+  if (!shouldServeApiProxy(req.nextUrl.origin) || !/^https?:\/\//i.test(TARGET())) {
+    return new Response("Not found", { status: 404 });
+  }
   const { path } = await ctx.params;
   if (!path.length || path.some((s) => s === "." || s === ".." || s.includes("\\"))) return new Response("Bad request", { status: 400 });
 
