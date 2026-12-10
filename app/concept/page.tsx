@@ -21,7 +21,7 @@ import Footer from "./Footer";
 import { Ingest, Diagnose, Recommend, Protect } from "./EnginePanels";
 import { CSS } from "./styles";
 import Button from "@/components/atoms/Button";
-import { Phone } from "@phosphor-icons/react/dist/ssr";
+import { ArrowDown, Phone } from "@phosphor-icons/react/dist/ssr";
 import { FanViz, BotViz } from "./Viz";
 import ThemeScript from "@/components/atoms/ThemeScript";
 
@@ -154,11 +154,13 @@ export default function ConceptLanding() {
             <Reveal delay={120} className="n-hero-copy">
               <p>The ticketing platform built around how you work, putting leagues, teams, and venues <b>in control of their revenue, data, and fans.</b></p>
               <div className="n-row">
-                <Button href="/sell-with-us" size="lg"><Phone weight="bold" aria-hidden /> Book a discovery call</Button>
+                {/* medium on a phone, large from 640px up: two buttons, one shown per width, both shipped sizes */}
+                <Button href="/sell-with-us" size="md" className="sm:hidden"><Phone weight="bold" aria-hidden /> Book a discovery call</Button>
+                <Button href="/sell-with-us" size="lg" className="hidden sm:inline-flex"><Phone weight="bold" aria-hidden /> Book a discovery call</Button>
               </div>
             </Reveal>
           </div>
-          <a className="n-down" href="#features" aria-label="Scroll to the platform"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></a>
+          <a className="n-down" href="#features" aria-label="Scroll to the platform"><span className="sm:hidden">Discover the platform</span><span className="n-down-ring"><ArrowDown weight="regular" size={16} aria-hidden /></span></a>
         </div>
       </section>
 

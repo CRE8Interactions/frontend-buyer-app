@@ -214,11 +214,13 @@ body:has(.n){background:var(--paper)}
 .n-hero-shade{position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,.5) 0%,rgba(0,0,0,.2) 34%,rgba(0,0,0,.72) 100%),linear-gradient(to right,rgba(0,0,0,.4) 0%,rgba(0,0,0,0) 62%)}
 .n-down{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;font-weight:500;color:#fff;opacity:.8;transition:opacity .15s;white-space:nowrap}
 .n-down:hover{opacity:1}
+.n-down-ring{display:grid;place-items:center;width:38px;height:38px;margin-top:6px;border-radius:50%;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);overflow:hidden;transition:border-color .15s,background .15s}
+.n-down:hover .n-down-ring{border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.14)}
 .n-down svg{animation:n-bob 2s ease-in-out infinite}
-@keyframes n-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}
+@keyframes n-bob{0%,100%{transform:translateY(-2px)}50%{transform:translateY(3px)}}
 @media(prefers-reduced-motion:reduce){.n-down svg{animation:none}}
-.n-hero-body{position:relative;display:grid;gap:32px;align-items:end}
-@media(min-width:960px){.n-hero-body{grid-template-columns:1.7fr 1fr;gap:48px}}
+.n-hero-body{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:end}
+@media(min-width:960px){.n-hero-body{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:48px}}
 .n-chip{display:flex;width:fit-content;align-items:center;gap:6px;height:32px;margin-bottom:20px;padding:0 12px;font-size:12px;font-weight:500;color:#fff;background:rgba(255,255,255,.15);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.2);border-radius:999px}
 .n-chip svg{width:12px;height:12px}
 .n-chip{gap:10px;height:auto;padding:0;font-size:14px;background:none;border:0;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -233,11 +235,13 @@ body:has(.n){background:var(--paper)}
 /* on the photo the ghost button's hover is a white tint, not the page's solid grey (white text on light grey was unreadable) */
 .n-hero-copy a[data-slot="button"][data-variant="ghost"]{--button-bg-hover:rgb(255 255 255 / .16);--button-bg-pressed:rgb(255 255 255 / .22)}
 @media(max-width:639px){
-.n-hero-card{padding:96px 20px 84px}
+.n-hero-card{padding:96px 20px 112px}
+.n-down{bottom:10px;gap:6px}
 .n-hero-shade{background:linear-gradient(to bottom,rgba(0,0,0,.5) 0%,rgba(0,0,0,.08) 28%,rgba(0,0,0,.5) 52%,rgba(0,0,0,.9) 100%)}
 .n-hero-body{gap:22px}
 .n-chip{margin-bottom:16px;font-size:12.5px}
-.n-h1{font-size:clamp(30px,10.8vw,52px);line-height:1;text-shadow:0 2px 24px rgba(0,0,0,.45)}
+/* the longer line ("Ready for tomorrow\u2019s.") is about 9.7em wide and never wraps, so the size follows the room the card leaves (screen minus the card\u2019s 8px inset and 20px padding each side) instead of a fixed share of the screen: 10.8vw made it 392px wide in a 375px phone */
+.n-h1{font-size:min(52px,calc((100vw - 60px) / 9.9));line-height:1;text-shadow:0 2px 24px rgba(0,0,0,.45)}
 .n-h1 span:first-child{color:rgba(255,255,255,.72)}
 .n-hero-copy p{font-size:16.5px;line-height:1.5;color:rgba(255,255,255,.86);text-shadow:0 1px 14px rgba(0,0,0,.5)}
 .n-hero-copy .n-row{flex-direction:column;gap:10px;margin-top:22px}
