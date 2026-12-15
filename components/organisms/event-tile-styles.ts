@@ -12,6 +12,7 @@ export const EVENT_TILE_CSS = `@keyframes br-rise{from{opacity:0;transform:trans
 .br-tg{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));list-style:none;margin:0;padding:0}
 @media(max-width:559px){.br-tg{grid-template-columns:minmax(0,1fr)}}
 .br-tg li{animation:br-rise .55s var(--out) backwards;animation-delay:calc(var(--i) * 45ms);filter:drop-shadow(0 12px 22px rgb(0 0 0 / .16)) drop-shadow(0 1px 3px rgb(0 0 0 / .2))}
+.br-tg li[data-sold-out],.br-tg li[data-not-on-sale]{animation:none}
 .br-et{--sh:84px;--r:9px;position:relative;display:grid;grid-template-rows:minmax(0,1fr) var(--sh);aspect-ratio:3/4;border-radius:30px;background:var(--dark,#101012);color:white;isolation:isolate;transition:transform .45s var(--land);
   -webkit-mask:radial-gradient(circle var(--r) at 0 calc(100% - var(--sh)),#0000 98%,#000),radial-gradient(circle var(--r) at 100% calc(100% - var(--sh)),#0000 98%,#000);-webkit-mask-composite:source-in;
   mask:radial-gradient(circle var(--r) at 0 calc(100% - var(--sh)),#0000 98%,#000),radial-gradient(circle var(--r) at 100% calc(100% - var(--sh)),#0000 98%,#000);mask-composite:intersect}
@@ -57,6 +58,15 @@ export const EVENT_TILE_CSS = `@keyframes br-rise{from{opacity:0;transform:trans
   .br-et:hover .br-et-b::before{animation:br-holes .8s linear infinite}
 }
 .br-et:active{transform:scale(.99)}
+.br-et[data-static]{cursor:default;transition:none}
+.br-et[data-static]:active{transform:none}
+.br-et[data-static]::after{opacity:0}
+.br-et[data-static] .br-et-ph,.br-et[data-static] .br-pr b{transition:none}
+@media(hover:hover) and (pointer:fine){
+  .br-et[data-static]:hover{transform:none}
+  .br-et[data-static]:hover .br-et-ph{transform:scale(1.02)}
+  .br-et[data-static]:hover .br-et-b::before{animation:none}
+}
 
 :root[data-nt="light"] .br-tg li{filter:drop-shadow(0 12px 22px rgb(0 0 0 / .1)) drop-shadow(0 1px 3px rgb(0 0 0 / .12))}
 @media(prefers-color-scheme:light){:root:not([data-nt="dark"]) .br-tg li{filter:drop-shadow(0 12px 22px rgb(0 0 0 / .1)) drop-shadow(0 1px 3px rgb(0 0 0 / .12))}}

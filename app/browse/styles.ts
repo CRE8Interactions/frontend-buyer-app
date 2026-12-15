@@ -162,6 +162,7 @@ export const BR_CSS = `
 }
 .br-ag{display:grid;gap:12px;list-style:none;margin:0;padding:0}
 .br-ag li{animation:br-rise .55s var(--out) backwards;animation-delay:calc(var(--i) * 45ms)}
+.br-ag li[data-sold-out],.br-tg li[data-sold-out],.br-ag li[data-not-on-sale],.br-tg li[data-not-on-sale]{animation:none}
 @keyframes br-rise{from{opacity:0;transform:translateY(14px)}}
 
 ${TICKET_STRIP_CSS}
@@ -224,6 +225,15 @@ ${TICKET_STRIP_CSS}
   .br-et:hover .br-et-b::before{animation:br-holes .8s linear infinite}
 }
 .br-et:active{transform:scale(.99)}
+.br-et[data-static]{cursor:default;transition:none}
+.br-et[data-static]:active{transform:none}
+.br-et[data-static]::after{opacity:0}
+.br-et[data-static] .br-et-ph,.br-et[data-static] .br-pr b{transition:none}
+@media(hover:hover) and (pointer:fine){
+  .br-et[data-static]:hover{transform:none}
+  .br-et[data-static]:hover .br-et-ph{transform:scale(1.02)}
+  .br-et[data-static]:hover .br-et-b::before{animation:none}
+}
 
 :root[data-nt="light"] .br-tg li{filter:drop-shadow(0 12px 22px rgb(0 0 0 / .1)) drop-shadow(0 1px 3px rgb(0 0 0 / .12))}
 @media(prefers-color-scheme:light){:root:not([data-nt="dark"]) .br-tg li{filter:drop-shadow(0 12px 22px rgb(0 0 0 / .1)) drop-shadow(0 1px 3px rgb(0 0 0 / .12))}}

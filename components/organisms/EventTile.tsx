@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 
@@ -15,7 +16,10 @@ export type EventTileProps = {
   dateLabel: string;
   category: ReactNode;
   title: string;
-  href: string;
+  /** the whole tile links here (not used when `static`) */
+  href?: string;
+  /** sold-out and other fixed rows: plain title, no hover motion */
+  static?: boolean;
   /** time and place, one line */
   meta: string;
   /** a <span className="br-pr"> with small + b, or an empty one */
@@ -23,9 +27,9 @@ export type EventTileProps = {
   cta: ReactNode;
 };
 
-export default function EventTile({ img, mono, status, dateLabel, category, title, href, meta, price, cta }: EventTileProps) {
+export default function EventTile({ img, mono, status, dateLabel, category, title, href, meta, price, cta, static: still }: EventTileProps) {
   return (
-    <article className="br-et">
+    <article className="br-et" data-static={still ? "" : undefined}>
       <div className="br-et-img" data-blank={img ? "0" : "1"}>
         <span className="br-et-ph" style={img ? { backgroundImage: `url("${img}")` } : undefined} aria-hidden />
         {img ? null : <span className="br-et-mono" aria-hidden>{mono}</span>}
@@ -33,7 +37,7 @@ export default function EventTile({ img, mono, status, dateLabel, category, titl
         <span className="br-et-dt"><Badge size="sm">{dateLabel}</Badge></span>
         <div className="br-et-t">
           {category}
-          <h4><a className="br-et-a" href={href}>{title}</a></h4>
+          <h4>{still || !href ? <span className="br-et-a">{title}</span> : <Link className="br-et-a" href={href}>{title}</Link>}</h4>
           <span className="br-et-v">{meta}</span>
         </div>
       </div>

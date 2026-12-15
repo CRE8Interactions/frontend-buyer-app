@@ -82,6 +82,28 @@ const Wrap = ({ children, className }: { children: ReactNode; className?: string
   <div className={cn("mx-auto grid w-full max-w-[1180px] px-4 md:px-8", className)}>{children}</div>
 );
 
+/** Browse hero + teams rail + event list placeholders (no nav); used under PageGate and while BrowseStudio fetches. */
+export function BrowseSkeletonBody() {
+  return (
+    <>
+      <Hero />
+      <Wrap className="gap-12 pt-8">
+        <div className="grid gap-3">
+          <Bar className="h-7 w-48" />
+          <S className="h-10 w-44 rounded-full" />
+          <div className="flex gap-3.5 overflow-hidden pt-1">{Array.from({ length: 4 }, (_, k) => <Tile key={k} />)}</div>
+        </div>
+        <div className="grid gap-4">
+          <Bar className="h-7 w-24" />
+          <S className="h-12 w-full rounded-full" />
+          <Pills n={3} />
+          <Month n={3} />
+        </div>
+      </Wrap>
+    </>
+  );
+}
+
 export default function StageSkeleton({ variant = "stage", label = "Loading", gate, done }: { variant?: Variant; label?: string; /** set by PageGate: this copy sits over a page that is already rendered */ gate?: boolean; /** PageGate is lifting it: fade out */ done?: boolean }) {
   return (
     <div className="bt-sk" data-gate={gate ? "1" : undefined} data-done={done ? "1" : undefined} role="status" aria-busy="true" aria-label={label}>
@@ -117,22 +139,7 @@ export default function StageSkeleton({ variant = "stage", label = "Loading", ga
             </Panel>
           </Wrap>
         ) : variant === "browse" ? (
-          <>
-            <Hero />
-            <Wrap className="gap-12 pt-8">
-              <div className="grid gap-3">
-                <Bar className="h-7 w-48" />
-                <S className="h-10 w-44 rounded-full" />
-                <div className="flex gap-3.5 overflow-hidden pt-1">{Array.from({ length: 4 }, (_, k) => <Tile key={k} />)}</div>
-              </div>
-              <div className="grid gap-4">
-                <Bar className="h-7 w-24" />
-                <S className="h-12 w-full rounded-full" />
-                <Pills n={3} />
-                <Month n={3} />
-              </div>
-            </Wrap>
-          </>
+          <BrowseSkeletonBody />
         ) : (
           <>
             <Hero />

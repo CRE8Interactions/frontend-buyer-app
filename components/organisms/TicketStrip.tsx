@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 /**
@@ -32,7 +33,7 @@ export type TicketStripProps = {
   onSelect?: () => void;
   /** marks the chosen row (data-on) so a page can show it */
   selected?: boolean;
-  /** a row that is only information (the wallet's listings): the title is plain text, nothing lifts or lights on hover, nothing looks pressable */
+  /** a row that is only information (sold out on browse, or the wallet's listings): plain title, no hover motion, not pressable */
   static?: boolean;
   /** a row that is not a dated event (a ticket type on a general-admission page): no date column, the picture leads */
   noDate?: boolean;
@@ -52,7 +53,17 @@ export default function TicketStrip({ dow, d, img, mono, chips, title, href, met
       )}
       <span className="tk-m">
         <span className="tk-c">{chips}</span>
-        <strong>{still ? <span className="tk-a">{title}</span> : <a className="tk-a" href={href} aria-current={selected ? "true" : undefined} onClick={onSelect ? (e) => { e.preventDefault(); onSelect(); } : undefined}>{title}</a>}</strong>
+        <strong>
+          {still ? (
+            <span className="tk-a">{title}</span>
+          ) : href ? (
+            <Link className="tk-a" href={href} aria-current={selected ? "true" : undefined} onClick={onSelect ? (e) => { e.preventDefault(); onSelect(); } : undefined}>
+              {title}
+            </Link>
+          ) : (
+            <span className="tk-a">{title}</span>
+          )}
+        </strong>
         <span className="tk-v">{meta}</span>
       </span>
       <span className="tk-s">

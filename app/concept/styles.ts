@@ -1281,6 +1281,9 @@ html.cs .n-out:not(.in) .en-n{--v:0}
 .sp-row{padding:9px 12px}
 .sp-t strong{font-size:16px}
 .sp-list[data-fresh="1"] .sp-row{animation:sp-rise .34s calc(var(--i) * 24ms + 70ms) cubic-bezier(.23,1,.32,1) both}
+.sp-list[data-fresh="1"] .sp-row[data-sold-out]{animation:none}
+.sp-row[data-sold-out]{transition:none}
+.sp-row[data-sold-out]:active{transform:none}
 @keyframes sp-rise{from{opacity:0;transform:translateY(8px)}}
 .sp-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.sp-list[data-fresh="1"] .sp-row{animation:none}.un-sw-th{transition:none}}

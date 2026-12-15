@@ -1,12 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "framer-motion";
 import { ArrowRight, Bell, Buildings, CalendarBlank, MagnifyingGlass, Users, X } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SUGGESTIONS, complete, didYouMean, loadLiveIndex, moreAt, priceFor, searchHits, type Hit, type HitKind } from "./search-index";
+import { Status } from "@/components/ui/status";
+import { STOREFRONT_SOLD_OUT_STATUS_CLASS } from "@/lib/storefrontEventStatus";
+import { teamEventScheduleInert, teamEventSoon, teamEventStatusChip, teamEventStubStatusLabel } from "@/lib/teamEventSchedule";
+import type { TeamEvent } from "../[slug]/teams";
+import { SUGGESTIONS, complete, didYouMean, loadLiveIndex, moreAt, searchHits, type Hit, type HitKind } from "./search-index";
 
 /* The top bar for ticket buyers, and the search inside it.
    At rest the bar is a small floating pill: the logo, a search trigger, the light/dark switch and Log in. Opening the search grows that same pill into a command palette
@@ -31,15 +36,32 @@ function Marked({ text, q }: { text: string; q: string }) {
   return <>{text.split(re).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : <span key={i}>{part}</span>))}</>;
 }
 
+function eventChip(hit: Hit) {
+  return teamEventStatusChip({
+    soldOut: hit.soldOut,
+    status: (hit.status as TeamEvent["status"]) ?? "On sale",
+    onSaleLabel: hit.onSaleLabel,
+  } as TeamEvent);
+}
+
 /* a line in a quick look: a smaller event row you can open straight from the preview */
 function Mini({ h, onGo }: { h: Hit; onGo: () => void }) {
-  return (
-    <a className="sp-mini" href={h.href} onClick={onGo}>
+  const soldOut = Boolean(h.soldOut);
+  const chip = eventChip(h);
+  const inner = (
+    <>
       <span className="sp-mini-d"><b>{h.day}</b><i>{h.mon}</i></span>
-      <span className="sp-mini-t"><strong>{h.title}</strong><small>{h.time} · {h.venue}</small></span>
-      {h.price != null && <span className="sp-mini-p">${h.price}</span>}
-    </a>
+      <span className="sp-mini-t">
+        <strong>{h.title}</strong>
+        <small>{h.time} · {h.venue}</small>
+        <Status color={chip.color} className="mt-0.5">{chip.label}</Status>
+      </span>
+    </>
   );
+  if (soldOut || !h.href) {
+    return <span className="sp-mini sp-mini--done" aria-disabled>{inner}</span>;
+  }
+  return <Link className="sp-mini" href={h.href} onClick={onGo}>{inner}</Link>;
 }
 
 function QuickLook({ hit, reduce, onGo }: { hit: Hit; reduce: boolean; onGo: () => void }) {
@@ -54,39 +76,62 @@ function QuickLook({ hit, reduce, onGo }: { hit: Hit; reduce: boolean; onGo: () 
   };
   const rest = () => { px.set(0); py.set(0); };
   const ac = hit.accent ?? "#17324d";
-  /* live events carry no price, so the one being looked at asks for its lowest open offer */
-  const [asked, setAsked] = useState<{ id: string; p?: number }>();
-  useEffect(() => { let ok = true; if (hit.kind === "Event" && !hit.price) priceFor(hit).then((p) => { if (ok) setAsked({ id: hit.id, p }); }); return () => { ok = false; }; }, [hit]);
-  const price = hit.price || (asked?.id === hit.id ? asked.p : undefined);
-
   if (hit.kind === "Event") {
     const more = moreAt(hit);
-    const soon = hit.status === "Presale";
+    const chip = eventChip(hit);
+    const notOnSale = teamEventSoon({
+      soldOut: hit.soldOut,
+      status: (hit.status as TeamEvent["status"]) ?? "On sale",
+      onSaleLabel: hit.onSaleLabel,
+    } as TeamEvent);
+    const inert = teamEventScheduleInert({
+      soldOut: hit.soldOut,
+      status: (hit.status as TeamEvent["status"]) ?? "On sale",
+      onSaleLabel: hit.onSaleLabel,
+    } as TeamEvent);
+    const soldOut = Boolean(hit.soldOut);
+    const ticket = (
+      <div className="sp-tl">
+        <div className="sp-tl-img">
+          {hit.art
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <span className="sp-tl-art" aria-hidden><img src={hit.art} alt="" /></span>
+            : <b className="sp-tl-big" aria-hidden>{hit.day}</b>}
+          <span className="sp-tl-s">
+            <span className="tk-cat">{hit.tag}</span>
+            <Status color={chip.color} className={soldOut ? STOREFRONT_SOLD_OUT_STATUS_CLASS : undefined}>{chip.label}</Status>
+          </span>
+          <span className="sp-tl-dt">{hit.mon} {hit.day}</span>
+          <div className="sp-tl-t">
+            <h4>{hit.title}</h4>
+            <p>{hit.time} · {hit.venueHref ? <Link href={hit.venueHref} onClick={onGo}>{hit.venue}</Link> : hit.venue}</p>
+          </div>
+        </div>
+        <div className="sp-tl-b">
+          <span />
+          {(() => {
+            const stub = teamEventStubStatusLabel({
+              soldOut: hit.soldOut,
+              status: (hit.status as TeamEvent["status"]) ?? "On sale",
+              onSaleLabel: hit.onSaleLabel,
+            } as TeamEvent);
+            return stub
+              ? <Button size="md" variant="glass" disabled>{stub}</Button>
+              : <Button href={hit.href} size="md">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>;
+          })()}
+        </div>
+      </div>
+    );
     return (
       <div className="sp-ql">
-        {/* the same ticket as the schedule tiles on a team page: the team's colour as the poster with the opponent's crest set on it, the title over a dark fade, a row of punched holes, then the price and the button */}
-        <motion.div className="sp-tk" style={{ rotateX: reduce ? 0 : rx, rotateY: reduce ? 0 : ry, ["--ac" as string]: ac }} onPointerMove={lean} onPointerLeave={rest}>
-          <div className="sp-tl">
-            <div className="sp-tl-img">
-              {hit.art
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <span className="sp-tl-art" aria-hidden><img src={hit.art} alt="" /></span>
-                : <b className="sp-tl-big" aria-hidden>{hit.day}</b>}
-              <span className="sp-tl-s">{hit.tag}{hit.status ? ` · ${hit.status}` : ""}</span>
-              <span className="sp-tl-dt">{hit.mon} {hit.day}</span>
-              <div className="sp-tl-t">
-                <h4>{hit.title}</h4>
-                <p>{hit.time} · <a href={hit.venueHref} onClick={onGo}>{hit.venue}</a></p>
-              </div>
-            </div>
-            <div className="sp-tl-b">
-              {price ? <span className="sp-tk-pr"><small>From</small><b>${price}</b></span> : <span />}
-              {soon
-                ? <Button href={hit.href} size="md" variant="glass"><Bell weight="bold" aria-hidden />Remind me</Button>
-                : <Button href={hit.href} size="md">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>}
-            </div>
-          </div>
-        </motion.div>
+        {/* the same ticket as the schedule tiles on a team page: the team's colour as the poster with the opponent's crest set on it, the title over a dark fade, a row of punched holes, then the button */}
+        {inert ? (
+          <div className="sp-tk" style={{ ["--ac" as string]: ac }}>{ticket}</div>
+        ) : (
+          <motion.div className="sp-tk" style={{ rotateX: reduce ? 0 : rx, rotateY: reduce ? 0 : ry, ["--ac" as string]: ac }} onPointerMove={lean} onPointerLeave={rest}>
+            {ticket}
+          </motion.div>
+        )}
         {more.length > 0 && (
           <div className="sp-ql-g">
             <h5>Also at {hit.venue}</h5>
@@ -368,7 +413,7 @@ export default function NavSearch({ left, right, scope }: { left: React.ReactNod
                           {dym && <button type="button" className="sp-dym" onClick={() => { setQ(dym); setActive(0); input.current?.focus(); }}>Did you mean <b>{dym}</b>?</button>}
                           <span>Try one of these, or look through every event.</span>
                           <span className="sp-try">{SUGG.slice(0, 4).map((s) => <button key={s} type="button" onClick={() => { setQ(s); setKind("All"); setActive(0); input.current?.focus(); }}>{s}</button>)}</span>
-                          <a href={`/search?query=${encodeURIComponent(q.trim())}`} onClick={close}>Search all events for “{q.trim()}”</a>
+                          <Link href={`/search?query=${encodeURIComponent(q.trim())}`} onClick={close}>Search all events for “{q.trim()}”</Link>
                         </div>
                       ) : sections.filter((s) => s.items.length).map((s) => {
                         const Ic = KIND_ICON[s.kind];
@@ -378,18 +423,20 @@ export default function NavSearch({ left, right, scope }: { left: React.ReactNod
                             {s.items.map((h) => {
                               const i = ++idx;
                               const on = i === active;
+                              const rowSoldOut = h.kind === "Event" && Boolean(h.soldOut);
+                              const chip = h.kind === "Event" ? eventChip(h) : null;
                               return (
-                                <a key={h.id} ref={(el) => { rows.current[i] = el; }} id={`sp-r-${i}`} role="option" aria-selected={on} href={h.href} className="sp-row" data-on={on ? "1" : "0"}
-                                  style={{ ["--i" as string]: Math.min(i, 9) }} onPointerMove={(e) => { const l = lastPt.current; lastPt.current = [e.clientX, e.clientY]; if (!on && (!l || l[0] !== e.clientX || l[1] !== e.clientY)) setActive(i); }} onClick={go}>
+                                <Link key={h.id} ref={(el) => { rows.current[i] = el; }} id={`sp-r-${i}`} role="option" aria-selected={on} href={rowSoldOut ? "#" : h.href} className="sp-row" data-on={on ? "1" : "0"} data-sold-out={rowSoldOut ? "" : undefined} aria-disabled={rowSoldOut || undefined}
+                                  style={{ ["--i" as string]: Math.min(i, 9) }} onPointerMove={(e) => { const l = lastPt.current; lastPt.current = [e.clientX, e.clientY]; if (!on && (!l || l[0] !== e.clientX || l[1] !== e.clientY)) setActive(i); }} onClick={(e) => { if (rowSoldOut) e.preventDefault(); else go(e); }}>
                                   {on && <span className="sp-hi" />}
                                   <span className="sp-ic" data-photo={h.kind === "Venue" && h.logo ? "1" : undefined} aria-hidden>
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     {h.logo ? <img src={h.logo} alt="" /> : h.kind === "Event" ? <span className="sp-dt"><b>{h.day}</b><i>{h.mon}</i></span> : <Buildings weight="bold" />}
                                   </span>
                                   <span className="sp-t"><strong><Marked text={h.title} q={q} /></strong><small>{h.meta}</small></span>
-                                  {h.kind === "Event" && h.price != null && <span className="sp-p">${h.price}</span>}
+                                  {chip ? <Status color={chip.color} className={rowSoldOut ? `sp-st ${STOREFRONT_SOLD_OUT_STATUS_CLASS}` : "sp-st"}>{chip.label}</Status> : null}
                                   <span className="sp-go" aria-hidden><Kbd keys={["↵"]} /></span>
-                                </a>
+                                </Link>
                               );
                             })}
                           </div>
@@ -424,7 +471,7 @@ export default function NavSearch({ left, right, scope }: { left: React.ReactNod
                     <span><KbdGroup><Kbd keys={["↑"]} /><Kbd keys={["↓"]} /></KbdGroup>Navigate</span>
                     <span><Kbd keys={["↵"]} />Open</span>
                     <span><Kbd keys={["Esc"]} />Close</span>
-                    {typed && <a href={`/search?query=${encodeURIComponent(q.trim())}`} onClick={go}>All results for “{q.trim()}”<ArrowRight weight="bold" aria-hidden /></a>}
+                    {typed && <Link href={`/search?query=${encodeURIComponent(q.trim())}`} onClick={go}>All results for “{q.trim()}”<ArrowRight weight="bold" aria-hidden /></Link>}
                   </div>
                 </motion.div>
               </motion.div>

@@ -2,6 +2,8 @@ import { ALL, VENUES, hrefFor, type Ev, type Org } from "../browse/data";
 import { TEAMS, venueSlug, type TeamEvent } from "../[slug]/teams";
 import { getOffers, getVenues, getOrganizationsOnSale, getOrganizationStorefront } from "@/lib/api";
 import { eventPurchasePath, formatEventWhen, imageUrl } from "@/lib/helpers";
+import { withGaInventorySoldOut } from "@/lib/eventSoldOut";
+import { mapStorefrontEventAvailability } from "@/lib/storefrontEventStatus";
 import { categoryFor } from "../browse/category";
 
 /* The index behind the top bar's search: the events Browse lists, every team's own schedule, the teams and the venues.
@@ -36,6 +38,8 @@ export type Hit = {
   venue?: string;
   price?: number;
   status?: string;
+  soldOut?: boolean;
+  onSaleLabel?: string;
   tag?: string;
   /** teams and venues: how many events are on */
   count?: number;
@@ -53,10 +57,22 @@ const MONTHS: Record<number, string> = { 1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr",
 const profilePhoto = (name: string): string | undefined => { for (const t of Object.values(TEAMS)) { const p = t.venueInfo?.[name]?.profile; if (p) return p; } return undefined; };
 const teamHit = (o: Org): Hit => ({ id: `t-${o.name}`, kind: "Team", title: o.name, meta: `${o.count} events on sale`, href: o.href ?? "/browse", logo: o.logo, accent: o.accent, count: o.count });
 const venueHit = (o: Org): Hit => ({ id: `v-${o.name}`, kind: "Venue", title: o.name, meta: `${o.count} events on sale`, href: `/venue/${venueSlug(o.name)}`, count: o.count });
-const browseEvent = (e: Ev): Hit => ({ id: `e-${e.m}-${e.d}-${e.title}`, kind: "Event", title: e.title, meta: `${e.dow}, ${MONTHS[e.m] ?? ""} ${e.d} · ${e.venue}`, href: e.href || hrefFor(e.kind, e.slug), venueHref: `/venue/${venueSlug(e.venue)}`, day: String(e.d), mon: MONTHS[e.m] ?? "", time: e.time, venue: e.venue, price: e.p, status: e.status, tag: e.cat });
+const browseEvent = (e: Ev): Hit => {
+  const soldOut = Boolean(e.soldOut ?? e.status === "Sold out");
+  return {
+    id: `e-${e.m}-${e.d}-${e.title}`, kind: "Event", title: e.title, meta: `${e.dow}, ${MONTHS[e.m] ?? ""} ${e.d} · ${e.venue}`,
+    href: soldOut ? "" : e.href || hrefFor(e.kind, e.slug), venueHref: `/venue/${venueSlug(e.venue)}`, day: String(e.d), mon: MONTHS[e.m] ?? "", time: e.time, venue: e.venue,
+    price: e.p, status: e.status, soldOut, onSaleLabel: e.onSaleLabel, tag: e.cat,
+  };
+};
 const teamEvent = (teamName: string, months: Record<number, string>, e: TeamEvent, art?: string, accent?: string): Hit => {
   const mon = (months[e.m] ?? "").slice(0, 3);
-  return { id: `te-${teamName}-${e.m}-${e.d}-${e.title}`, kind: "Event", title: e.title, meta: `${e.dow}, ${mon} ${e.d} · ${e.venue}`, href: e.href, venueHref: `/venue/${venueSlug(e.venue)}`, day: String(e.d), mon, time: e.time, venue: e.venue, price: e.p, status: e.status, tag: e.sport, art: e.opp ?? art, accent };
+  const soldOut = Boolean(e.soldOut ?? e.status === "Sold out");
+  return {
+    id: `te-${teamName}-${e.m}-${e.d}-${e.title}`, kind: "Event", title: e.title, meta: `${e.dow}, ${mon} ${e.d} · ${e.venue}`,
+    href: soldOut ? "" : e.href, venueHref: `/venue/${venueSlug(e.venue)}`, day: String(e.d), mon, time: e.time, venue: e.venue,
+    price: e.p, status: e.status, soldOut, onSaleLabel: e.onSaleLabel, tag: e.sport, art: e.opp ?? art, accent,
+  };
 };
 
 const TEAM_EVENTS: Hit[] = Object.values(TEAMS).flatMap((t) => t.events.map((e) => ({ ...teamEvent(t.name, t.months, e, t.crest, t.color), team: t.slug })));
@@ -96,7 +112,13 @@ const slice = (ix: Index, slug?: string): Index => {
 };
 
 type ApiImg = Parameters<typeof imageUrl>[0];
-type SfEvent = { uuid: string; name: string; start: string; soldOut?: boolean; slug?: string | null; seoUrl?: string; seatmap?: { ga_only?: boolean }; attractions?: { name?: string; primary?: boolean; order?: number; artwork?: ApiImg }[]; venue?: { name?: string; slug?: string; timezone?: string; address?: { city?: string | null; state?: string | null; address_1?: string | null }[] } };
+type SfEvent = {
+  uuid: string; name: string; start: string; soldOut?: boolean; soldout?: boolean; status?: string | null;
+  generalOnsale?: string | null; hideGeneralOnsale?: boolean | null; scheduled?: boolean | null; scheduledTime?: string | null;
+  slug?: string | null; seoUrl?: string; shortCode?: string; seatmap?: { ga_only?: boolean };
+  attractions?: { name?: string; primary?: boolean; order?: number; artwork?: ApiImg }[];
+  venue?: { name?: string; slug?: string; timezone?: string; address?: { city?: string | null; state?: string | null; address_1?: string | null }[] };
+};
 type SfOrg = { name: string; slug: string; image?: ApiImg; branding?: { primaryColor?: string }; upcomingEventsCount?: number };
 const list = <T,>(res: { data?: unknown }): T[] => { const d = res.data as T[] | { data?: T[] } | undefined; return Array.isArray(d) ? d : d?.data ?? []; };
 
@@ -120,7 +142,8 @@ export function loadLiveIndex(): Promise<boolean> {
         (sf.venues ?? []).forEach((v) => venueSlugOf.set(v.name.trim(), v.slug));
         const accent = o.branding?.primaryColor ? `color-mix(in srgb, ${o.branding.primaryColor} 72%, white)` : undefined;
         const logo = imageUrl(o.image, "") || undefined;
-        const mine = (sf.events ?? []).map((e): Hit & { at: number } => {
+        const storefrontEvents = await withGaInventorySoldOut(sf.events ?? []);
+        const mine = storefrontEvents.map((e): Hit & { at: number } => {
           const tz = e.venue?.timezone;
           const at = [...(e.attractions ?? [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
           const home = at.find((a) => a.primary) ?? at[0];
@@ -130,10 +153,13 @@ export function loadLiveIndex(): Promise<boolean> {
           const venue = e.venue?.name?.trim() ?? "";
           const ad = e.venue?.address?.[0];
           const city = [ad?.address_1, ad?.city, ad?.state].filter(Boolean).join(", ");
+          const availability = mapStorefrontEventAvailability({ ...e, venue: e.venue });
+          const soldOut = availability.soldOut;
           return {
             at: +new Date(e.start), ymd: +formatEventWhen(e.start, tz, "YYYYMMDD"), dow: +formatEventWhen(e.start, tz, "d"), city, id: `e-${e.uuid}`, uuid: e.uuid, kind: "Event", title: e.name, meta: `${dow}, ${mon} ${day} · ${venue}`,
-            href: eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }), venueHref: `/venue/${e.venue?.slug ?? venueSlug(venue)}`,
-            day, mon, time: formatEventWhen(e.start, tz, "h:mm A"), venue, status: e.soldOut ? "Resale only" : "On sale",
+            href: soldOut ? "" : eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }), venueHref: `/venue/${e.venue?.slug ?? venueSlug(venue)}`,
+            day, mon, time: formatEventWhen(e.start, tz, "h:mm A"), venue, status: availability.status,
+            soldOut, onSaleLabel: availability.onSaleLabel || undefined,
             tag: categoryFor(e.name, `${o.name} ${venue}`), art: (away?.artwork ? imageUrl(away.artwork, "") : "") || logo, accent,
           };
         });

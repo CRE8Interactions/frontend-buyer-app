@@ -39,9 +39,16 @@ export const TICKET_STRIP_CSS = `
   .tk:hover .tk-pr b{transform:scale(1.06);transform-origin:left center}
 }
 .tk:active{transform:scale(.99)}
-/* a row that is only information (the wallet's listings): it still lifts and lights under the pointer, but it is not a link, so the pointer stays an arrow (the buttons on it keep theirs) and pressing it does nothing */
-.tk[data-static]{cursor:default}
+/* a row that is only information (sold out on browse, or the wallet's listings): no link, no motion or pointer glow */
+.tk[data-static]{cursor:default;transition:none}
 .tk[data-static]:active{transform:none}
+.tk[data-static] .tk-d b,.tk[data-static] .tk-pic,.tk[data-static] .tk-pr b{transition:none}
+@media(hover:hover) and (pointer:fine){
+  .tk[data-static]:hover{transform:none}
+  .tk[data-static]:hover::before,.tk[data-static]:hover::after{opacity:0}
+  .tk[data-static]:hover .tk-d b,.tk[data-static]:hover .tk-pic,.tk[data-static]:hover .tk-pr b{transform:none}
+  .tk[data-static]:hover .tk-s{animation:none}
+}
 @media(max-width:639px){
   .tk{--sh:62px;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:18px 0 0 16px;align-items:start;
     -webkit-mask:radial-gradient(circle var(--r) at 0 calc(100% - var(--sh)),transparent 98%,var(--shade)),radial-gradient(circle var(--r) at 100% calc(100% - var(--sh)),transparent 98%,var(--shade));-webkit-mask-composite:source-in;

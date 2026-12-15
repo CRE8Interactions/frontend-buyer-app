@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { stableVh } from "./viewport";
@@ -272,16 +273,16 @@ export default function Nav({ variant = "business", login = true, search = true,
      It shares the scroll-linked glass of the business bar (--bg and --fg are set on this header by the same effect). */
   if (user) {
     const logo = brand ? (
-      <a href={brand.href} className="un-logo un-brand" aria-label={brand.name}>
+      <Link href={brand.href} className="un-logo un-brand" aria-label={brand.name}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={brand.logo} alt="" />
         <span className="un-bn">{brand.name}</span>{brand.short && <span className="un-bs">{brand.short}</span>}
-      </a>
+      </Link>
     ) : (
-      <a href="/browse" className="un-logo" aria-label="blocktickets home">
+      <Link href="/browse" className="un-logo" aria-label="blocktickets home">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/blocktickets-logo-navy.svg" alt="blocktickets" />
-      </a>
+      </Link>
     );
     const right = (
             <div className="un-r">
