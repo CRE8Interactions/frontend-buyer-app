@@ -1,5 +1,6 @@
 import { directApiBase, shouldServeApiProxy } from "@/lib/browserApiBase";
 import type { NextRequest } from "next/server";
+import { fallbackBase } from "@/lib/apiFallback";
 
 /* A same-origin door to the backend, for hosted previews.
    Why: the backend answers a browser's pre-check (CORS) in full only for the addresses it knows (localhost). From any other address a JSON POST such as the seat
@@ -12,6 +13,8 @@ export const dynamic = "force-dynamic";
 
 const TARGET = () => directApiBase();
 const PUBLIC_LISTS = /^(events\/on-sale|organizations\/on-sale|venues\/find-on-sale|organizations\/storefront\/[^/]+)\/?$/;
+/* the one POST that only reads: seat availability for an event */
+const READ_POSTS = /^ticket-group\/get-ticket-groups\/?$/;
 const FORWARD = ["content-type", "authorization", "accept", "x-queue-session-id", "x-waiting-room-token", "idempotency-key"];
 
 async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
@@ -27,7 +30,14 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   const hasBody = !["GET", "HEAD"].includes(req.method);
 
   try {
-    const res = await fetch(url, { method: req.method, headers, body: hasBody ? await req.arrayBuffer() : undefined, redirect: "manual", cache: "no-store" });
+    const init = { method: req.method, headers, body: hasBody ? await req.arrayBuffer() : undefined, redirect: "manual" as const, cache: "no-store" as const };
+    let res = await fetch(url, init).catch(() => null);
+    /* the hosted preview backend is down: public reads (no sign-in: GETs, and the seat-availability POST) are answered from production; writes are never redirected there */
+    const fb = fallbackBase(TARGET());
+    if ((!res || res.status >= 500) && fb && (req.method === "GET" || READ_POSTS.test(path.join("/"))) && !req.headers.get("authorization")) {
+      res = await fetch(url.replace(TARGET(), fb), init).catch(() => res);
+    }
+    if (!res) throw new Error("no answer");
     const out = new Headers();
     const type = res.headers.get("content-type");
     if (type) out.set("content-type", type);

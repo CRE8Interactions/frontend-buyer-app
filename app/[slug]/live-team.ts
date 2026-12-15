@@ -2,6 +2,7 @@ import { categoryFor } from "../browse/category";
 import { accentColor } from "@/lib/accent-color";
 import { eventPurchasePath, formatEventWhen, imageUrl, type ApiImage } from "@/lib/helpers";
 import { TEAMS, venueSlug, type FlexPack, type Team, type TeamEvent, type VenueInfo } from "./teams";
+import { fetchApi } from "@/lib/apiFallback";
 
 /* A team page is the static design (colour, logo, crest, venue photos) filled from the storefront API: the events, the months, the flex packs.
    Slugs the API knows but the design file does not get a generic design drawn from the organisation's own branding. */
@@ -44,7 +45,7 @@ async function get<T>(path: string): Promise<T | null> {
   if (process.env.NEXT_PUBLIC_DEMO === "true") return (await import("@/lib/demo/server")).demoGet<T>(path);
   if (!base()) return null;
   try {
-    const res = await fetch(`${base()}${path}`, { next: { revalidate: 60 }, headers: { Accept: "application/json" } });
+    const res = await fetchApi(base(), path, { next: { revalidate: 60 }, headers: { Accept: "application/json" } });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;

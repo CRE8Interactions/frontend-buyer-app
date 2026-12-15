@@ -4,6 +4,7 @@ import { formatEventWhen, imageUrl, type ApiImage } from "@/lib/helpers";
 import { sides } from "@/app/[slug]/live-team";
 import { venuePhoto } from "@/lib/venue-photos";
 import type { Team } from "@/app/[slug]/teams";
+import { fetchApi } from "@/lib/apiFallback";
 
 /* The ticket page is filled on the server, so the page is in the first HTML and there is nothing to wait behind: no loader, no spinner.
    Everything on the front door comes from the event itself (its sides, time, doors, venue, price levels and limits); the seat map is
@@ -42,7 +43,7 @@ async function get<T>(path: string): Promise<T | null> {
   if (process.env.NEXT_PUBLIC_DEMO === "true") return (await import("@/lib/demo/server")).demoGet<T>(path);
   if (!base()) return null;
   try {
-    const res = await fetch(`${base()}${path}`, { next: { revalidate: 30 }, headers: { Accept: "application/json" } });
+    const res = await fetchApi(base(), path, { next: { revalidate: 30 }, headers: { Accept: "application/json" } });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;

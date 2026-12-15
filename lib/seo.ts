@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ApiImage } from "@/lib/helpers";
 import { formatEventWhen, imageUrl } from "@/lib/helpers";
+import { fetchApi } from "@/lib/apiFallback";
 
 export const SITE_NAME = "Blocktickets";
 export const DEFAULT_TITLE = "Blocktickets — Sports-first ticketing";
@@ -194,7 +195,7 @@ async function apiGet<T = unknown>(path: string): Promise<T | null> {
   const base = apiBase();
   if (!base) return null;
   try {
-    const res = await fetch(`${base}${path.startsWith("/") ? path : `/${path}`}`, {
+    const res = await fetchApi(base, path.startsWith("/") ? path : `/${path}`, {
       next: { revalidate: 60 },
       headers: { Accept: "application/json" },
     });
