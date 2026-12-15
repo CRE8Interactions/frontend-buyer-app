@@ -16,8 +16,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Status } from "@/components/ui/status";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { passVisibleForSportFilter } from "@/lib/packageSport";
+import { STOREFRONT_SOLD_OUT_STATUS_CLASS } from "@/lib/storefrontEventStatus";
+import { isHeroSlideEligibleRow } from "@/lib/heroFeatured";
+import { teamEventScheduleInert, teamEventSoon, teamEventStatusChip, teamEventStubStatusLabel } from "@/lib/teamEventSchedule";
 import { FlexCards, PassCards } from "./Packages";
-import { venueSlug, type FeaturedGame, type Status as GameStatus, type Team, type TeamEvent, type VenueInfo } from "./teams";
+import { venueSlug, type FeaturedGame, type Team, type TeamEvent, type VenueInfo } from "./teams";
 
 /* Team storefront: gameday. The stage is a matchup poster split on the diagonal (home colour against the opponent's),
    then the schedule as ticket stubs, season seats as lanyard passes and flex packs as voucher stacks that fan out. */
@@ -30,7 +34,6 @@ const subscribePhone = (cb: () => void) => { const m = window.matchMedia("(max-w
 const onPhone = () => window.matchMedia("(max-width: 639px)").matches;
 const SPORT_ICON: Record<string, Icon> = { Football, Soccer: SoccerBall, Basketball, Volleyball, Baseball, Hockey };
 const iconFor = (s: string) => (s === "All" ? SquaresFour : SPORT_ICON[s] ?? Ticket);
-const STATUS_COLOR: Record<GameStatus, "success" | "warning" | "purple"> = { "On sale": "success", "Few left": "warning", Presale: "purple" };
 
 /* The same storefront serves a venue: pass `venue` and the page keeps its stage, ticker, schedule with search and filter, season seats and flex packs,
    but narrowed to that venue's events, with the venue's own banner behind the stage and its information in place of "Where they play". */
@@ -41,8 +44,11 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   const EVENTS = venue ? venue.events : team.events;
   /* the stage turns through the curated headline games first, then every other event in date order, so it keeps rotating however many events there are */
   const FEATURED = useMemo<FeaturedGame[]>(() => {
-    const head = venue ? team.featured.filter((x) => x.venue === venue.name) : team.featured;
-    const rest = EVENTS.filter((e) => !head.some((h) => h.head === e.title))
+    const heroEvents = EVENTS.filter((e) => isHeroSlideEligibleRow(e));
+    const head = (venue ? team.featured.filter((x) => x.venue === venue.name) : team.featured).filter((g) =>
+      heroEvents.some((e) => e.title === g.head),
+    );
+    const rest = heroEvents.filter((e) => !head.some((h) => h.head === e.title))
       .map((e): FeaturedGame => ({ sport: e.sport, tag: e.status, head: e.title, short: e.title.replace(/^.*? vs\.? /, ""), date: `${MONTHS[e.m].split(" ")[0]} ${e.d}`, time: e.time, venue: e.venue, price: e.p, href: e.href, opp: e.opp ?? "", homeArt: e.homeArt, mono: e.mono, solo: !/\bvs\.?\s/i.test(e.title), o: e.oppColor ?? team.color }));
     /* each game's stage is the picture of the venue it is played in: the very image its "Where they play" card shows (the venue's photo, else its banner); a venue with neither leaves the team's own photo showing */
     const pic = (v: string) => team.venueInfo?.[v]?.photo ?? team.venueInfo?.[v]?.banner;
@@ -89,7 +95,8 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   /* one filter row (sport, and venue on a team page) serves all three tabs; an item with no sport or venue of its own is good for every one */
   const q = query.trim().toLowerCase();
   const evOk = (e: TeamEvent, s: string, v: string) => (s === "All" || e.sport === s) && (v === "All" || e.venue === v) && (!q || `${e.title} ${e.venue} ${e.sport}`.toLowerCase().includes(q));
-  const passOk = (p: Team["passes"][number], s: string, v: string) => (s === "All" || p.kicker === "All sports" || p.kicker === s) && (v === "All" || !p.venues || p.venues.includes(v));
+  const passOk = (p: Team["passes"][number], s: string, v: string) =>
+    passVisibleForSportFilter(p, s) && (v === "All" || !p.venues || p.venues.includes(v));
   const flexOk = (x: Team["flex"][number], s: string, v: string) => (s === "All" || !x.sports || x.sports.includes(s)) && (v === "All" || !x.venues || x.venues.includes(v));
   const SHOWN_PASSES = PASSES.filter((p) => passOk(p, sport, venueSel));
   const SHOWN_FLEX = FLEX.filter((x) => flexOk(x, sport, venueSel));
@@ -101,6 +108,9 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   const go = (d: number) => { if (FEATURED.length) setFeat((f) => (f + d + FEATURED.length) % FEATURED.length); };
   const f = FEATURED[feat] ?? FEATURED[0];
 
+  useEffect(() => {
+    if (FEATURED.length) setFeat((x) => (x >= FEATURED.length ? 0 : x));
+  }, [FEATURED.length]);
   useEffect(() => {
     if (hold || FEATURED.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setTimeout(() => setFeat((x) => (x + 1) % FEATURED.length), ROTATE_MS);
@@ -138,7 +148,7 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   /* the team colour follows the pointer along a schedule row */
   const glow = (e: React.PointerEvent<HTMLElement>) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>(".tk, .tm-et");
-    if (!row) return;
+    if (!row || row.hasAttribute("data-static")) return;
     const r = row.getBoundingClientRect();
     row.style.setProperty("--px", `${e.clientX - r.left}px`);
     row.style.setProperty("--py", `${e.clientY - r.top}px`);
@@ -216,7 +226,7 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
     ...(venue ? [
       { Ic: MapPin, t: venue.info.address ?? team.city },
       ...(venue.info.capacity ? [{ Ic: Users, t: venue.info.capacity, small: "capacity" }] : []),
-      ...(EVENTS.length ? [{ Ic: Ticket, t: `${EVENTS.length} ${EVENTS.length === 1 ? "event" : "events"}`, small: "from " + "$" + lowest }] : []),
+      ...(EVENTS.length ? [{ Ic: Ticket, t: `${EVENTS.length} ${EVENTS.length === 1 ? "event" : "events"}`, ...(lowest > 0 ? { small: "from " + "$" + lowest } : {}) }] : []),
       ...(EVENTS[0] ? [{ Ic: CalendarBlank, t: `${MONTHS[EVENTS[0].m].slice(0, 3)} ${EVENTS[0].d}`, small: venue.info.tz ? `next game · ${EVENTS[0].time} ${venue.info.tz}` : "next game" }] : []),
       ...(EVENTS.length ? [{ Ic: Armchair, t: seating }] : []),
       ...(sportsHere.length > 1 ? [{ Ic: SquaresFour, t: `${sportsHere.length} sports` }] : []),
@@ -342,7 +352,7 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
           </div>
 
           <div className="tm-cut" onPointerEnter={() => setHold(true)} onPointerLeave={() => setHold(false)}>
-            <span className="tm-cut-p"><small>From</small><b><NumberFlow value={Number(f.price)} locales="en-US" format={{ style: "currency", currency: "USD", minimumFractionDigits: 0 }} /></b></span>
+            {f.price > 0 ? <span className="tm-cut-p"><small>From</small><b><NumberFlow value={Number(f.price)} locales="en-US" format={{ style: "currency", currency: "USD", minimumFractionDigits: 0 }} /></b></span> : null}
             <Button href={f.href} size="lg">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>
           </div>
         </section>
@@ -391,23 +401,28 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
               </h3>
               <ul className={view === "list" ? "tm-ag" : "tm-tg"} onPointerMove={glow}>
                 {g.items.map((e) => {
-                  const href = e.href;
+                  const soldOut = Boolean(e.soldOut);
+                  const notOnSale = teamEventSoon(e);
+                  const inert = teamEventScheduleInert(e);
+                  const href = inert ? undefined : e.href || undefined;
                   const Sport = iconFor(e.sport);
                   const meta = `${e.time} · ${e.venue}`;
-                  const status = <Status color={STATUS_COLOR[e.status]}>{e.status}</Status>;
+                  const chip = teamEventStatusChip(e);
+                  const status = <Status color={chip.color} className={soldOut ? STOREFRONT_SOLD_OUT_STATUS_CLASS : undefined}>{chip.label}</Status>;
                   const category = <span className="tm-cat"><Sport size={14} weight="bold" aria-hidden />{e.sport}</span>;
-                  const price = <span className="tm-pr"><small>From</small><b>${e.p.toLocaleString("en-US")}</b></span>;
+                  const price = e.p > 0 ? <span className="tm-pr"><small>From</small><b>${e.p.toLocaleString("en-US")}</b></span> : <span className="tm-pr" />;
                   /* ghost buttons, as on /browse: the arrow marks a purchase and the bell a reminder; the hover wash is the team colour */
-                  const cta = e.status === "Presale"
-                    ? <Button href={href} variant="ghost" size="sm"><Bell weight="bold" aria-hidden />Remind me</Button>
-                    : <Button href={href} variant="ghost" size="sm">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>;
+                  const stub = teamEventStubStatusLabel(e);
+                  const cta = stub
+                    ? <Button variant="ghost" size="sm" disabled>{stub}</Button>
+                    : <Button href={e.href} variant="ghost" size="sm">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>;
                   return view === "list" ? (
-                    <li key={e.title} style={{ ["--i" as string]: n++ }}>
-                      <TicketStrip tone="team" dow={e.dow} d={e.d} img={e.opp || undefined} mono={e.mono} chips={<><span className="tk-cat"><Sport size={14} weight="bold" aria-hidden />{e.sport}</span>{status}</>} title={e.title} href={href} meta={meta} price={`$${e.p.toLocaleString("en-US")}`} cta={cta} />
+                    <li key={e.id ?? e.href} style={{ ["--i" as string]: n++ }} data-sold-out={soldOut ? "" : undefined} data-not-on-sale={notOnSale ? "" : undefined}>
+                      <TicketStrip static={inert} tone="team" dow={e.dow} d={e.d} img={e.opp || undefined} mono={e.mono} chips={<><span className="tk-cat"><Sport size={14} weight="bold" aria-hidden />{e.sport}</span>{status}</>} title={e.title} href={href} meta={meta} price={e.p > 0 ? `$${e.p.toLocaleString("en-US")}` : undefined} cta={cta} />
                     </li>
                   ) : (
-                    <li key={e.title} style={{ ["--i" as string]: n++ }}>
-                      <article className="tm-et">
+                    <li key={e.id ?? e.href} style={{ ["--i" as string]: n++ }} data-sold-out={soldOut ? "" : undefined} data-not-on-sale={notOnSale ? "" : undefined}>
+                      <article className="tm-et" data-static={inert ? "" : undefined}>
                         <div className="tm-et-img">
                           {/* the poster is the team colour with the opponent's crest set on it like a trading card */}
                           <span className="tm-et-art" aria-hidden>
@@ -418,7 +433,7 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
                           <span className="tm-et-dt"><Badge size="sm">{`${e.dow}, ${MONTHS[e.m].slice(0, 3)} ${e.d}`}</Badge></span>
                           <div className="tm-et-t">
                             {category}
-                            <h4><a className="tm-et-a" href={href}>{e.title}</a></h4>
+                            <h4>{inert ? <span className="tm-et-a">{e.title}</span> : <a className="tm-et-a" href={e.href}>{e.title}</a>}</h4>
                             <span className="tm-et-v">{meta}</span>
                           </div>
                         </div>
@@ -478,7 +493,7 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
               {venue.info.capacity && <> holds <span className="tm-vi-c"><Users weight="bold" aria-hidden />{venue.info.capacity} fans</span></>}
               {" "}in <span className="tm-vi-nb"><span className="tm-vi-c"><MapPin weight="bold" aria-hidden />{team.city}</span>,</span>{" "}
               home of <span className="tm-vi-nb"><span className="tm-vi-c"><Star weight="bold" aria-hidden />{team.name}</span>.</span>
-              {EVENTS.length > 0 && <> {EVENTS.length === 1 ? "One event is" : `${EVENTS.length} events are`} on sale from <span className="tm-vi-nb"><span className="tm-vi-c"><Ticket weight="bold" aria-hidden />{"$"}{lowest}</span>.</span></>}
+              {EVENTS.length > 0 && <> {EVENTS.length === 1 ? "One event is" : `${EVENTS.length} events are`} on sale{lowest > 0 ? <> from <span className="tm-vi-nb"><span className="tm-vi-c"><Ticket weight="bold" aria-hidden />{"$"}{lowest}</span>.</span></> : "."}</>}
             </p>
             {venue.info.blurb && <p className="tm-vi-p">{venue.info.blurb}</p>}
             <div className="tm-vi-a">

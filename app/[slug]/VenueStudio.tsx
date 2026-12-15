@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowRight, Baseball, Basketball, Bell, Check, Football, Heart, Hockey, MapPin, NavigationArrow, ShareNetwork, SoccerBall, SquaresFour, Ticket, Users, Volleyball, X, type Icon } from "@phosphor-icons/react";
+import { ArrowRight, Baseball, Basketball, Check, Football, Heart, Hockey, MapPin, NavigationArrow, ShareNetwork, SoccerBall, SquaresFour, Ticket, Users, Volleyball, X, type Icon } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
 import TicketStrip from "@/components/organisms/TicketStrip";
 import { Badge } from "@/components/ui/badge";
@@ -12,9 +12,12 @@ import { SearchField } from "@/components/ui/search-field";
 import { Status } from "@/components/ui/status";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { passVisibleForSportFilter } from "@/lib/packageSport";
 import { FlexCards, PassCards } from "./Packages";
 import VenueArt from "./VenueArt";
-import type { Status as GameStatus, Team, TeamEvent, VenueInfo } from "./teams";
+import { STOREFRONT_SOLD_OUT_STATUS_CLASS } from "@/lib/storefrontEventStatus";
+import { teamEventScheduleInert, teamEventSoon, teamEventStatusChip, teamEventStubStatusLabel } from "@/lib/teamEventSchedule";
+import type { Team, TeamEvent, VenueInfo } from "./teams";
 
 /* A venue, with as few controls on screen as it can get away with. The banner runs up behind the nav as the team's wallpaper (the image is blended into the
    team colour and the top fades into the page, so any banner, or none, gives the same legible result). It holds two cutouts, the notch the team page's stage
@@ -26,7 +29,6 @@ import type { Status as GameStatus, Team, TeamEvent, VenueInfo } from "./teams";
 
 const SPORT_ICON: Record<string, Icon> = { Football, Soccer: SoccerBall, Basketball, Volleyball, Baseball, Hockey };
 const iconFor = (s: string) => (s === "All" ? SquaresFour : SPORT_ICON[s] ?? Ticket);
-const STATUS_COLOR: Record<GameStatus, "success" | "warning" | "purple"> = { "On sale": "success", "Few left": "warning", Presale: "purple" };
 /* below this many events a search box is more clutter than help */
 const SEARCH_FROM = 7;
 
@@ -46,7 +48,11 @@ export default function VenueStudio({ team, name, info, events }: { team: Team; 
     return out;
   }, [shown]);
   const next = events[0];
-  const passes = team.passes.filter((p) => p.kicker === "All sports" || sports.includes(p.kicker));
+  const passes = team.passes.filter((p) => {
+    if (p.venues?.length && !p.venues.includes(name)) return false;
+    if (p.kicker === "All sports") return true;
+    return sports.some((sp) => passVisibleForSportFilter(p, sp));
+  });
   const flex = team.flex;
   const lowest = events.length ? Math.min(...events.map((e) => e.p)) : 0;
   const showSearch = events.length >= SEARCH_FROM;
@@ -67,8 +73,9 @@ export default function VenueStudio({ team, name, info, events }: { team: Team; 
     row.style.setProperty("--px", `${e.clientX - r.left}px`);
     row.style.setProperty("--py", `${e.clientY - r.top}px`);
   };
-  const nextCta = next && (next.status === "Presale"
-    ? <Button href={next.href} variant="outline" size="lg"><Bell weight="bold" aria-hidden />Remind me</Button>
+  const nextStub = next ? teamEventStubStatusLabel(next) : null;
+  const nextCta = next && (nextStub
+    ? <Button variant="outline" size="lg" disabled>{nextStub}</Button>
     : <Button href={next.href} size="lg">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>);
   const nextInfo = next && <span className="pg-cut-g"><small>Next game</small><b title={next.title}>{next.title}</b><span>{next.dow}, {month(next)} {next.d} · {next.time}</span></span>;
   let n = 0;
@@ -101,12 +108,12 @@ export default function VenueStudio({ team, name, info, events }: { team: Team; 
             </div>
           </div>
 
-          {next && <div className="tm-cut pg-cut-r">{nextInfo}<span className="tm-cut-p"><small>From</small><b>{"$"}{next.p}</b></span>{nextCta}</div>}
+          {next && <div className="tm-cut pg-cut-r">{nextInfo}{next.p > 0 ? <span className="tm-cut-p"><small>From</small><b>{"$"}{next.p}</b></span> : null}{nextCta}</div>}
         </div>
 
         {next && (
           <div className="n-wrap pg-mob">
-            <div className="pg-nextbar">{nextInfo}<span className="pg-nextbar-f"><span className="tm-cut-p"><small>From</small><b>{"$"}{next.p}</b></span>{nextCta}</span></div>
+            <div className="pg-nextbar">{nextInfo}<span className="pg-nextbar-f">{next.p > 0 ? <span className="tm-cut-p"><small>From</small><b>{"$"}{next.p}</b></span> : null}{nextCta}</span></div>
           </div>
         )}
       </section>
@@ -154,12 +161,19 @@ export default function VenueStudio({ team, name, info, events }: { team: Team; 
                       <ul className="tm-ag" onPointerMove={glow}>
                         {g.items.map((e) => {
                           const Sport = iconFor(e.sport);
+                          const soldOut = Boolean(e.soldOut);
+                          const notOnSale = teamEventSoon(e);
+                          const inert = teamEventScheduleInert(e);
+                          const chip = teamEventStatusChip(e);
                           return (
-                            <li key={e.title} style={{ ["--i" as string]: n++ }}>
-                              <TicketStrip tone="team" dow={e.dow} d={e.d} img={e.opp || undefined} mono={e.mono} chips={<><span className="tk-cat"><Sport size={14} weight="bold" aria-hidden />{e.sport}</span><Status color={STATUS_COLOR[e.status]}>{e.status}</Status></>} title={e.title} href={e.href} meta={e.time} price={`$${e.p}`}
-                                cta={e.status === "Presale"
-                                  ? <Button href={e.href} variant="ghost"><Bell weight="bold" aria-hidden />Remind me</Button>
-                                  : <Button href={e.href} variant="ghost">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>} />
+                            <li key={e.id ?? e.href} style={{ ["--i" as string]: n++ }} data-sold-out={soldOut ? "" : undefined} data-not-on-sale={notOnSale ? "" : undefined}>
+                              <TicketStrip static={inert} tone="team" dow={e.dow} d={e.d} img={e.opp || undefined} mono={e.mono} chips={<><span className="tk-cat"><Sport size={14} weight="bold" aria-hidden />{e.sport}</span><Status color={chip.color} className={soldOut ? STOREFRONT_SOLD_OUT_STATUS_CLASS : undefined}>{chip.label}</Status></>} title={e.title} href={inert ? undefined : e.href || undefined} meta={`${e.time} · ${e.venue}`} price={e.p > 0 ? `$${e.p}` : undefined}
+                                cta={(() => {
+                                  const stub = teamEventStubStatusLabel(e);
+                                  return stub
+                                    ? <Button variant="ghost" disabled>{stub}</Button>
+                                    : <Button href={e.href} variant="ghost">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>;
+                                })()} />
                             </li>
                           );
                         })}

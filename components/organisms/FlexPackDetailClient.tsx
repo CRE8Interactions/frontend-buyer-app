@@ -19,20 +19,24 @@ import {
   getSingularOrPluralWord,
   imageUrl,
 } from "@/lib/helpers";
+import type { FlexPackQuoteInput } from "@/lib/flexPackFees";
+import {
+  flexPackCustomFeeLines,
+  flexPackDisplayPrice,
+  flexPackPriceIncludesTaxesAndFees,
+} from "@/lib/flexPackPrice";
 
-type FlexPack = {
+type FlexPack = FlexPackQuoteInput & {
   id: number | string;
   uuid?: string;
   name?: string;
   description?: string;
-  price?: number;
-  gameTickets?: number;
   start?: string;
   end?: string;
   isSoldOut?: boolean;
   image?: { url?: string };
   venue?: { name?: string; slug?: string; timezone?: string };
-  organization?: { name?: string; slug?: string };
+  organization?: { name?: string; slug?: string } & FlexPackQuoteInput["organization"];
 };
 
 /** Shared flex pack detail + add-to-cart for org and venue routes. */
@@ -111,7 +115,10 @@ export default function FlexPackDetailClient({
       ? `${formatEventWhen(flexPack.start, timezone, "MMM D, YYYY")} – ${formatEventWhen(flexPack.end, timezone, "MMM D, YYYY")}`
       : "";
   const count = Number(flexPack?.gameTickets ?? 0);
-  const each = flexPack?.price && count ? flexPack.price / count : 0;
+  const displayPrice = flexPack ? flexPackDisplayPrice(flexPack) : 0;
+  const each = count > 0 && displayPrice > 0 ? displayPrice / count : 0;
+  const priceIncludesTaxesAndFees = flexPack ? flexPackPriceIncludesTaxesAndFees(flexPack) : false;
+  const customFees = flexPack ? flexPackCustomFeeLines(flexPack) : [];
   /* the deck takes the colour the pack names (description first, then its name); otherwise the brand red of the team pages */
   const tint = flexPack ? deckColour(flexPack.description, flexPack.name) ?? { t: "#b3202a", t2: "#e8584f", on: "#fff" } : { t: "#b3202a", t2: "#e8584f", on: "#fff" };
   const shown = Math.min(Math.max(count, 2), 8);
@@ -221,8 +228,16 @@ export default function FlexPackDetailClient({
             {/* the purchase: price first, then the one action */}
             <aside className={`${cardCls} p-5 sm:p-6 lg:sticky lg:top-6`} aria-label="Buy this pack">
               <p className="text-[13px] text-ink2">Pack price</p>
-              <p className="mt-1 text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums">{formatCurrency(flexPack.price)}</p>
-              {each > 0 && <p className="mt-2 text-[14px] text-ink2 tabular-nums">{formatCurrency(each)} per voucher</p>}
+              <p className="mt-1 text-[44px] font-semibold leading-none tracking-[-0.04em] tabular-nums">{formatCurrency(displayPrice)}</p>
+              <p className="mt-2 text-[14px] text-ink2">
+                {priceIncludesTaxesAndFees ? "Taxes and fees included" : "Taxes and fees added at checkout"}
+              </p>
+              {each > 0 && <p className="mt-1 text-[14px] text-ink2 tabular-nums">{formatCurrency(each)} per voucher</p>}
+              {customFees.map((line) => (
+                <p key={String(line.id)} className="mt-1 text-[14px] text-ink2">
+                  {line.name}
+                </p>
+              ))}
               <dl className="mt-5 grid gap-3 border-t border-dashed border-foreground/15 pt-5 text-[14px]">
                 <div className="flex justify-between gap-4"><dt className="text-ink2">Vouchers</dt><dd className="font-semibold tabular-nums">{count}</dd></div>
                 {windowLabel && <div className="flex justify-between gap-4"><dt className="text-ink2">Valid</dt><dd className="text-right font-semibold">{windowLabel}</dd></div>}

@@ -8,8 +8,8 @@ import { Description } from "@/components/ui/description";
 
 /* The buy card of a package or an access pass, the same card the flex packs use: the price first and large, what it covers in a dashed ledger, one action.
    Under 960px the action moves to the floating bar, so it is never below the fold. Nothing here is team-specific; the team colour arrives through the page's tokens. */
-export default function BuyCard({ kicker, price, rows = [], cta, onClick, disabled, error, note }: {
-  kicker: string; price: string; rows?: [string, string][]; cta: string; onClick: () => void; disabled?: boolean; error?: string; note?: string;
+export default function BuyCard({ kicker, price, rows = [], cta, onClick, disabled, error, priceNotes, note }: {
+  kicker: string; price: string; rows?: [string, string][]; cta: string; onClick: () => void; disabled?: boolean; error?: string; /** Lines under the price (fee add-ons or “included”) */ priceNotes?: string[]; note?: string;
 }) {
   return (
     <>
@@ -17,6 +17,13 @@ export default function BuyCard({ kicker, price, rows = [], cta, onClick, disabl
         <div className="grid gap-1.5 px-1">
           <span className="text-sm text-h-muted">{kicker}</span>
           <b className="text-5xl font-medium leading-none tracking-tight tabular-nums">{price}</b>
+          {priceNotes && priceNotes.length > 0 && (
+            <div className="grid gap-0.5">
+              {priceNotes.map((line) => (
+                <span key={line} className="text-sm text-h-muted">{line}</span>
+              ))}
+            </div>
+          )}
         </div>
         {rows.length > 0 && (
           <dl className="grid gap-3 border-t border-dashed border-h-separator px-1 pt-4 text-sm">

@@ -184,6 +184,7 @@ export const TM_CSS = `
   .tm-mo-h small::before{content:"";display:block;width:28px;height:2px;margin-bottom:7px;border-radius:2px;background:var(--t2)}}
 .tm-ag{display:grid;gap:12px;list-style:none;margin:0;padding:0}
 .tm-ag li{animation:tm-rise .55s var(--out) backwards;animation-delay:calc(var(--i) * 45ms)}
+.tm-ag li[data-sold-out],.tm-tg li[data-sold-out],.tm-ag li[data-not-on-sale],.tm-tg li[data-not-on-sale]{animation:none}
 @keyframes tm-rise{from{opacity:0;transform:translateY(14px)}}
 ${TICKET_STRIP_CSS}
 .tm-cat{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;line-height:1;color:var(--ink2)}
@@ -246,6 +247,15 @@ ${TICKET_STRIP_CSS}
   .tm-et:hover .tm-et-b::before{animation:tm-holes .8s linear infinite}
 }
 .tm-et:active{transform:scale(.99)}
+.tm-et[data-static]{cursor:default;transition:none}
+.tm-et[data-static]:active{transform:none}
+.tm-et[data-static]::after{opacity:0}
+.tm-et[data-static] .tm-et-art,.tm-et[data-static] .tm-pr b{transition:none}
+@media(hover:hover) and (pointer:fine){
+  .tm-et[data-static]:hover{transform:none}
+  .tm-et[data-static]:hover .tm-et-art{transform:none}
+  .tm-et[data-static]:hover .tm-et-b::before{animation:none}
+}
 
 ${PACK_CARDS_CSS}
 
