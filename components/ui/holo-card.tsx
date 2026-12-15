@@ -76,7 +76,8 @@ export function HoloCard({ theme, maxTilt = 10, foil = 1, motion = true, aspect 
     if (shadow.current) shadow.current.style.transform = `translateX(${-s.ty * 1.4}px)`;
   }, []);
 
-  const tick = React.useCallback(() => {
+  const tickRef = React.useRef<() => void>(() => {});
+  tickRef.current = () => {
     const s = st.current;
     s.tx += (s.ttx - s.tx) * 0.12;
     s.ty += (s.tty - s.ty) * 0.12;
@@ -84,8 +85,9 @@ export function HoloCard({ theme, maxTilt = 10, foil = 1, motion = true, aspect 
     s.ly += (s.tly - s.ly) * 0.12;
     apply();
     const settled = Math.abs(s.ttx - s.tx) + Math.abs(s.tty - s.ty) + Math.abs(s.tlx - s.lx) + Math.abs(s.tly - s.ly) < 0.002;
-    s.raf = settled ? 0 : requestAnimationFrame(tick);
-  }, [apply]);
+    s.raf = settled ? 0 : requestAnimationFrame(() => tickRef.current());
+  };
+  const tick = React.useCallback(() => tickRef.current(), []);
   const kick = React.useCallback(() => { if (!st.current.raf) st.current.raf = requestAnimationFrame(tick); }, [tick]);
 
   React.useEffect(() => {

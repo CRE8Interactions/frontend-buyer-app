@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Bell, CaretRight, Buildings, Users } from "@phosphor-icons/react";
+import { ArrowRight, CaretRight, Buildings, Users } from "@phosphor-icons/react";
 import { ThinkingOrb } from "thinking-orbs";
 import { Loader } from "@/components/ui/loader";
 import Button from "@/components/atoms/Button";
@@ -14,7 +14,10 @@ import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Status } from "@/components/ui/status";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SUGGESTIONS, complete, didYouMean, loadLiveIndex, priceFor, searchHits, type Hit, type HitKind } from "../concept/search-index";
+import { STOREFRONT_SOLD_OUT_STATUS_CLASS } from "@/lib/storefrontEventStatus";
+import { teamEventScheduleInert, teamEventSoon, teamEventStatusChip, teamEventStubStatusLabel } from "@/lib/teamEventSchedule";
+import type { TeamEvent } from "../[slug]/teams";
+import { SUGGESTIONS, complete, didYouMean, loadLiveIndex, searchHits, type Hit, type HitKind } from "../concept/search-index";
 
 /* /search: the same live index as the search palette, on the same parts as /browse (the event rows, the month headings) and the wallet's look (rounded
    fills, library controls, one size for each role). One field, one row of what to show, two native pickers to narrow, then the results: teams and
@@ -27,7 +30,6 @@ const ORGS_SHOWN = 4;
 const monogram = (n: string) => n.split(" ").filter((w) => /^[A-Za-z]/.test(w)).slice(0, 3).map((w) => w[0].toUpperCase()).join("");
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/* The lowest price is not in the live events, so a row asks for it when it scrolls into view. */
 /* the site's own light/dark choice, for the orb (it cannot see data-nt) */
 function useSiteDark() {
   const [dark, setDark] = useState(false);
@@ -43,38 +45,46 @@ function useSiteDark() {
   return dark;
 }
 
-function useLazyPrice(hit: Hit) {
-  const ref = useRef<HTMLLIElement>(null);
-  const [asked, setAsked] = useState<number>();
-  useEffect(() => {
-    if (hit.price || !ref.current) return;
-    let live = true;
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); priceFor(hit).then((p) => { if (live) setAsked(p); }); } }, { rootMargin: "240px" });
-    io.observe(ref.current);
-    return () => { live = false; io.disconnect(); };
-  }, [hit]);
-  return { ref, price: hit.price || asked };
-}
-
 function EventRow({ hit }: { hit: Hit }) {
-  const { ref, price } = useLazyPrice(hit);
-  const soon = hit.status === "Presale";
-  const status = <Status color={soon ? "purple" : hit.status === "Resale only" ? "info" : "success"}>{soon ? "Presale" : hit.status === "Resale only" ? "Resale only" : "On sale"}</Status>;
+  const chip = teamEventStatusChip({
+    soldOut: hit.soldOut,
+    status: (hit.status as TeamEvent["status"]) ?? "On sale",
+    onSaleLabel: hit.onSaleLabel,
+  } as TeamEvent);
+  const notOnSale = teamEventSoon({
+    soldOut: hit.soldOut,
+    status: (hit.status as TeamEvent["status"]) ?? "On sale",
+    onSaleLabel: hit.onSaleLabel,
+  } as TeamEvent);
+  const inert = teamEventScheduleInert({
+    soldOut: hit.soldOut,
+    status: (hit.status as TeamEvent["status"]) ?? "On sale",
+    onSaleLabel: hit.onSaleLabel,
+  } as TeamEvent);
+  const soldOut = Boolean(hit.soldOut);
+  const status = <Status color={chip.color} className={soldOut ? STOREFRONT_SOLD_OUT_STATUS_CLASS : undefined}>{chip.label}</Status>;
   return (
-    <li ref={ref}>
+    <li data-sold-out={soldOut ? "" : undefined} data-not-on-sale={notOnSale ? "" : undefined}>
       <TicketStrip
+        static={inert}
         dow={hit.meta.split(",")[0]}
         d={hit.day ?? ""}
         img={hit.art}
         mono={monogram(hit.venue ?? hit.title)}
         chips={<>{hit.tag ? <span className="tk-cat">{hit.tag}</span> : null}{status}</>}
         title={hit.title}
-        href={hit.href}
+        href={inert ? undefined : hit.href || undefined}
         meta={`${hit.time} · ${hit.venue}`}
-        price={price ? `$${price}` : undefined}
-        cta={soon
-          ? <Button href={hit.href} variant="ghost" size="sm"><Bell weight="bold" aria-hidden />Remind me</Button>
-          : <Button href={hit.href} variant="ghost" size="sm">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>}
+        cta={(() => {
+          const stub = teamEventStubStatusLabel({
+            soldOut: hit.soldOut,
+            status: (hit.status as TeamEvent["status"]) ?? "On sale",
+            onSaleLabel: hit.onSaleLabel,
+          } as TeamEvent);
+          return stub
+            ? <Button variant="ghost" size="sm" disabled>{stub}</Button>
+            : <Button href={hit.href} variant="ghost" size="sm">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>;
+        })()}
       />
     </li>
   );

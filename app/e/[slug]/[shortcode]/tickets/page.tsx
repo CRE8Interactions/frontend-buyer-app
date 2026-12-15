@@ -24,7 +24,15 @@ export default async function EventTicketsPage({ params, searchParams }: { param
   /* an event with no seat map is the general-admission page: the event's own offers, as the API lists them (a locked one asks for its access code). Nothing about an offer is made up:
      no description, no sale date, no sold-out reason; the sold-out state is the event's own flag. */
   if (info.gaOnly) {
-    const tiers: GaTier[] = (info.offers ?? []).map((o) => ({ id: o.id, name: o.name, price: o.price, state: info.soldOut ? "soldout" : o.locked ? "locked" : "live" }));
+    const tiers: GaTier[] =
+      info.gaTiers?.length
+        ? info.gaTiers
+        : (info.offers ?? []).map((o) => ({
+            id: o.id,
+            name: o.name,
+            price: o.price,
+            state: info.soldOut ? "soldout" : o.locked ? "locked" : "live",
+          }));
     return (
       <TeamShell team={team} gate="none">
         <GaStudio

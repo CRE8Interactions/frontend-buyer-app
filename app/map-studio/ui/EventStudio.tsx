@@ -8,6 +8,7 @@ import useSeatmapStore from "@/stores/seatmapStore";
 import dynamic from "next/dynamic";
 import { MapVenue, apiPlanKey } from "./SectionLocator";
 import { money } from "@/lib/money";
+import { formatOnSaleBadge } from "@/lib/helpers";
 /* the confirmation screen is only needed after a purchase: its module (and Stripe.js with it) loads then, not with the seat page */
 const DemoDone = dynamic(() => import("@/app/[slug]/DemoDone")); // the confirmation with its receipt (the same as the event page's)
 /* the checkout (and Stripe.js with it) loads when the buyer goes on, not with the seat page */
@@ -69,6 +70,11 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   const playerVenue = !resolving ? asked : playerFailed || svg.phase === "error" ? undefined : auto ? (auto.venue ?? (auto.svg ? undefined : "api")) : "pending";
   const playerApi = resolving ? auto?.api : undefined;
   const { phase, levels } = player.on ? player : svg;
+  const ticketScheduled = Boolean(svg.inventoryScheduled || info.scheduled);
+  const ticketScheduledAt =
+    (svg.scheduledAt ? formatOnSaleBadge(svg.scheduledAt, info.tz) : "") || info.scheduledAt;
+  /* legacy: get-ticket-groups clears soldout when resale listings exist — trust inventory only */
+  const ticketSoldOut = svg.phase === "ready" ? svg.inventorySoldOut : false;
 
   if (screen === "done") {
     return <DemoDone team={team} method={paidWith}
@@ -89,6 +95,7 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
       <AnimatePresence initial={false}>
         {screen === "seats" && (
           <SeasonScene key="scene" team={team} games={[]} n={1} phase={phase} levels={levels} maxSeats={max} origin={ORIGIN} venueName={info.venue.name} venueSlug={info.venue.slug}
+            ticketScheduled={ticketScheduled} ticketScheduledAt={ticketScheduledAt} ticketSoldOut={ticketSoldOut}
             startParty={party} onBack={leave} onPay={() => setScreen("checkout")}
             {...(player.on ? { mapSlot: player.mapSlot, findSeats: player.findSeats, onParty: player.onParty, onRange: player.onRange } : {})} playerVenue={playerVenue} playerApi={playerApi} onPlayerFailed={() => setPlayerFailed(true)}
             eventMode={{

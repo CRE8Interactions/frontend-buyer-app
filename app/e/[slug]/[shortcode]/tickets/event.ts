@@ -1,10 +1,13 @@
 import { categoryFor } from "@/app/browse/category";
 import { accentColor } from "@/lib/accent-color";
-import { formatEventWhen, imageUrl, type ApiImage } from "@/lib/helpers";
+import { formatEventWhen, formatOnSaleBadge, imageUrl, type ApiImage } from "@/lib/helpers";
 import { sides } from "@/app/[slug]/live-team";
 import { venuePhoto } from "@/lib/venue-photos";
 import type { Team } from "@/app/[slug]/teams";
-import { fetchApi } from "@/lib/apiFallback";
+import { getTicketGroups } from "@/lib/api";
+import { isEventSoldOut, isNotYetOnSale, onSaleBadgeLabel } from "@/lib/eventSoldOut";
+import { groupsToGaTiers, normalizeGlobalTicketLimit, parseTicketGroupInventory } from "@/lib/offerCatalog";
+import type { GaTier } from "@/app/map-studio/ui/GaStudio";
 
 /* The ticket page is filled on the server, so the page is in the first HTML and there is nothing to wait behind: no loader, no spinner.
    Everything on the front door comes from the event itself (its sides, time, doors, venue, price levels and limits); the seat map is
@@ -16,6 +19,7 @@ type ApiEvent = {
   uuid: string; name: string; start: string; doorsOpen?: string; end?: string; soldOut?: boolean; summary?: string | null;
   slug?: string; shortCode?: string; image?: ApiImage; attractions?: Attraction[];
   includeFees?: boolean; globalTicketLimit?: number; ticketLimit?: boolean; allAges?: boolean; is18andUp?: boolean; is21andUp?: boolean; ageMinimum?: number | null;
+  scheduled?: boolean | null; scheduledTime?: string | null; generalOnsale?: string | null; status?: string | null;
   organization?: { name?: string; slug?: string; image?: ApiImage; branding?: { primaryColor?: string; logo?: ApiImage } };
   seatmap?: { ga_only?: boolean };
   venue?: { name?: string; slug?: string; timezone?: string; image?: ApiImage | ApiImage[]; capacity?: number; address?: ApiAddress[] };
@@ -31,10 +35,16 @@ export type EventInfo = {
   /** every price an open (not code-locked) offer sells at, lowest first; empty when the API did not say */
   prices: number[]; lockedOffers: number;
   fees: boolean; limit: number; age: string; soldOut: boolean; summary?: string;
+  /** tickets are not on sale yet (inventory or event record) */
+  scheduled?: boolean;
+  /** shopper-facing on-sale time in the venue timezone */
+  scheduledAt?: string;
   /** the lineup set in admin (the event's attractions), in order; the sides above are two of these */
   lineup?: { name: string; art?: string; primary?: boolean }[];
   /** an event with no seat map (general admission only): its page is the GA page, and these are its offers, as the API lists them */
   gaOnly?: boolean;
+  /** GA tiers from ticket-group inventory when available */
+  gaTiers?: GaTier[];
   offers?: { id: string; name: string; locked: boolean; price: number }[];
 };
 
@@ -43,7 +53,7 @@ async function get<T>(path: string): Promise<T | null> {
   if (process.env.NEXT_PUBLIC_DEMO === "true") return (await import("@/lib/demo/server")).demoGet<T>(path);
   if (!base()) return null;
   try {
-    const res = await fetchApi(base(), path, { next: { revalidate: 30 }, headers: { Accept: "application/json" } });
+    const res = await fetch(`${base()}${path}`, { next: { revalidate: 30 }, headers: { Accept: "application/json" } });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;
@@ -62,11 +72,8 @@ const titleCase = (s?: string | null) => (s || "").split(" ").filter(Boolean).ma
 /* what the start of each kind of event is called */
 const VERB: Record<string, string> = { Hockey: "Puck drop", Basketball: "Tip-off", Football: "Kickoff", Soccer: "Kickoff", Baseball: "First pitch", MMA: "First bout", Volleyball: "First serve", Comedy: "Showtime", Music: "Showtime" };
 
-/* Next hands route params over still percent-encoded (a ":" arrives as "%3A"); encoding them again asks the API for "%253A" and gets a 404 */
-const decoded = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
-
 export async function loadEvent(slug: string, code: string, access: string): Promise<EventInfo | null> {
-  const res = await get<{ event?: ApiEvent; status?: number }>(`/events/${encodeURIComponent(decoded(slug))}/${encodeURIComponent(decoded(code))}?code=${encodeURIComponent(access || "0")}`);
+  const res = await get<{ event?: ApiEvent; status?: number }>(`/events/${encodeURIComponent(slug)}/${encodeURIComponent(code)}?code=${encodeURIComponent(access || "0")}`);
   const ev = res?.event;
   if (!ev || res?.status === 404) return null;
 
@@ -84,12 +91,49 @@ export async function loadEvent(slug: string, code: string, access: string): Pro
   const homeArt = home?.artwork ? imageUrl(home.artwork, "") : orgLogo && homeKey && orgName.toLowerCase().includes(homeKey) ? orgLogo : "";
   const orgColor = ev.organization?.branding?.primaryColor ?? "#1f419c";
 
+  type ApiOffer = {
+    name?: string; uuid?: string; isLocked?: boolean; prices?: number[];
+    isHidden?: boolean | null; isConnectedOffer?: boolean | null;
+  };
   const [offers, awayColor] = await Promise.all([
-    get<{ offers?: { name?: string; uuid?: string; isLocked?: boolean; prices?: number[] }[] }>(`/events/offers?uuid=${ev.uuid}`),
+    get<{ offers?: ApiOffer[] }>(`/events/offers?uuid=${ev.uuid}`),
     awayArt ? accentColor(awayArt) : Promise.resolve(undefined),
   ]);
-  const open = (offers?.offers ?? []).filter((o) => !o.isLocked).flatMap((o) => o.prices ?? []).filter((p) => p > 0);
+  const catalogOffers = (offers?.offers ?? []).filter((o) => o.uuid && o.name && o.isHidden !== true && o.isConnectedOffer !== true);
+  const open = catalogOffers.filter((o) => !o.isLocked).flatMap((o) => o.prices ?? []).filter((p) => p > 0);
   const prices = [...new Set(open)].sort((a, b) => a - b);
+
+  let soldOut = isEventSoldOut(ev);
+  let scheduled = isNotYetOnSale(ev);
+  let scheduledAt = onSaleBadgeLabel(ev) || undefined;
+  let gaTiers: GaTier[] | undefined;
+
+  if (ev.seatmap?.ga_only) {
+    try {
+      const gr = await getTicketGroups({
+        event: ev,
+        quantity: 0,
+        offerIds: [],
+        priceRange: [0, 500],
+        accessCodes: [],
+        accessible: false,
+        sort: "price",
+        returnLocked: true,
+      });
+      const inv = parseTicketGroupInventory(gr?.data);
+      if (inv.scheduled) {
+        scheduled = true;
+        if (inv.scheduledTime) scheduledAt = formatOnSaleBadge(inv.scheduledTime, tz) || scheduledAt;
+      }
+      soldOut = inv.soldOut;
+      gaTiers = groupsToGaTiers(inv.groups, {
+        globalMax: normalizeGlobalTicketLimit(ev.globalTicketLimit),
+        includeLocked: true,
+      });
+    } catch {
+      /* offers endpoint fallback below */
+    }
+  }
 
   const a = ev.venue?.address?.[0];
   const city = titleCase(a?.city);
@@ -113,10 +157,12 @@ export async function loadEvent(slug: string, code: string, access: string): Pro
     doors: ev.doorsOpen ? formatEventWhen(ev.doorsOpen, tz, "h:mm A") : undefined, tz: tz ?? "",
     venue: { name: venueName, slug: ev.venue?.slug || venueName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), address: [street, city, [state, a?.zipcode].filter(Boolean).join(" ")].filter(Boolean).join(", "), line: [venueName, [city, state].filter(Boolean).join(", ")].filter(Boolean).join(", "), maps: `${venueName} ${street} ${city} ${state}`.trim(), photo: photo || undefined, capacity: ev.venue?.capacity },
     org: { name: orgName, logo: imageUrl(ev.organization?.branding?.logo ?? ev.organization?.image, "/blocktickets-logo.svg"), color: orgColor, slug: ev.organization?.slug || undefined },
-    prices, lockedOffers: (offers?.offers ?? []).filter((o) => o.isLocked).length,
-    fees: ev.includeFees !== false, limit: ev.ticketLimit && ev.globalTicketLimit ? ev.globalTicketLimit : 8, age, soldOut: !!ev.soldOut, summary: ev.summary?.trim() || undefined,
+    prices, lockedOffers: catalogOffers.filter((o) => o.isLocked).length,
+    fees: ev.includeFees !== false, limit: ev.ticketLimit && ev.globalTicketLimit ? ev.globalTicketLimit : 8, age, soldOut, scheduled: scheduled || undefined, scheduledAt,
+    summary: ev.summary?.trim() || undefined,
     gaOnly: !!ev.seatmap?.ga_only,
-    offers: (offers?.offers ?? []).filter((o) => o.uuid && o.name).map((o) => ({ id: o.uuid as string, name: o.name as string, locked: !!o.isLocked, price: Math.min(...((o.prices ?? []).filter((p) => p > 0).concat(Infinity))) })).map((o) => ({ ...o, price: Number.isFinite(o.price) ? o.price : 0 })),
+    gaTiers,
+    offers: catalogOffers.map((o) => ({ id: o.uuid as string, name: o.name as string, locked: !!o.isLocked, price: Math.min(...((o.prices ?? []).filter((p) => p > 0).concat(Infinity))) })).map((o) => ({ ...o, price: Number.isFinite(o.price) ? o.price : 0 })),
     lineup: [...(ev.attractions ?? [])].sort((x, y) => (x.order ?? 0) - (y.order ?? 0)).filter((x) => x.name).map((x) => ({ name: x.name as string, art: x.artwork ? imageUrl(x.artwork, "") || undefined : undefined, primary: x.primary })),
   };
 }
