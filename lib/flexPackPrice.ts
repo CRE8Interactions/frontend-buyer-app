@@ -10,10 +10,17 @@ function roundMoney(value: unknown) {
   return Math.round(n * 100) / 100;
 }
 
-export function flexPackCustomFeeLines(flexPack: FlexPackQuoteInput) {
+type FlexPackCustomFeeLine = {
+  id: unknown;
+  name: string;
+  option: string;
+  amount: number;
+};
+
+export function flexPackCustomFeeLines(flexPack: FlexPackQuoteInput): FlexPackCustomFeeLine[] {
   const raw = Array.isArray(flexPack?.customFees) ? flexPack.customFees : [];
   return raw
-    .map((fee) => {
+    .map((fee): FlexPackCustomFeeLine | null => {
       const attrs =
         fee && typeof fee === "object" && "attributes" in fee && fee.attributes && typeof fee.attributes === "object"
           ? { ...(fee as Record<string, unknown>), ...(fee.attributes as Record<string, unknown>) }
@@ -29,7 +36,7 @@ export function flexPackCustomFeeLines(flexPack: FlexPackQuoteInput) {
         amount,
       };
     })
-    .filter(Boolean);
+    .filter((line): line is FlexPackCustomFeeLine => line != null);
 }
 
 function customFeeDollars(line: { option: string; amount: number }, price: number) {

@@ -233,7 +233,7 @@ export default function FlexPackDetailClient({
                 {priceIncludesTaxesAndFees ? "Taxes and fees included" : "Taxes and fees added at checkout"}
               </p>
               {each > 0 && <p className="mt-1 text-[14px] text-ink2 tabular-nums">{formatCurrency(each)} per voucher</p>}
-              {customFees.map((line) => (
+              {customFees.filter((line) => line != null).map((line) => (
                 <p key={String(line.id)} className="mt-1 text-[14px] text-ink2">
                   {line.name}
                 </p>

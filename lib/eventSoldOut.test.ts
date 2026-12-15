@@ -100,7 +100,7 @@ describe("eventSoldOut", () => {
     const [row] = await withGaInventorySoldOut([
       { uuid: "ga-evt-1", status: "on_sale", seatmap: { ga_only: true }, shortCode: "ga001" },
     ]);
-    expect(row.soldOut).toBe(true);
+    expect(row).toMatchObject({ soldOut: true });
     expect(getTicketGroups).toHaveBeenCalled();
   });
 

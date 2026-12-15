@@ -427,7 +427,7 @@ export default function NavSearch({ left, right, scope }: { left: React.ReactNod
                               const chip = h.kind === "Event" ? eventChip(h) : null;
                               return (
                                 <Link key={h.id} ref={(el) => { rows.current[i] = el; }} id={`sp-r-${i}`} role="option" aria-selected={on} href={rowSoldOut ? "#" : h.href} className="sp-row" data-on={on ? "1" : "0"} data-sold-out={rowSoldOut ? "" : undefined} aria-disabled={rowSoldOut || undefined}
-                                  style={{ ["--i" as string]: Math.min(i, 9) }} onPointerMove={(e) => { const l = lastPt.current; lastPt.current = [e.clientX, e.clientY]; if (!on && (!l || l[0] !== e.clientX || l[1] !== e.clientY)) setActive(i); }} onClick={(e) => { if (rowSoldOut) e.preventDefault(); else go(e); }}>
+                                  style={{ ["--i" as string]: Math.min(i, 9) }} onPointerMove={(e) => { const l = lastPt.current; lastPt.current = [e.clientX, e.clientY]; if (!on && (!l || l[0] !== e.clientX || l[1] !== e.clientY)) setActive(i); }} onClick={(e) => { if (rowSoldOut) e.preventDefault(); else go(); }}>
                                   {on && <span className="sp-hi" />}
                                   <span className="sp-ic" data-photo={h.kind === "Venue" && h.logo ? "1" : undefined} aria-hidden>
                                     {/* eslint-disable-next-line @next/next/no-img-element */}

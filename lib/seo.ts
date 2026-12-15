@@ -78,11 +78,6 @@ export function absoluteImageUrl(
   return resolved;
 }
 
-function capitalize(value?: string | null): string {
-  if (!value) return "";
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
 function stripHtml(value?: string | null): string {
   if (!value) return "";
   return value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -338,7 +333,7 @@ export async function organizationPageMetadata(
     title: truncate(title),
     description,
     path,
-    image: orgName ? absoluteImageUrl(org.image) : null,
+    image: org?.image ? absoluteImageUrl(org.image) : null,
     ogHeadline: orgName || "Tickets & Passes",
     subtitle: "Tickets, passes & flex packs",
     cta: "Browse Tickets",

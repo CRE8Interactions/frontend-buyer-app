@@ -339,9 +339,9 @@ export default function BrowseStudio() {
                 {g.items.map((e) => {
                   const img = e.img ?? imageFor(e.title);
                   const chip = scheduleChip(e);
-                  const notOnSale = teamEventSoon(e as TeamEvent);
+                  const notOnSale = teamEventSoon(e);
                   const soldOut = Boolean(e.soldOut);
-                  const inert = teamEventScheduleInert(e as TeamEvent);
+                  const inert = teamEventScheduleInert(e);
                   const i = n++;
                   const href = inert ? undefined : e.href || hrefFor(e.kind, e.slug);
                   const meta = `${e.time} · ${e.venue} · ${e.city}`;
@@ -349,7 +349,7 @@ export default function BrowseStudio() {
                   const status = <Status color={chip.color} className={soldOut ? STOREFRONT_SOLD_OUT_STATUS_CLASS : undefined}>{chip.label}</Status>;
                   const category = <span className="br-cat-t"><CatIcon size={14} weight="bold" aria-hidden />{e.cat}</span>;
                   const price = e.p > 0 ? <span className="br-pr"><small>From</small><b>${money(e.p)}</b></span> : <span className="br-pr" />;
-                  const stub = teamEventStubStatusLabel(e as TeamEvent);
+                  const stub = teamEventStubStatusLabel(e);
                   const cta = stub
                     ? <Button variant="ghost" size="sm" disabled>{stub}</Button>
                     : <Button href={href} variant="ghost" size="sm">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>;
@@ -367,7 +367,7 @@ export default function BrowseStudio() {
             </section>
           ))}
 
-          {events.length === 0 && load !== "loading" && (
+          {events.length === 0 && (
             <div className="br-empty">
               <strong>{load === "error" ? "Couldn’t load events" : `No events match${query ? ` “${query}”` : ""}`}</strong>
               <span>{load === "error" ? "Check your connection and try again." : "Try a team, venue or city, or clear the filters."}</span>

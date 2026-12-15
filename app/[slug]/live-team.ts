@@ -133,7 +133,15 @@ export async function loadTeam(slug: string): Promise<Team | null> {
       soldOut,
       resaleEnabled,
       onSaleLabel: availability.onSaleLabel || undefined,
-      href: soldOut ? "" : eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }),
+      href: soldOut
+        ? ""
+        : eventPurchasePath({
+            ...e,
+            slug: e.slug ?? undefined,
+            venue: e.venue ? { isGeneralAdmissionOnly: e.venue.isGeneralAdmissionOnly ?? undefined } : undefined,
+            isGeneralAdmissionOnly: e.isGeneralAdmissionOnly ?? undefined,
+            generalAdmissionOnly: e.generalAdmissionOnly ?? undefined,
+          }),
       opp: oppArt || undefined, homeArt: home?.artwork ? imageUrl(home.artwork, "") || undefined : undefined, oppColor: oppColors[i], mono: initials(away?.name ?? (/\svs\.?\s/i.test(e.name) ? e.name.replace(/^.*?\svs\.?\s+/i, "") : e.name)),
     };
   });
