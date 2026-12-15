@@ -14,7 +14,8 @@ import { Status } from "@/components/ui/status";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { hrefFor, type Cat, type Ev, type Status as EvStatus } from "./data";
-import { loadBrowse, type BrowseData } from "./live";
+import { loadBrowse, lowestPrice, type BrowseData } from "./live";
+import { PullLoadMore } from "@/components/organisms/PullLoadMore";
 
 /* /browse: a night-out finder in the same world as /sell and /our-story. A headliner you can flip through,
    venues drawn as lit sections, and every event as a ticket stub with a perforated edge. */
@@ -43,6 +44,8 @@ const WORST: Ev[] = [
 ];
 const CAT_ICON: Record<"All" | Cat, Icon> = { All: SquaresFour, Football, Hockey, Baseball, Soccer: SoccerBall, Volleyball, Basketball, MMA: BoxingGlove, Music: MusicNotes, Comedy: MaskHappy, Other: Ticket };
 const EMPTY: BrowseData = { events: [], orgs: [], featured: [] };
+/* rows drawn at first and added each time the list end scrolls near */
+const PAGE = 24;
 
 export default function BrowseStudio() {
   const [query, setQuery] = useState("");
@@ -51,14 +54,25 @@ export default function BrowseStudio() {
   const [hold, setHold] = useState(false);
   const [data, setData] = useState<BrowseData>(EMPTY);
   const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    loadBrowse((d) => { if (live) setData(d); }).then((d) => { if (live) { setData(d); setLoad("ready"); } }).catch(() => { if (live) setLoad("error"); });
-    return () => { live = false; };
-  }, []);
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    loadBrowse((d) => { if (live) { setData(d); if (d.events.length) setLoad("ready"); } })
+      .then((d) => { if (live) { setData(d); setLoad("ready"); } })
+      .catch(() => {
+        if (!live) return;
+        setLoad("error");
+        /* a refresh that lands while the API is busy tries again by itself, three times, before asking the visitor to */
+        if (attempt < 3) retryTimer = setTimeout(() => { setLoad("loading"); setAttempt((n) => n + 1); }, 4000);
+      });
+    return () => { live = false; if (retryTimer) clearTimeout(retryTimer); };
+  }, [attempt]);
   const ALL = data.events;
   const VENUES = data.orgs;
-  const FEATURED = data.featured;
+  const [prices, setPrices] = useState<Record<string, number>>({});
+  const [shown, setShown] = useState(PAGE);
+  const FEATURED = useMemo(() => data.featured.map((f, i) => ({ ...f, img: f.img || imageFor(f.title) || "", price: prices[data.events[i]?.id ?? ""] || f.price })), [data, prices]);
   const CATS: ("All" | Cat)[] = useMemo(() => ["All", ...Array.from(new Set(ALL.map((e) => e.cat)))], [ALL]);
   const go = (d: number) => { if (FEATURED.length) setFeat((f) => (f + d + FEATURED.length) % FEATURED.length); };
 
@@ -151,7 +165,7 @@ export default function BrowseStudio() {
     const q = query.trim().toLowerCase();
     return SRC.filter((e) => !q || `${e.title} ${e.venue} ${e.city} ${e.cat}`.toLowerCase().includes(q));
   }, [SRC, query]);
-  const clearAll = () => { setQuery(""); setCat("All"); };
+  const clearAll = () => { setQuery(""); setCat("All"); setShown(PAGE); };
   /* a soft light follows the pointer across an event row, like the beam in the hero */
   const glow = (e: React.PointerEvent<HTMLUListElement>) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>(".tk, .br-et");
@@ -161,14 +175,35 @@ export default function BrowseStudio() {
     row.style.setProperty("--py", `${e.clientY - r.top}px`);
   };
 
+  /* only the first `shown` rows are drawn; the rest join when the list end is pulled (PullLoadMore) */
+  const visible = useMemo(() => events.slice(0, shown).map((e) => (e.id && prices[e.id] ? { ...e, p: prices[e.id] } : e)), [events, shown, prices]);
+  /* "From $" costs one request per event, so it is asked only for the rows on screen (and the featured five), a few at a time */
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    const todo = [...ALL.slice(0, 5), ...visible].filter((e) => e.id && !asked.current.has(e.id));
+    if (!todo.length) return;
+    todo.forEach((e) => asked.current.add(e.id!));
+    const got: Record<string, number> = {};
+    let next = 0;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const flushPrices = () => { t = undefined; setPrices((p) => ({ ...p, ...got })); };
+    void Promise.all(Array.from({ length: Math.min(6, todo.length) }, async () => {
+      while (next < todo.length) {
+        const e = todo[next++];
+        const p = await lowestPrice(e.id!);
+        if (p) { got[e.id!] = p; t ??= setTimeout(flushPrices, 120); }
+      }
+    })).then(() => { if (t) clearTimeout(t); flushPrices(); });
+  }, [ALL, visible]);
+
   const groups = useMemo(() => {
     const out: { m: number; items: Ev[] }[] = [];
-    for (const e of events) {
+    for (const e of visible) {
       const g = out.find((x) => x.m === e.m);
       if (g) g.items.push(e); else out.push({ m: e.m, items: [e] });
     }
     return out;
-  }, [events]);
+  }, [visible]);
 
   let n = 0;
   return (
@@ -183,7 +218,7 @@ export default function BrowseStudio() {
           <div className="br-stagebg" aria-hidden>
             {FEATURED.map((f, i) => (
               <span key={f.title + i} className="br-scene" data-on={i === feat ? "1" : "0"} style={{ ["--a" as string]: f.a, ["--b" as string]: f.b }}>
-                <span className="br-photo" style={f.img ? { backgroundImage: `url(${f.img})` } : undefined} data-blank={f.img ? "0" : "1"} />
+                <span className="br-photo" style={f.img ? { backgroundImage: `url("${f.img.replace(/"/g, "%22")}")` } : undefined} data-blank={f.img ? "0" : "1"} />
               </span>
             ))}
             <span className="br-dark" />
@@ -228,7 +263,22 @@ export default function BrowseStudio() {
             {FEATURED[feat].price > 0 ? <span className="br-cut-p"><small>From</small><b><NumberFlow value={FEATURED[feat].price} locales="en-US" format={{ style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(FEATURED[feat].price) ? 0 : 2 }} /></b></span> : null}
             <Button href={FEATURED[feat].href} size="lg">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>
           </div>
-          </>) : null}
+          </>) : (
+          /* nothing to feature: placeholders while it loads, the reason and a way on when it did not */
+          <div className="br-hero-in br-hero-empty">
+            {load === "loading" ? (
+              <div className="br-sk" role="status" aria-label="Loading featured events">
+                <span style={{ width: "34%" }} /><span className="br-sk-h" style={{ width: "78%" }} /><span className="br-sk-h" style={{ width: "52%" }} /><span style={{ width: "46%" }} />
+              </div>
+            ) : (
+              <div className="br-title">
+                <h2 className="br-hl">{load === "error" ? "We couldn’t load events." : "No upcoming events yet."}</h2>
+                <p className="br-hm">{load === "error" ? "Check your connection, then try again." : "Check back soon, or browse the teams below."}</p>
+                {load === "error" && <div><Button variant="glass" size="md" onClick={() => { setLoad("loading"); setAttempt((n) => n + 1); }}>Try again</Button></div>}
+              </div>
+            )}
+          </div>
+          )}
         </section>
       </div>
 
@@ -294,8 +344,8 @@ export default function BrowseStudio() {
               </Tabs>
             </div></div>
           <div className="br-finder">
-            <SearchField variant="primary" size="md" className="br-search" aria-label="Search events, teams and venues" placeholder="Search events, teams, venues" value={query} onChange={(e) => setQuery(e.target.value)} shortcutKey="" shortcutLabel="" />
-            <ToggleGroup type="single" detached tone="neutral" size="sm" disallowEmptySelection aria-label="Type of event" value={cat} onValueChange={(v) => setCat(v as "All" | Cat)} className="max-w-full flex-wrap">
+            <SearchField variant="primary" size="md" className="br-search" aria-label="Search events, teams and venues" placeholder="Search events, teams, venues" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} shortcutKey="" shortcutLabel="" />
+            <ToggleGroup type="single" detached tone="neutral" size="sm" disallowEmptySelection aria-label="Type of event" value={cat} onValueChange={(v) => { setCat(v as "All" | Cat); setShown(PAGE); }} className="max-w-full flex-wrap">
               {CATS.map((c) => {
                 const Ic = CAT_ICON[c];
                 const n = c === "All" ? base.length : base.filter((e) => e.cat === c).length;
@@ -330,11 +380,11 @@ export default function BrowseStudio() {
                     ? <Button href={href} variant="ghost" size="sm"><Bell weight="bold" aria-hidden />Remind me</Button>
                     : <Button href={href} variant="ghost" size="sm">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>;
                   return view === "list" ? (
-                    <li key={e.id ?? `${e.m}-${e.d}-${e.title}`} style={{ ["--i" as string]: i }}>
+                    <li key={e.id ?? `${e.m}-${e.d}-${e.title}`} style={{ ["--i" as string]: Math.min(i, 10) }}>
                       <TicketStrip dow={e.dow} d={e.d} img={img ?? undefined} mono={monogram(e.venue)} chips={<><span className="tk-cat"><CatIcon size={14} weight="bold" aria-hidden />{e.cat}</span>{status}</>} title={e.title} href={href} meta={meta} price={e.p > 0 ? `$${money(e.p)}` : undefined} cta={cta} />
                     </li>
                   ) : (
-                    <li key={e.id ?? `${e.m}-${e.d}-${e.title}`} style={{ ["--i" as string]: i }}>
+                    <li key={e.id ?? `${e.m}-${e.d}-${e.title}`} style={{ ["--i" as string]: Math.min(i, 10) }}>
                       <EventTile img={img ?? undefined} mono={monogram(e.venue)} status={status} dateLabel={`${e.dow}, ${MONTHS[e.m].slice(0, 3)} ${e.d}`} category={category} title={e.title} href={href} meta={meta} price={price} cta={cta} />
                     </li>
                   );
@@ -343,11 +393,13 @@ export default function BrowseStudio() {
             </section>
           ))}
 
+          <PullLoadMore remaining={events.length - shown} step={PAGE} onMore={() => setShown((n) => n + PAGE)} />
+
           {events.length === 0 && load !== "loading" && (
             <div className="br-empty">
               <strong>{load === "error" ? "Couldn’t load events" : `No events match${query ? ` “${query}”` : ""}`}</strong>
               <span>{load === "error" ? "Check your connection and try again." : "Try a team, venue or city, or clear the filters."}</span>
-              <Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button>
+              {load === "error" ? <Button variant="outline" size="sm" onClick={() => { setLoad("loading"); setAttempt((n) => n + 1); }}>Try again</Button> : <Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button>}
             </div>
           )}
         </section>

@@ -19,7 +19,7 @@ export const TICKET_STRIP_CSS = `
 .tk-d i{font-style:normal;font-size:13px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em}
 .tk-d b{font-size:32px;font-weight:600;letter-spacing:-.05em;font-variant-numeric:tabular-nums;transition:transform .4s var(--land)}
 .tk-pic{display:grid;place-items:center;width:64px;height:64px;font-size:15px;font-weight:600;color:var(--ink2);transition:transform .4s var(--land)}
-.tk-pic img{width:100%;height:100%;object-fit:cover;border-radius:10px;rotate:-4deg;box-shadow:0 0 0 2px var(--on-photo),0 4px 10px color-mix(in srgb,var(--shade) 25%,transparent)}
+.tk-pic img{width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;rotate:-4deg;box-shadow:0 0 0 2px var(--on-photo),0 4px 10px color-mix(in srgb,var(--shade) 25%,transparent)}
 .tk-pic[data-blank="1"]{border-radius:16px;background:var(--paper);box-shadow:inset 0 0 0 1px rgb(var(--ink-rgb) / .1)}
 .tk-m{display:grid;justify-items:start;gap:8px;min-width:0}
 /* the descriptors (sport and status) sit above the title; the sport is plain text with its icon, not a badge */

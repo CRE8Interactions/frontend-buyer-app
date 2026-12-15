@@ -61,8 +61,11 @@ const titleCase = (s?: string | null) => (s || "").split(" ").filter(Boolean).ma
 /* what the start of each kind of event is called */
 const VERB: Record<string, string> = { Hockey: "Puck drop", Basketball: "Tip-off", Football: "Kickoff", Soccer: "Kickoff", Baseball: "First pitch", MMA: "First bout", Volleyball: "First serve", Comedy: "Showtime", Music: "Showtime" };
 
+/* Next hands route params over still percent-encoded (a ":" arrives as "%3A"); encoding them again asks the API for "%253A" and gets a 404 */
+const decoded = (v: string) => { try { return decodeURIComponent(v); } catch { return v; } };
+
 export async function loadEvent(slug: string, code: string, access: string): Promise<EventInfo | null> {
-  const res = await get<{ event?: ApiEvent; status?: number }>(`/events/${encodeURIComponent(slug)}/${encodeURIComponent(code)}?code=${encodeURIComponent(access || "0")}`);
+  const res = await get<{ event?: ApiEvent; status?: number }>(`/events/${encodeURIComponent(decoded(slug))}/${encodeURIComponent(decoded(code))}?code=${encodeURIComponent(access || "0")}`);
   const ev = res?.event;
   if (!ev || res?.status === 404) return null;
 

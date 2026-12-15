@@ -6,6 +6,7 @@ import EventTile from "./EventTile"
 import TicketStrip from "./TicketStrip"
 import { EVENT_TILE_CSS } from "./event-tile-styles"
 import { TICKET_STRIP_CSS } from "./ticket-strip-styles"
+import { BR_CSS } from "@/app/browse/styles"
 
 const poster = (a: string, b: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='600' height='800'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient></defs><rect width='600' height='800' fill='url(#g)'/><circle cx='300' cy='260' r='150' fill='white' fill-opacity='.85'/><circle cx='300' cy='260' r='96' fill='${a}'/></svg>`)}`
@@ -34,7 +35,7 @@ const meta = {
     layout: "padded",
     docs: { description: { component: "The two event cards used on Browse, the wallet, and team and venue pages. The vertical tile (`EventTile`, styles in `event-tile-styles.ts`) is a 3:4 poster with status and date on the photo, category, title and place over a dark fade, and a ticket-stub bar with price and button. The horizontal row (`TicketStrip`, styles in `ticket-strip-styles.ts`) is date, picture, title and place, and a stub with price and button; it stacks on phones. Pages pass content, never styles." } },
   },
-  decorators: [(Story: React.ComponentType) => <div className="br" style={css}><style dangerouslySetInnerHTML={{ __html: EVENT_TILE_CSS + TICKET_STRIP_CSS }} /><Story /></div>],
+  decorators: [(Story: React.ComponentType) => <div className="br" style={css}><style dangerouslySetInnerHTML={{ __html: EVENT_TILE_CSS + TICKET_STRIP_CSS + BR_CSS }} /><Story /></div>],
 } satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
@@ -67,6 +68,7 @@ const Rows = () => (
 export const Horizontal: Story = { name: "Horizontal row", render: () => <Rows /> }
 export const HorizontalMobile: Story = {
   name: "Horizontal row (mobile)",
+  parameters: { docs: { description: { story: "On a phone the row keeps its event picture (a flyer here, 3:4 portrait) in a square 56px slot, cropped to fill, so it never stretches or tilts out of shape. The phone layout comes from Browse's stylesheet (`.br .tk`)." } } },
   globals: { viewport: { value: "mobile1", isRotated: false } },
   render: () => <Rows />,
 }

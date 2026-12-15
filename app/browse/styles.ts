@@ -232,5 +232,21 @@ ${TICKET_STRIP_CSS}
 .br-empty strong{font-size:18px;font-weight:600;letter-spacing:-.02em}
 .br-empty span{font-size:14px;color:var(--ink2);margin-bottom:6px}
 
+/* the stage while there is nothing to feature yet */
+.br-hero-empty{justify-content:flex-end}
+.br-sk{display:grid;gap:18px;width:100%;max-width:760px}
+.br-sk span{display:block;height:16px;border-radius:999px;background:linear-gradient(90deg,rgb(255 255 255 / .08),rgb(255 255 255 / .2),rgb(255 255 255 / .08)) 0 0/220% 100%;animation:br-sk 1.6s ease-in-out infinite}
+.br-sk .br-sk-h{height:clamp(34px,6vw,64px);border-radius:14px}
+@keyframes br-sk{to{background-position:-220% 0}}
+@media(prefers-reduced-motion:reduce){.br-sk span{animation:none}}
+
+/* on a phone the event's picture sits between the date and the title (the shared strip hides it below 640px; Browse keeps it) */
+@media(max-width:639px){
+  .br .tk{grid-template-columns:44px 56px minmax(0,1fr);gap:12px}
+  .br .tk-pic{display:grid;width:56px;height:56px;margin-top:2px;font-size:14px}
+  .br .tk-m{padding-right:14px}
+}
+}
+
 @media(prefers-reduced-motion:reduce){.br-ag li,.br-eyebrow,.br-hm,.br-w>span,.br-photo,.br-cut-p b{animation:none!important}.br-eyebrow,.br-hm{opacity:1}.br-w>span{transform:none}.br-scene,.br-ixb,.br-pr b,.br-tile{transition:none}.br-et,.br-et::before{transition:none}.br-et:hover .br-et-b::before{animation:none}.br-et-ph{transition:none}.br-tg li{animation:none}.br-ixb[data-on="1"] .br-ixp{animation:none;transform:scaleX(1)}}
 `;
