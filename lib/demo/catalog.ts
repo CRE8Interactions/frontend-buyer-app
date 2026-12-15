@@ -17,6 +17,14 @@ export function demoEvents(): DemoEv[] {
 }
 export const demoEventBySlug = (slug: string) => demoEvents().find((e) => e.slug === slug);
 
+/** Stable id per demo game (browse dedupes and prices by uuid). */
+export const demoEventUuid = (e: DemoEv) => `demo-evt-${e.slug}`;
+
+export function demoOfferCodeForUuid(uuid: string): string | undefined {
+  const ev = demoEvents().find((e) => demoEventUuid(e) === uuid);
+  return ev ? templateCode(ev.venue) : undefined;
+}
+
 const orgOf = (team: string) => VENUES.find((v) => v.name === team);
 /** the start as UTC, from the local clock time of the venue (daylight saving from March to October) */
 function startOf(e: DemoEv) {
@@ -57,7 +65,25 @@ export function demoBrowseList(bases: Record<string, Json>) {
   return demoEvents().map((e, i) => {
     const code = templateCode(e.venue);
     const ev = buildEvent(bases[code], e).event!;
-    return { name: ev.name, display_start_time: true, shortCode: code, seoUrl: e.slug, slug: null, eventVisibility: "2026-03-01T19:00:00.000Z", realDoorsOpen: null, doorsOpen: ev.doorsOpen, start: ev.start, id: 2000 + i, organization: ev.organization, venue: ev.venue, image: ev.image, attractions: ev.attractions, seatmap: { ga_only: code === GA_CODE }, summary: null };
+    return {
+      uuid: demoEventUuid(e),
+      name: ev.name,
+      display_start_time: true,
+      shortCode: code,
+      seoUrl: e.slug,
+      slug: null,
+      eventVisibility: "2026-03-01T19:00:00.000Z",
+      realDoorsOpen: null,
+      doorsOpen: ev.doorsOpen,
+      start: ev.start,
+      id: 2000 + i,
+      organization: ev.organization,
+      venue: ev.venue,
+      image: ev.image,
+      attractions: ev.attractions,
+      seatmap: { ga_only: code === GA_CODE },
+      summary: null,
+    };
   });
 }
 
@@ -70,6 +96,86 @@ export function demoOrgs(base: Org[]) {
     const found = base.find((o) => o.name.trim() === t.name) ?? { ...tpl, name: t.name, slug: (t.href ?? "").replace(/^\//, "") || t.name.toLowerCase().replace(/\W+/g, "-"), uuid: `demo-${t.name}` };
     const mine = evs.filter((e) => e.team === t.name);
     const next = mine[0];
-    return { ...found, name: t.name, image: t.logo ? { url: t.logo } : found.image, upcomingEventsCount: mine.length, hasPackagesOnSale: mine.length > 0, hasFlexPacksOnSale: false, nextEvent: next ? { name: next.title, start: startOf(next).start.toISOString(), slug: null, seoUrl: next.slug, shortCode: templateCode(next.venue) } : null };
+    return {
+      ...found,
+      name: t.name,
+      image: t.logo ? { url: t.logo } : found.image,
+      branding: t.accent ? { primaryColor: t.accent } : (found as { branding?: { primaryColor?: string } }).branding,
+      upcomingEventsCount: mine.length,
+      hasPackagesOnSale: mine.length > 0,
+      hasFlexPacksOnSale: false,
+      nextEvent: next ? { name: next.title, start: startOf(next).start.toISOString(), slug: null, seoUrl: next.slug, shortCode: templateCode(next.venue) } : null,
+    };
   });
+}
+
+type BrowseEvent = ReturnType<typeof demoBrowseList>[number];
+
+/** Storefront payload for one org slug (browse merges these schedules with /events/on-sale). */
+export function demoStorefront(slug: string, bases: Record<string, Json>, orgsBase: Org[]) {
+  const orgs = demoOrgs(orgsBase);
+  const org = orgs.find((o) => o.slug === slug);
+  if (!org) return null;
+  const events = demoBrowseList(bases).filter((e) => e.organization?.name === org.name);
+  const venueRows = events.map((e) => e.venue).filter(Boolean) as { name: string; slug?: string }[];
+  const venues = [...new Map(venueRows.map((v) => [v.name, v])).values()];
+  return {
+    organization: { name: org.name, image: org.image, slug: org.slug, branding: (org as { branding?: { primaryColor?: string } }).branding },
+    venues,
+    events,
+    flexPacks: [],
+    packages:
+      slug === "ogden-raptors"
+        ? [
+            {
+              uuid: "demo-season-pkg",
+              name: "Raptors season seats",
+              price: 320,
+              category: { name: "Baseball" },
+              start: "2026-04-01T19:00:00-06:00",
+              end: "2026-09-01T19:00:00-06:00",
+              venue: { name: "Lindsey Sports Complex", timezone: "America/Denver" },
+            },
+          ]
+        : [],
+  };
+}
+
+/** Venues with on-sale events (browse venues rail). */
+export function demoVenuesFindOnSale(bases: Record<string, Json>) {
+  const events = demoBrowseList(bases);
+  const bySlug = new Map<string, { name: string; slug: string; allEvents: BrowseEvent[]; image?: { url: string } }>();
+  for (const e of events) {
+    const name = e.venue?.name?.trim();
+    if (!name) continue;
+    const slug = e.venue?.slug ?? venueSlug(name);
+    const listed = VENUES.find((v) => v.kind === "venue" && v.name === name);
+    const row = bySlug.get(slug) ?? { name, slug, allEvents: [] as BrowseEvent[], image: listed?.logo ? { url: listed.logo } : profileImage(name) };
+    row.allEvents.push(e);
+    bySlug.set(slug, row);
+  }
+  for (const v of VENUES.filter((o) => o.kind === "venue")) {
+    const slug = venueSlug(v.name);
+    if (!bySlug.has(slug)) {
+      bySlug.set(slug, { name: v.name, slug, allEvents: [] as BrowseEvent[], image: v.logo ? { url: v.logo } : undefined });
+    } else if (v.logo && !bySlug.get(slug)!.image) {
+      bySlug.get(slug)!.image = { url: v.logo };
+    }
+  }
+  return [...bySlug.values()];
+}
+
+function profileImage(name: string): { url: string } | undefined {
+  for (const t of Object.values(TEAMS)) {
+    const p = t.venueInfo?.[name]?.profile;
+    if (p) return { url: p };
+  }
+  return undefined;
+}
+
+/** Full venue directory (Strapi list shape for browse portfolio merge). */
+export function demoAllVenues() {
+  return VENUES.filter((v) => v.kind === "venue").map((v) => ({
+    attributes: { name: v.name, slug: venueSlug(v.name), isActive: true },
+  }));
 }

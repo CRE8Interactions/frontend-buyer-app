@@ -4,6 +4,17 @@
  * Shapes mirror what the pages/components consume (see EventCard / OrganizationCard).
  */
 
+import {
+  GA_CODE,
+  HOCKEY_CODE,
+  SEATED_CODE,
+  demoAllVenues,
+  demoBrowseList,
+  demoOrgs,
+  demoStorefront,
+  demoVenuesFindOnSale,
+} from "./catalog";
+
 export type DemoImage = { url: string };
 
 export const DEMO_USER = {
@@ -229,4 +240,39 @@ export function demoTicketGroups() {
 /** Cart stub returned when adding GA tickets to cart. */
 export function demoCart() {
   return { cartId: "demo-cart-0001", sessionId: "demo-session-0001", freeOffer: false };
+}
+
+/** Browse / discovery API shapes — same catalog helpers as the demo axios adapter. */
+export { demoEventUuid, demoEvents, demoOfferCodeForUuid } from "./catalog";
+
+/** Snapshot stubs for tests — no fetch from /public/demo. */
+export const DEMO_BROWSE_SNAPSHOT_BASES = {
+  [SEATED_CODE]: { event: { uuid: "snap-seated", venue: { name: "Ridgeline Park", address: [{}] } } },
+  [GA_CODE]: { event: { uuid: "snap-ga", venue: { name: "NMSU Soccer Field", address: [{}] } } },
+  [HOCKEY_CODE]: { event: { uuid: "snap-hockey", venue: { name: "Meridian Centre", address: [{}] } } },
+} as const;
+
+const DEMO_ORGS_ON_SALE_BASE = [
+  { slug: "nm-state", name: "NM State Athletics" },
+  { slug: "niagara-icedogs", name: "Niagara IceDogs Hockey Club" },
+] as const;
+
+export function demoBrowseEvents() {
+  return demoBrowseList(DEMO_BROWSE_SNAPSHOT_BASES as never);
+}
+
+export function demoBrowseOrgs() {
+  return demoOrgs(DEMO_ORGS_ON_SALE_BASE as never);
+}
+
+export function demoBrowseVenues() {
+  return demoVenuesFindOnSale(DEMO_BROWSE_SNAPSHOT_BASES as never);
+}
+
+export function demoBrowseStorefront(slug: string) {
+  return demoStorefront(slug, DEMO_BROWSE_SNAPSHOT_BASES as never, DEMO_ORGS_ON_SALE_BASE as never);
+}
+
+export function demoBrowseAllVenues() {
+  return demoAllVenues();
 }
