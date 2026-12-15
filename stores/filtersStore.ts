@@ -64,6 +64,9 @@ export type TicketGroup = {
     description?: string;
     inventoryType?: string;
     isDefaultOffer?: boolean;
+    isHidden?: boolean | null;
+    isConnectedOffer?: boolean | null;
+    isSoldOut?: boolean | null;
     connected_offers?: unknown[];
     minQuantity?: number;
     maxQuantity?: number;
