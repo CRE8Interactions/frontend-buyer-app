@@ -5,7 +5,6 @@ import { SwipeRow } from "./swipe-row"
 const meta = {
   title: "Gestures/Swipe row",
   id: "molecules-swipe-row",
-  component: SwipeRow,
   parameters: {
     layout: "centered",
     docs: {

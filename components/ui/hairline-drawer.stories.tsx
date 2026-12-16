@@ -22,7 +22,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {
   render: () => (
     <div className="p-8">
-      <Drawer width={400} height={320} />
+      <Drawer />
     </div>
   ),
 }
