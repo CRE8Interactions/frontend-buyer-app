@@ -20,6 +20,7 @@
     "verify": "npm run typecheck && npm run lint:lib && npm run check-stories -- --strict",
     "lint:lib": "eslint components/ui lib scripts .storybook",
     "check": "npm run lint:lib && npm run check-stories -- --strict && npm run typecheck",
+    "test": "vitest run",
     "test:map": "node tests/map-player/smoke.mjs",
     "map:seal": "node scripts/maps/seal-venue.mjs",
     "map:check": "node scripts/maps/seal-venue.mjs --check",
@@ -102,6 +103,7 @@
     "storybook": "^10.6.6",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vite": "latest"
+    "vite": "latest",
+    "vitest": "^3.2.4"
   }
 }

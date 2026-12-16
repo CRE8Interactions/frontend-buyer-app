@@ -5,6 +5,7 @@ import { deckColour } from "@/lib/flex-deck";
 import { ArrowRight } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
 import { Badge } from "@/components/ui/badge";
+import { money } from "@/lib/money";
 import type { Team } from "./teams";
 
 /* The season pass cards and the flex pack cards, in one place. The team page and every venue page draw them from here, so a change to either is one edit
@@ -24,7 +25,7 @@ export function PassCards({ team, passes }: { team: Team; passes: Team["passes"]
   return (
     <div className="tm-passes">
       {passes.map((p) => (
-        <article key={p.title} className="tm-pass" data-hot={p.hot ? "1" : "0"} onPointerMove={tilt} onPointerLeave={settle}>
+        <article key={p.href} className="tm-pass" data-hot={p.hot ? "1" : "0"} onPointerMove={tilt} onPointerLeave={settle}>
           {p.cover ? (
             <div className="tm-pass-top pg-cover">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -69,15 +70,12 @@ function span(a?: string, b?: string) {
 }
 
 export function FlexCards({ flex }: { flex: Team["flex"] }) {
-  const base = Math.max(0, ...flex.map((f) => f.each));
   return (
     <div className="tm-flex">
       {flex.map((x) => {
-        const save = base ? Math.round((1 - x.each / base) * 100) : 0;
         const n = Math.min(x.count, 12);
         return (
           <article key={x.href} className="tm-fx">
-            {save > 0 && <Badge className="tm-fx-sv" variant="soft" color="accent" size="sm">{`Save ${save}%`}</Badge>}
             <div className="tm-fan" data-n={n} style={{ ["--n" as string]: n, ["--sp" as string]: `${(16 / (n - 1 || 1)).toFixed(2)}deg`, ...(deckColour(x.desc, x.name) ? { ["--t" as string]: deckColour(x.desc, x.name)!.t, ["--t2" as string]: deckColour(x.desc, x.name)!.t2, ["--on-t" as string]: deckColour(x.desc, x.name)!.on } : {}) }} aria-hidden>
               {Array.from({ length: n }, (_, k) => <i key={k} style={{ ["--k" as string]: k }} />)}
             </div>
@@ -89,7 +87,7 @@ export function FlexCards({ flex }: { flex: Team["flex"] }) {
             </div>
             <div className="tm-fx-f">
               <span className="tm-pr"><small>Pack price</small><b>{x.price}</b></span>
-              <span className="tm-fx-e">{"$"}{x.each.toFixed(2)} each</span>
+              <span className="tm-fx-e">{money(x.each)} each</span>
             </div>
           </article>
         );

@@ -2,14 +2,19 @@ import { demoHref, demoOn } from "@/lib/demo/href";
 /* the site-wide index of events, teams and venues, shared by Browse and the search in the top bar */
 export type Kind = "seated" | "ga";
 export type Cat = "Football" | "Hockey" | "Baseball" | "Soccer" | "Volleyball" | "Basketball" | "MMA" | "Music" | "Comedy" | "Other";
-export type Status = "On sale" | "Few left" | "Resale only" | "Presale";
-export type Ev = { m: number; d: number; dow: string; time: string; title: string; venue: string; city: string; p: number; status: Status; kind: Kind; slug: string; cat: Cat; href?: string; id?: string; img?: string };
+export type Status = "On sale" | "Few left" | "Presale" | "Sold out";
+export type Ev = {
+  m: number; d: number; dow: string; time: string; title: string; venue: string; city: string; p: number; status: Status; kind: Kind; slug: string; cat: Cat;
+  href?: string; id?: string; img?: string; soldOut?: boolean;
+  /** scheduled public on-sale copy from the event record, e.g. "On sale tomorrow · 10 AM EST" */
+  onSaleLabel?: string;
+};
 
 export const ALL: Ev[] = [
   { m: 8, d: 29, dow: "Sat", time: "6:00 PM", title: "NM State Aggies vs. UTEP Miners", venue: "Aggie Memorial Stadium", city: "Las Cruces, NM", p: 28, status: "Few left", kind: "seated", slug: "nm-state", cat: "Football" },
   { m: 9, d: 3, dow: "Thu", time: "7:00 PM", title: "NM State Soccer vs. Grand Canyon", venue: "NMSU Soccer Field", city: "Las Cruces, NM", p: 12, status: "On sale", kind: "ga", slug: "nm-state", cat: "Soccer" },
   { m: 9, d: 5, dow: "Sat", time: "7:00 PM", title: "Niagara IceDogs vs. Barrie Colts", venue: "Meridian Centre", city: "St. Catharines, ON", p: 24, status: "On sale", kind: "seated", slug: "niagara-icedogs", cat: "Hockey" },
-  { m: 9, d: 13, dow: "Sun", time: "8:00 PM", title: "Desert Sessions — Live at the Pan Am", venue: "Pan American Center", city: "Las Cruces, NM", p: 45, status: "Resale only", kind: "ga", slug: "nm-state", cat: "Music" },
+  { m: 9, d: 13, dow: "Sun", time: "8:00 PM", title: "Desert Sessions — Live at the Pan Am", venue: "Pan American Center", city: "Las Cruces, NM", p: 45, status: "Sold out", kind: "ga", slug: "nm-state", cat: "Music", soldOut: true },
   { m: 9, d: 18, dow: "Fri", time: "9:00 PM", title: "Late Set: Southwest Comedy Showcase", venue: "Rio Grande Theatre", city: "Las Cruces, NM", p: 22, status: "On sale", kind: "ga", slug: "nm-state", cat: "Comedy" },
   { m: 10, d: 3, dow: "Sat", time: "2:00 PM", title: "NM State Aggies vs. Liberty Flames", venue: "Aggie Memorial Stadium", city: "Las Cruces, NM", p: 32, status: "Presale", kind: "seated", slug: "nm-state", cat: "Football" },
   { m: 10, d: 11, dow: "Sun", time: "5:00 PM", title: "NM State Volleyball vs. Tarleton State", venue: "Pan American Center", city: "Las Cruces, NM", p: 10, status: "On sale", kind: "ga", slug: "nm-state", cat: "Volleyball" },

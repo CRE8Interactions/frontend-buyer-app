@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Baseball, Basketball, Bell, BoxingGlove, Football, Hockey, MaskHappy, MusicNotes, Rows, SoccerBall, SquaresFour, Ticket, Volleyball, type Icon } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Baseball, Basketball, BoxingGlove, Football, Hockey, MaskHappy, MusicNotes, Rows, SoccerBall, SquaresFour, Ticket, Volleyball, type Icon } from "@phosphor-icons/react";
 import NumberFlow from "@number-flow/react";
 import Button from "@/components/atoms/Button";
 import EventTile from "@/components/organisms/EventTile";
@@ -13,7 +13,11 @@ import { SearchField } from "@/components/ui/search-field";
 import { Status } from "@/components/ui/status";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { hrefFor, type Cat, type Ev, type Status as EvStatus } from "./data";
+import { BrowseSkeletonBody } from "@/components/molecules/StageSkeleton";
+import { STOREFRONT_SOLD_OUT_STATUS_CLASS } from "@/lib/storefrontEventStatus";
+import { teamEventScheduleInert, teamEventSoon, teamEventStatusChip, teamEventStubStatusLabel } from "@/lib/teamEventSchedule";
+import type { TeamEvent } from "../[slug]/teams";
+import { hrefFor, type Cat, type Ev } from "./data";
 import { loadBrowse, type BrowseData } from "./live";
 
 /* /browse: a night-out finder in the same world as /sell and /our-story. A headliner you can flip through,
@@ -31,12 +35,17 @@ const imageFor = (t: string) => {
 };
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const monogram = (n: string) => n.split(" ").filter((w) => /^[A-Za-z]/.test(w)).slice(0, 3).map((w) => w[0].toUpperCase()).join("");
-const STATUS_COLOR: Record<EvStatus, "success" | "warning" | "info" | "purple"> = { "On sale": "success", "Few left": "warning", "Resale only": "info", Presale: "purple" };
+const scheduleChip = (e: Ev) =>
+  teamEventStatusChip({
+    soldOut: e.soldOut,
+    status: e.status,
+    onSaleLabel: e.onSaleLabel,
+  } as TeamEvent);
 
 /* Dev only: `?data=worst` mixes in realistic worst-case rows (very long names, a four-figure price, a one-word title, accents, a doubleheader)
    so the row and tile layouts can be checked against data that is not as kind as the demo. It is ignored in production builds. */
 const WORST: Ev[] = [
-  { m: 9, d: 21, dow: "Mon", time: "11:30 AM", title: "Utah Valley University Wolverines vs. Southern Utah Thunderbirds: Homecoming Alumni Weekend Presented by Intermountain Health", venue: "Lavell Edwards Memorial Stadium at Brigham Young University Provo Campus", city: "Rancho Santa Margarita-Mission Viejo, California", p: 1249, status: "Resale only", kind: "seated", slug: "worst-1", cat: "Football" },
+  { m: 9, d: 21, dow: "Mon", time: "11:30 AM", title: "Utah Valley University Wolverines vs. Southern Utah Thunderbirds: Homecoming Alumni Weekend Presented by Intermountain Health", venue: "Lavell Edwards Memorial Stadium at Brigham Young University Provo Campus", city: "Rancho Santa Margarita-Mission Viejo, California", p: 1249, status: "Sold out", kind: "seated", slug: "worst-1", cat: "Football", soldOut: true },
   { m: 9, d: 22, dow: "Tue", time: "7:00 PM", title: "Hamlet", venue: "The Pit", city: "Reno, NV", p: 5, status: "Few left", kind: "ga", slug: "worst-2", cat: "Comedy" },
   { m: 9, d: 24, dow: "Thu", time: "6:35 PM", title: "Texas A&M\u2013Corpus Christi Islanders vs. Northwestern State Demons (Doubleheader, Game 1 of 2)", venue: "Whataburger Field", city: "Corpus Christi, TX", p: 18, status: "Presale", kind: "ga", slug: "worst-3", cat: "Baseball" },
   { m: 9, d: 26, dow: "Sat", time: "8:00 PM", title: "Concierto de M\u00fasica Cl\u00e1sica \u2014 Orquesta Sinf\u00f3nica de la Ciudad de M\u00e9xico en el Palacio de Bellas Artes", venue: "Auditorio Nacional Adolfo L\u00f3pez Mateos", city: "Ciudad de M\u00e9xico, CDMX", p: 89, status: "On sale", kind: "seated", slug: "worst-4", cat: "Music" },
@@ -53,7 +62,7 @@ export default function BrowseStudio() {
   const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => {
     let live = true;
-    loadBrowse((d) => { if (live) setData(d); }).then((d) => { if (live) { setData(d); setLoad("ready"); } }).catch(() => { if (live) setLoad("error"); });
+    loadBrowse().then((d) => { if (live) { setData(d); setLoad("ready"); } }).catch(() => { if (live) setLoad("error"); });
     return () => { live = false; };
   }, []);
   const ALL = data.events;
@@ -155,7 +164,7 @@ export default function BrowseStudio() {
   /* a soft light follows the pointer across an event row, like the beam in the hero */
   const glow = (e: React.PointerEvent<HTMLUListElement>) => {
     const row = (e.target as HTMLElement).closest<HTMLElement>(".tk, .br-et");
-    if (!row) return;
+    if (!row || row.hasAttribute("data-static")) return;
     const r = row.getBoundingClientRect();
     row.style.setProperty("--px", `${e.clientX - r.left}px`);
     row.style.setProperty("--py", `${e.clientY - r.top}px`);
@@ -171,11 +180,22 @@ export default function BrowseStudio() {
   }, [events]);
 
   let n = 0;
+  if (load === "loading") {
+    return (
+      <div aria-busy="true" aria-live="polite">
+        <h1 className="br-sr">What&apos;s on near Las Cruces</h1>
+        <div className="bt-sk" role="status" aria-label="Loading events">
+          <BrowseSkeletonBody />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <>
+    <div aria-busy={false}>
       <h1 className="br-sr">What&apos;s on near Las Cruces</h1>
-      <div className="br-hero-wrap">
-        <section className="br-hero" ref={heroRef} aria-busy={load === "loading"} aria-roledescription="carousel" aria-label="Featured events"
+      {FEATURED.length > 0 ? <div className="br-hero-wrap">
+        <section className="br-hero" ref={heroRef} aria-roledescription="carousel" aria-label="Featured events"
           onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); go(1); } if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); } }}
           onPointerDown={(e) => { swipe.current = e.clientX; }}
           onPointerUp={(e) => { const x0 = swipe.current; swipe.current = null; if (x0 !== null && Math.abs(e.clientX - x0) > 60) go(e.clientX < x0 ? 1 : -1); }}>
@@ -230,7 +250,7 @@ export default function BrowseStudio() {
           </div>
           </>) : null}
         </section>
-      </div>
+      </div> : null}
 
       <div className="br-sheet">
       <div className="n-wrap">
@@ -270,7 +290,7 @@ export default function BrowseStudio() {
                   ) : null}
                   <div className="br-tx">
                     <small>{v.kind === "team" ? "Team" : "Venue"} · {v.count} {v.count === 1 ? "event" : "events"}</small>
-                    <h3><a className="br-tile-a" href={v.href ?? "/venue/aggie-memorial-stadium"}>{v.name}</a></h3>
+                    <h3><Link className="br-tile-a" href={v.href ?? "/venue/aggie-memorial-stadium"}>{v.name}</Link></h3>
                   </div>
                   <span className="br-go2" aria-hidden><span className={buttonVariants({ variant: "tertiary", size: "icon-sm" })}><ArrowUpRight weight="bold" /></span></span>
                 </li>
@@ -318,24 +338,28 @@ export default function BrowseStudio() {
               <ul className={view === "list" ? "br-ag" : "br-tg"} onPointerMove={glow}>
                 {g.items.map((e) => {
                   const img = e.img ?? imageFor(e.title);
-                  const soon = e.status === "Presale";
+                  const chip = scheduleChip(e);
+                  const notOnSale = teamEventSoon(e);
+                  const soldOut = Boolean(e.soldOut);
+                  const inert = teamEventScheduleInert(e);
                   const i = n++;
-                  const href = e.href || hrefFor(e.kind, e.slug);
+                  const href = inert ? undefined : e.href || hrefFor(e.kind, e.slug);
                   const meta = `${e.time} · ${e.venue} · ${e.city}`;
                   const CatIcon = CAT_ICON[e.cat];
-                  const status = <Status color={STATUS_COLOR[e.status]}>{e.status}</Status>;
+                  const status = <Status color={chip.color} className={soldOut ? STOREFRONT_SOLD_OUT_STATUS_CLASS : undefined}>{chip.label}</Status>;
                   const category = <span className="br-cat-t"><CatIcon size={14} weight="bold" aria-hidden />{e.cat}</span>;
                   const price = e.p > 0 ? <span className="br-pr"><small>From</small><b>${money(e.p)}</b></span> : <span className="br-pr" />;
-                  const cta = soon
-                    ? <Button href={href} variant="ghost" size="sm"><Bell weight="bold" aria-hidden />Remind me</Button>
+                  const stub = teamEventStubStatusLabel(e);
+                  const cta = stub
+                    ? <Button variant="ghost" size="sm" disabled>{stub}</Button>
                     : <Button href={href} variant="ghost" size="sm">Get tickets<ArrowRight weight="bold" aria-hidden /></Button>;
                   return view === "list" ? (
-                    <li key={e.id ?? `${e.m}-${e.d}-${e.title}`} style={{ ["--i" as string]: i }}>
-                      <TicketStrip dow={e.dow} d={e.d} img={img ?? undefined} mono={monogram(e.venue)} chips={<><span className="tk-cat"><CatIcon size={14} weight="bold" aria-hidden />{e.cat}</span>{status}</>} title={e.title} href={href} meta={meta} price={e.p > 0 ? `$${money(e.p)}` : undefined} cta={cta} />
+                    <li key={e.id ?? `${e.m}-${e.d}-${e.title}`} style={{ ["--i" as string]: i }} data-sold-out={soldOut ? "" : undefined} data-not-on-sale={notOnSale ? "" : undefined}>
+                      <TicketStrip static={inert} dow={e.dow} d={e.d} img={img ?? undefined} mono={monogram(e.venue)} chips={<><span className="tk-cat"><CatIcon size={14} weight="bold" aria-hidden />{e.cat}</span>{status}</>} title={e.title} href={href} meta={meta} price={e.p > 0 ? `$${money(e.p)}` : undefined} cta={cta} />
                     </li>
                   ) : (
-                    <li key={e.id ?? `${e.m}-${e.d}-${e.title}`} style={{ ["--i" as string]: i }}>
-                      <EventTile img={img ?? undefined} mono={monogram(e.venue)} status={status} dateLabel={`${e.dow}, ${MONTHS[e.m].slice(0, 3)} ${e.d}`} category={category} title={e.title} href={href} meta={meta} price={price} cta={cta} />
+                    <li key={e.id ?? `${e.m}-${e.d}-${e.title}`} style={{ ["--i" as string]: i }} data-sold-out={soldOut ? "" : undefined} data-not-on-sale={notOnSale ? "" : undefined}>
+                      <EventTile static={inert} img={img ?? undefined} mono={monogram(e.venue)} status={status} dateLabel={`${e.dow}, ${MONTHS[e.m].slice(0, 3)} ${e.d}`} category={category} title={e.title} href={href} meta={meta} price={price} cta={cta} />
                     </li>
                   );
                 })}
@@ -343,7 +367,7 @@ export default function BrowseStudio() {
             </section>
           ))}
 
-          {events.length === 0 && load !== "loading" && (
+          {events.length === 0 && (
             <div className="br-empty">
               <strong>{load === "error" ? "Couldn’t load events" : `No events match${query ? ` “${query}”` : ""}`}</strong>
               <span>{load === "error" ? "Check your connection and try again." : "Try a team, venue or city, or clear the filters."}</span>
@@ -353,6 +377,6 @@ export default function BrowseStudio() {
         </section>
       </div>
       </div>
-    </>
+    </div>
   );
 }

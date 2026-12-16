@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { fetchApi } from "@/lib/apiFallback";
 
 /* The artwork of an event's seat map, for the map player (public/maps-2d/apps/experience/runtime/api-map.js). The ticketing API gives a map's artwork as a file in its
    storage bucket, which sends no CORS headers, so a page cannot read it in the browser. This reads it on the server instead and serves it from the page's own address.
@@ -15,7 +16,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
   const api = process.env.NEXT_PUBLIC_API;
   if (!api || !SAFE.test(slug) || !SAFE.test(code)) return new Response("Not found", { status: 404 });
   try {
-    const res = await fetch(`${api}/events/seatmap/${slug}/${code}`, { cache: "no-store", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+    const res = await fetchApi(api, `/events/seatmap/${slug}/${code}`, { cache: "no-store", headers: { Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) return new Response("Not found", { status: 404 });
     const body = (await res.json()) as { background?: { url?: string }; data?: { background?: { url?: string } } };
     const url = (body.data ?? body).background?.url;

@@ -5,6 +5,7 @@ import { secName } from "@/lib/secName";
 import { useEffect, useMemo, useState } from "react";
 import { takeSeasonPrefetch } from "./seasonPrefetch";
 import { getEventByShortCode, getSeatmapByShortCode, getTicketGroups } from "@/lib/api";
+import { isConnectedCatalogOffer, isOfferHidden, parseTicketGroupInventory } from "@/lib/offerCatalog";
 import { createSeatLookupTables, createSectionLookupTable, type SeatmapBackground, type SeatmapMapping } from "@/lib/seatmapLookups";
 import useFiltersStore, { type TicketGroup } from "@/stores/filtersStore";
 import useSeatmapStore from "@/stores/seatmapStore";
@@ -90,6 +91,9 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled, saved: 
   const key = event ? `${event.slug}/${event.code}` : "";
   const [phase, setPhase] = useState<"idle" | "loading" | "ready" | "error">(cache && cache.key === key ? "ready" : "idle");
   const [groups, setGroups] = useState<TicketGroup[]>(cache && cache.key === key ? cache.groups : []);
+  const [inventoryScheduled, setInventoryScheduled] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState<string | null>(null);
+  const [inventorySoldOut, setInventorySoldOut] = useState(false);
 
   useEffect(() => {
     if (!enabled || !event) return;
@@ -123,8 +127,12 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled, saved: 
         const map = ((mapRes.data as { data?: Record<string, unknown> })?.data ?? mapRes.data) as Record<string, unknown>;
         const ev = (evRes.data?.event ?? null) as Record<string, unknown> | null;
         if (!map?.mapping || !ev) throw new Error("no map");
-        const list = withGaDemo(veteranDemo(worstCase((gr.data?.ticketGroups ?? []) as TicketGroup[])), map);
+        const inv = parseTicketGroupInventory(gr.data);
+        const list = withGaDemo(veteranDemo(worstCase(inv.groups)), map);
         if (!live) return;
+        setInventoryScheduled(inv.scheduled);
+        setScheduledAt(inv.scheduledTime);
+        setInventorySoldOut(inv.soldOut);
         defaultOffers.clear();
         for (const g of list) if (g.offer?.isDefaultOffer && g.offer.name?.trim()) defaultOffers.add(g.offer.name.trim());
         cache = { key, map, groups: list, event: { venue, name: title, ...ev } };
@@ -145,7 +153,7 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled, saved: 
     return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([price, seats]) => ({ price, seats }));
   }, [groups]);
 
-  return { phase, groups, levels };
+  return { phase, groups, levels, inventoryScheduled, scheduledAt, inventorySoldOut };
 }
 
 /** A run of seats side by side in one row, all at one price and all still open. */
@@ -672,7 +680,7 @@ export function alsoSoldAs(ids: string[], current?: string): { name: string; pri
   const want = new Set(ids.map(String)), out = new Map<string, number | null>();
   for (const g of cache.groups) {
     const name = g.offer?.name?.trim();
-    if (!name || offerTitle(name) === current?.trim() || (!current && g.offer?.isDefaultOffer) || isLocked(g)) continue;
+    if (!name || isOfferHidden(g.offer) || isConnectedCatalogOffer(g.offer) || offerTitle(name) === current?.trim() || (!current && g.offer?.isDefaultOffer) || isLocked(g)) continue;
     const seats = [g.seatId, ...((g as { seatIds?: unknown[] }).seatIds ?? [])].filter((x) => x != null).map(String);
     if (!seats.some((id) => want.has(id))) continue;
     const p = g.price == null ? null : Number(g.price), was = out.get(name);
@@ -715,6 +723,7 @@ export function offersOf(): OfferInfo[] {
   for (const g of cache.groups) {
     /* 2026-11-29 every ticket type, general admission ones included (counted by tickets left), so each can be picked in the row over the map */
     if (g.price == null || isAccessible(g) || (g.GA !== false && g.GA !== true)) continue;
+    if (isOfferHidden(g.offer) || isConnectedCatalogOffer(g.offer)) continue;
     const name = g.offer?.name?.trim();
     if (!name) continue;
     const o = by.get(name) ?? { name, color: (g.offer as { color?: string } | undefined)?.color, count: 0, from: null, locked: isLocked(g), description: g.offer?.description?.trim() || undefined, seats: new Set<string>(), ga: 0 };
@@ -774,6 +783,7 @@ export function gaAreas(): GaArea[] {
   const bySec = new Map<string, Map<string, GaTier>>(), names = new Map<string, string>();
   for (const g of cache.groups) {
     if (g.GA !== true || g.price == null || g.sectionId == null) continue;
+    if (isOfferHidden(g.offer) || isConnectedCatalogOffer(g.offer)) continue;
     const sid = String(g.sectionId), key = String(g.offer?.id ?? g.offer?.name ?? "ga"), left = Math.max(0, Number(g.availableCount ?? g.quantity ?? 0) || 0);
     names.set(sid, String(g.sectionName || g.sectionNumber || "General admission"));
     const tiers = bySec.get(sid) ?? new Map<string, GaTier>();

@@ -1,18 +1,24 @@
-import { getAllVenues, getEvents, getOrganizationStorefront, getOffers, getOrganizationsOnSale, getVenues } from "@/lib/api";
+import { getAllVenues, getEvents, getOrganizationStorefront, getOrganizationsOnSale, getVenues } from "@/lib/api";
+import { isHeroSlideEligible } from "@/lib/heroFeatured";
+import { mapStorefrontEventAvailability } from "@/lib/storefrontEventStatus";
 import { eventPurchasePath, formatEventWhen, imageUrl } from "@/lib/helpers";
+import type { Status } from "./data";
 import { TEAMS } from "../[slug]/teams";
 import { categoryFor } from "./category";
 import PHOTOS from "@/lib/venue-photos.json";
 import { VENUES as KNOWN, NMSU_LOGO, isNmsu, type Ev, type Org } from "./data";
 
-/* Browse reads the same three on-sale endpoints the rest of the app uses, then reshapes them into the rows and tiles the page draws.
-   The API has no category or price on an event, so the category is read from the names and the price is the lowest open offer. */
+/* Browse reads the same on-sale endpoints the rest of the app uses, then reshapes them into the rows and tiles the page draws.
+   The API has no category on an event, so the category is read from the names. From-prices are not loaded here (no per-event offers calls). */
 
 type Img = Parameters<typeof imageUrl>[0];
 type ApiEvent = {
-  id: number; uuid: string; name: string; start: string; soldOut?: boolean; slug?: string | null; seoUrl?: string; shortCode?: string;
+  id: number; uuid: string; name: string; start: string; soldOut?: boolean; soldout?: boolean; status?: string | null;
+  generalOnsale?: string | null; hideGeneralOnsale?: boolean | null; scheduled?: boolean | null; scheduledTime?: string | null;
+  enableResale?: boolean | null;
+  slug?: string | null; seoUrl?: string; shortCode?: string;
   image?: Img; seatmap?: { ga_only?: boolean };
-  organization?: { name?: string };
+  organization?: { name?: string; enableResale?: boolean | null };
   /** the backend's own kind of event: { name: "sports" } or a show, with the sport under sub_categories ([{ name: "hockey" }]) */
   category?: { name?: string } | null; sub_categories?: { name?: string }[] | null;
   venue?: { name?: string; timezone?: string; address?: { city?: string; state?: string }[] };
@@ -28,18 +34,6 @@ export type BrowseData = { events: Ev[]; orgs: Org[]; featured: Featured[] };
 const toList = <T,>(res: { data?: unknown }): T[] => {
   const d = res.data as T[] | { data?: T[] } | undefined;
   return Array.isArray(d) ? d : d?.data ?? [];
-};
-
-/* the lowest price among offers anyone can buy right now; 0 when none are published */
-const lowestPrice = async (uuid: string): Promise<number> => {
-  try {
-    const res = await getOffers(uuid);
-    const offers: { isLocked?: boolean; prices?: number[] }[] = res.data?.offers ?? [];
-    const open = offers.filter((o) => !o.isLocked).flatMap((o) => o.prices ?? []).filter((p) => p > 0);
-    return open.length ? Math.min(...open) : 0;
-  } catch {
-    return 0;
-  }
 };
 
 /* the dominant colour of a picture, from the app's own /api/dominant-color endpoint (the image host sends no CORS headers, so the browser cannot read the pixels itself),
@@ -66,20 +60,42 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
   const [evRes, orgRes, venRes, allVenRes] = await Promise.all([getEvents(), getOrganizationsOnSale(), getVenues(), getAllVenues().catch(() => ({ data: [] }))]);
   /* /events/on-sale lists only a handful; each team's storefront lists every scheduled game, so browse reads those too and drops repeats */
   const orgs = toList<ApiOrg>(orgRes).filter((o) => !GONE.test(`${o.name} ${o.slug}`));
-  const stores = await Promise.all(orgs.map((o) => getOrganizationStorefront(o.slug).then((r) => ({ org: o, events: toList<ApiEvent>({ data: (r.data as { events?: unknown } | undefined)?.events ?? (r.data as { data?: { events?: unknown } } | undefined)?.data?.events }) })).catch(() => ({ org: o, events: [] as ApiEvent[] }))));
+  const stores = await Promise.all(
+    orgs.map((o) =>
+      getOrganizationStorefront(o.slug)
+        .then((r) => {
+          const payload = r.data as { events?: unknown; organization?: { enableResale?: boolean | null } } | { data?: { events?: unknown; organization?: { enableResale?: boolean | null } } };
+          const body = payload && typeof payload === "object" && "data" in payload && payload.data ? payload.data : payload;
+          const orgResale = (body as { organization?: { enableResale?: boolean | null } })?.organization?.enableResale;
+          return {
+            org: o,
+            orgResale,
+            events: toList<ApiEvent>({ data: (body as { events?: unknown })?.events }),
+          };
+        })
+        .catch(() => ({ org: o, orgResale: undefined as boolean | null | undefined, events: [] as ApiEvent[] })),
+    ),
+  );
   const seen = new Set<string>();
-  const raw = [...toList<ApiEvent>(evRes), ...stores.flatMap(({ org, events }) => events.map((e) => ({ ...e, organization: e.organization ?? { name: org.name } })))]
+  const raw = [
+    ...toList<ApiEvent>(evRes),
+    ...stores.flatMap(({ org, orgResale, events }) =>
+      events.map((e) => ({
+        ...e,
+        organization: { ...e.organization, name: e.organization?.name ?? org.name, enableResale: e.organization?.enableResale ?? orgResale ?? null },
+      })),
+    ),
+  ]
     .filter((e) => (seen.has(e.uuid) ? false : (seen.add(e.uuid), true)) && new Date(e.start).getTime() > Date.now() - 864e5)
     .filter((e) => !GONE.test(`${e.name} ${e.organization?.name ?? ""} ${e.venue?.name ?? ""}`))
     .sort((x, y) => +new Date(x.start) - +new Date(y.start));
-  /* prices arrive after the page has drawn (one request per event): the list shows at once without them and each price fills in as it lands */
-  const prices: number[] = raw.map(() => 0);
-
-  const events: Ev[] = raw.map((e, i) => {
+  const events: Ev[] = raw.map((e) => {
     const tz = e.venue?.timezone;
     const addr = e.venue?.address?.[0];
     const city = [addr?.city, addr?.state].filter(Boolean).map((s, n) => (n === 0 ? String(s).replace(/\b\w/g, (c) => c.toUpperCase()) : String(s).toUpperCase())).join(", ");
     const gaOnly = Boolean(e.seatmap?.ga_only);
+    const availability = mapStorefrontEventAvailability({ ...e, venue: e.venue });
+    const soldOut = availability.soldOut;
     return {
       id: e.uuid,
       m: Number(formatEventWhen(e.start, tz, "M")),
@@ -89,12 +105,14 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
       title: e.name,
       venue: e.venue?.name ?? "",
       city,
-      p: prices[i],
-      status: e.soldOut ? "Resale only" : "On sale",
+      p: 0,
+      status: availability.status as Status,
+      soldOut,
+      onSaleLabel: availability.onSaleLabel || undefined,
       kind: gaOnly ? "ga" : "seated",
       slug: e.slug || e.seoUrl || "",
       cat: categoryFor(e.name, `${e.organization?.name ?? ""} ${e.venue?.name ?? ""}`, e),
-      href: eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }),
+      href: soldOut ? undefined : eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }),
       img: e.image ? imageUrl(e.image, "") : undefined,
     };
   });
@@ -136,41 +154,37 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
     teams.push({ ...t, count: 0, fresh: undefined });
   }
 
-  const featured: Featured[] = events.slice(0, 5).map((e, i) => ({
+  const rawByUuid = new Map(raw.map((e) => [e.uuid, e]));
+  const heroRows = events.filter((row) => {
+    const src = row.id ? rawByUuid.get(row.id) : undefined;
+    if (!src) return false;
+    return isHeroSlideEligible({ ...src, venue: src.venue, soldOut: row.soldOut });
+  });
+  const featured: Featured[] = heroRows.slice(0, 5).map((e, i) => ({
     a: GRADIENTS[i % GRADIENTS.length][0], b: GRADIENTS[i % GRADIENTS.length][1],
-    tag: e.cat, head: e.title, sub: raw[i].organization?.name?.trim() ?? e.venue, title: e.title,
+    tag: e.cat, head: e.title, sub: rawByUuid.get(e.id ?? "")?.organization?.name?.trim() ?? e.venue, title: e.title,
     m: e.m, d: e.d, time: e.time, venue: [e.venue, e.city].filter(Boolean).join(", "), price: e.p, img: e.img ?? "", href: e.href ?? "",
   }));
 
   const data: BrowseData = { events, orgs: [...teams, ...venues], featured };
 
-  /* The page draws from `data` now. Prices and tile colours keep arriving: they are collected in `prices` / `accents` and handed to `onUpdate` in one batch every 150 ms,
-     so the tiles fade their tint in and the "From $" appears without the first paint waiting on up to one request per event. */
   const accents = new Map<number, string>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const flush = () => {
-    timer = undefined;
-    onUpdate?.({
-      events: data.events.map((e, i) => (prices[i] ? { ...e, p: prices[i] } : e)),
-      featured: data.featured.map((f, i) => ({ ...f, price: prices[i] || f.price })),
-      orgs: data.orgs.map((o, i) => (accents.has(i) ? { ...o, accent: accents.get(i) } : o)),
-    });
-  };
-  const soon = () => { timer ??= setTimeout(flush, 150); };
   const pool = async (n: number, work: (i: number) => Promise<void>) => {
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(16, n) }, async () => { while (next < n) await work(next++); }));
   };
   /* a tile's glow follows its picture's dominant colour (the host sends no CORS headers, so the browser could not read the pixels itself). A team's own brand colour stands. */
-  void Promise.all([
-    pool(raw.length, async (i) => { prices[i] = await lowestPrice(raw[i].uuid); if (prices[i]) soon(); }),
-    pool(data.orgs.length, async (i) => {
-      const o = data.orgs[i];
-      if (!o.logo || (o.kind === "team" && o.accent)) return;
-      const accent = await accentFrom(o.logo.startsWith("/") ? `${window.location.origin}${o.logo}` : o.logo);
-      if (accent) { accents.set(i, accent); soon(); }
-    }),
-  ]).then(() => { if (timer) clearTimeout(timer); flush(); });
+  await pool(data.orgs.length, async (i) => {
+    const o = data.orgs[i];
+    if (!o.logo || (o.kind === "team" && o.accent)) return;
+    const accent = await accentFrom(o.logo.startsWith("/") ? `${window.location.origin}${o.logo}` : o.logo);
+    if (accent) accents.set(i, accent);
+  });
 
-  return data;
+  const ready: BrowseData = {
+    ...data,
+    orgs: data.orgs.map((o, i) => (accents.has(i) ? { ...o, accent: accents.get(i) } : o)),
+  };
+  onUpdate?.(ready);
+  return ready;
 }

@@ -9,6 +9,8 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import AppShell from "@/components/templates/AppShell";
+import DeadEndActions from "@/components/organisms/DeadEndActions";
+import Drawer from "@/components/ui/hairline-drawer";
 import Button from "@/components/atoms/Button";
 import { Button as LibButton } from "@/components/ui/button";
 import PageSkeleton from "@/components/molecules/PageSkeleton";
@@ -232,9 +234,14 @@ export function FundraisingCampaignClient({
 
   if (loadError || !campaign) {
     return (
-      <div className={`${cardCls} mx-auto max-w-lg p-8 text-center`}>
-        <h1 className="text-[22px] font-semibold">Fundraiser not found</h1>
-        <p className="mt-2 text-ink2">{loadError}</p>
+      <div className="mx-auto grid min-h-[60vh] w-full max-w-[480px] content-center justify-items-center gap-8 text-center">
+        <Drawer auto style={{ width: "min(264px,68vw)" }} label="A filing cabinet of three drawers, nothing inside" />
+        <div className="grid gap-3">
+          <p className="text-[20px] font-normal text-ink2">Fundraiser</p>
+          <h1 className="text-balance text-[clamp(26px,7vw,32px)] font-semibold leading-[1.1] tracking-[-0.03em]">We can’t find that fundraiser.</h1>
+          <p className="mx-auto max-w-[36ch] text-[16px] leading-snug text-ink2">The link may be old, or the campaign may have ended. Check the address, or pick up from somewhere else.</p>
+        </div>
+        <div className="w-full max-w-[360px]"><DeadEndActions /></div>
       </div>
     );
   }

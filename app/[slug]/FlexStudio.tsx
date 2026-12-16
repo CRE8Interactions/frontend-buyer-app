@@ -44,7 +44,6 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState("");
   const packs = useMemo(() => [...team.flex].sort((a, b) => a.count - b.count), [team.flex]);
-  const eachMax = Math.max(0, ...packs.map((p) => p.each));
   const best = packs.reduce<Pack | undefined>((a, p) => (!a || p.each < a.each ? p : a), undefined);
   const [idx, setIdx] = useState(() => { const at = selected ? packs.findIndex((p) => p.uuid === selected) : -1; return at >= 0 ? at : Math.max(0, packs.findIndex((p) => p === best)); });
   const [screen, setScreen] = useState<"buy" | "checkout" | "done">("buy");
@@ -67,7 +66,6 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
     return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? Object.keys(team.venueInfo ?? {})[0] ?? "";
   }, [team]);
   const valid = pack?.start && pack?.end ? `${formatEventWhen(pack.start, undefined, "MMM D, YYYY")} – ${formatEventWhen(pack.end, undefined, "MMM D, YYYY")}` : "";
-  const save = (p: Pack) => (eachMax ? Math.round((1 - p.each / eachMax) * 100) : 0);
   const left = pack ? Math.max(0, pack.count - spent.length) : 0;
   /* the sizes on offer (4, 6, 10, 12...), a size can come in tiers (Gold, Platinum, Club) */
   const sizes = useMemo(() => Array.from(new Set(packs.map((p) => p.count))).sort((a, b) => a - b), [packs]);
@@ -149,7 +147,7 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
 
   return (
     <div className="n-wrap pg-page pg-flex has-bar">
-      <PageHead back={{ href: `/${team.slug}`, label: team.name }} title={pack?.name && live ? pack.name : title} mark={team.crest}>
+      <PageHead back={{ href: `/${team.slug}/`, label: team.name }} title={pack?.name && live ? pack.name : title} mark={team.crest}>
         <p className="pg-facts">
           {venueName && <span><MapPin weight="bold" aria-hidden />{venueName}</span>}
           <span><Armchair weight="bold" aria-hidden />Any home game</span>
@@ -160,7 +158,7 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
       {!pack ? (
         <Card variant="secondary" className="p-6">
           <Empty><EmptyHeader><EmptyTitle>No flex packs on sale yet</EmptyTitle><EmptyDescription>This team has not released any. You can still buy tickets game by game.</EmptyDescription></EmptyHeader>
-            <Button href={`/${team.slug}#schedule`}>See the schedule<ArrowRight weight="bold" aria-hidden /></Button></Empty>
+            <Button href={`/${team.slug}/#schedule`}>See the schedule<ArrowRight weight="bold" aria-hidden /></Button></Empty>
         </Card>
       ) : (
         <section id="packs" data-chapter="Pick a pack" aria-label="Pick a pack" className="pg-two">
@@ -253,7 +251,7 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
                         <RadioGroup layout="card" aria-label="Pack size" value={String(idx)} onValueChange={(v) => pick(Number(v))} className="gap-2 [&>[data-slot=radio-field]]:mt-0">
                           {list.map((p) => (
                             <RadioGroupItem key={p.uuid ?? p.count} value={String(packs.indexOf(p))} description={p.name ? `${p.count} vouchers · ${money(p.each)} each` : `${money(p.each)} each`} meta={p.price}
-                              label={<span className="flex flex-wrap items-center gap-2">{p.name ?? `${p.count} vouchers`}{p === best ? <Badge variant="soft" color="accent">Best value</Badge> : save(p) > 0 ? <Badge variant="soft">{`Save ${save(p)}%`}</Badge> : null}</span>} />
+                              label={<span className="flex flex-wrap items-center gap-2">{p.name ?? `${p.count} vouchers`}{p === best ? <Badge variant="soft" color="accent">Best value</Badge> : null}</span>} />
                           ))}
                         </RadioGroup>
                       )}
@@ -266,7 +264,7 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
                 <div className="grid min-w-0 gap-1.5">
                   <span className="flex flex-wrap items-center gap-2 text-base font-semibold">
                     <span className="text-balance">{live && pack.name ? pack.name : `${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`}</span>
-                    {pack === best && packs.length > 1 ? <Badge variant="soft" color="accent">Best value</Badge> : save(pack) > 0 ? <Badge variant="soft">{`Save ${save(pack)}%`}</Badge> : null}
+                    {pack === best && packs.length > 1 ? <Badge variant="soft" color="accent">Best value</Badge> : null}
                   </span>
                   <span className="text-sm text-h-muted">
                     {live && pack.name ? `${pack.count} vouchers · ` : ""}{money(pack.each)} each
@@ -276,7 +274,10 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
               </div>
               <Button size="lg" className="hidden w-full min-[960px]:flex" onClick={buy} disabled={buying}>{getLabel}<ArrowRight weight="bold" aria-hidden /></Button>
               {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-              <Description>Taxes and fees included. Pick your game and seat when you redeem, or send a voucher to a friend.</Description>
+              <Description>
+                {pack.priceIncludesTaxesAndFees ? "Taxes and fees included. " : "Taxes and fees added at checkout. "}
+                Pick your game and seat when you redeem.
+              </Description>
             </Card>
           </div>
         </section>

@@ -17,7 +17,7 @@ const mimeTypes: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-export async function GET(request: Request, { params }: RouteContext<"/api/brand-preview/[[...asset]]">) {
+export async function GET(request: Request, { params }: { params: Promise<{ asset?: string[] }> }) {
   if (process.env.NODE_ENV !== "development") return new Response(null, { status: 404 });
 
   const { asset = ["index.html"] } = await params;

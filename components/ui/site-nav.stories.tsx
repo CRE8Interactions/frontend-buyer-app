@@ -22,7 +22,7 @@ const meta = {
           <div style={{ position: "absolute", top: 20, left: "12%", width: 300, height: 140, borderRadius: 70, background: "#E8A317" }} />
         </div>
         <Story />
-        <section data-chapter="Overview" className="n-sec"><div className="n-wrap"><h2>Scroll to see the glass fill in</h2><p>The bar's blur and fill ease in over the first 140px of scroll.</p></div></section>
+        <section data-chapter="Overview" className="n-sec"><div className="n-wrap"><h2>Scroll to see the glass fill in</h2><p>The bar&apos;s blur and fill ease in over the first 140px of scroll.</p></div></section>
         <section data-chapter="Details" className="n-sec" style={{ paddingTop: 320 }}><div className="n-wrap"><h2>Second chapter</h2><p>On small screens the island names the chapter you are in.</p></div></section>
       </div>
     ),

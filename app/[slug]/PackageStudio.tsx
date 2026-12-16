@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { CalendarCheck, MapPin, Ticket } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
@@ -36,6 +36,12 @@ import BuyCard, { Pic } from "./BuyCard";
 import SeasonScene from "./SeasonScene";
 import { installSeats, levelsOf } from "./SeasonSeatmap";
 import PageHead from "./PageHead";
+import {
+  packageAddedFeeLines,
+  packageCustomFeeLines,
+  previewPackageCharge,
+  type WebsiteSeatFees,
+} from "@/lib/packagePrice";
 import type { Team } from "./teams";
 
 type PackageTicket = {
@@ -80,6 +86,9 @@ type EventPackage = {
   }[];
   venue?: { name?: string; slug?: string; timezone?: string };
   organization?: TrackingOrganization & { name?: string; slug?: string };
+  websiteSeatFees?: WebsiteSeatFees | null;
+  customFees?: unknown;
+  customFee?: unknown;
   /** API often attaches the full utility.timezones() config object here. */
   timezone?: TimezoneLike;
 };
@@ -193,8 +202,22 @@ export default function PackageStudio({
     };
   }, [packageId]);
 
-  const fromPrice = pkg?.pricingTiers?.[0]?.price;
+  const unitPrice = Number(pkg?.pricingTiers?.[0]?.price) || 0;
+  const fromPrice = unitPrice > 0 ? unitPrice : undefined;
   const events = sortByDate(pkg?.events || []);
+
+  const packagePriceNotes = useMemo(() => {
+    if (!pkg || !fromPrice) return undefined;
+    const charge = previewPackageCharge({
+      ticketSubtotal: fromPrice,
+      seatCount: 1,
+      seatFees: pkg.websiteSeatFees,
+      customFees: packageCustomFeeLines(pkg),
+    });
+    const added = packageAddedFeeLines(charge);
+    if (added.length === 0) return ["Taxes and fees included"];
+    return added.map((line) => `+ ${formatCurrency(line.amount)} ${line.name}`);
+  }, [pkg, fromPrice]);
 
   const closeSeatmap = () => {
     setSeatmapOpen(false);
@@ -351,8 +374,8 @@ export default function PackageStudio({
             )}
           </div>
           <div className="pg-stick">
-            <BuyCard kicker="Season package, from" price={formatCurrency(fromPrice)} rows={rows} cta="Choose your seats" onClick={openSeatmap}
-              error={seatmapOpen ? "" : error} note="Pick your seats on the stadium map. Taxes and fees are added at checkout." />
+            <BuyCard kicker="Season package, from" price={formatCurrency(fromPrice)} priceNotes={packagePriceNotes} rows={rows} cta="Choose your seats" onClick={openSeatmap}
+              error={seatmapOpen ? "" : error} note="Pick your seats on the stadium map." />
           </div>
         </section>
       )}

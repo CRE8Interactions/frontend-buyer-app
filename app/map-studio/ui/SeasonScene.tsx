@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { secPair } from "@/lib/secName";
 import { AnimatePresence, motion, useReducedMotion, type MotionValue } from "framer-motion";
-import { ArrowLeft, ArrowRight, Check, CaretDown, CaretLeft, CaretUp, HandTap, Info, ListBullets, MapPin, Minus, Plus, Sparkle, SlidersHorizontal, Ticket, Wheelchair, X, MapTrifold } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, Check, CaretDown, CaretLeft, CaretUp, Clock, HandTap, Info, ListBullets, MapPin, Minus, Plus, Sparkle, SlidersHorizontal, Ticket, Wheelchair, X, MapTrifold } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
 import { Badge } from "@/components/ui/badge";
 import { InteractiveSeatmap } from "@/components/organisms/InteractiveSeatmap";
@@ -513,7 +513,7 @@ function useSiteDark() {
 /** the first seat screen of a page load is the page itself, not something opened from it */
 let sceneOpenedOnce = false;
 
-export default function SeasonScene({ team, games, n, phase, levels, maxSeats, origin, venueName, venueArt, venueSlug, onBack, onPay, mapSlot, findSeats, onParty, onRange, eventMode, startParty, playerVenue, playerApi, onPlayerFailed }: {
+export default function SeasonScene({ team, games, n, phase, levels, maxSeats, origin, venueName, venueArt, venueSlug, onBack, onPay, mapSlot, findSeats, onParty, onRange, eventMode, startParty, playerVenue, playerApi, onPlayerFailed, ticketScheduled, ticketScheduledAt, ticketSoldOut }: {
   /** the WebGL map player as the map, with the same listings as the SVG map (see PlayerSeatmap.tsx); the venue folder to show, or "default" */
   playerVenue?: string; /** no venue folder: the API's own map for the player to draw (see PlayerSeatmap) */ playerApi?: { map: unknown; art: string }; onPlayerFailed?: () => void;
   team: Team; games: Game[]; n: number; phase: "idle" | "loading" | "ready" | "error"; levels: { price: number; seats: number }[];
@@ -532,6 +532,10 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   eventMode?: { /** a season package on the event page's scene: the same dock and ticket count, but seats are priced "a game" times the games it covers */ season?: boolean; partnerLine?: string; title: string; backLabel: string; detailsTitle: string; detailsText: string; details: React.ReactNode };
   /** the party size the buyer already chose on the page before the map */
   startParty?: number;
+  /** inventory or event record: tickets are not on sale yet */
+  ticketScheduled?: boolean;
+  ticketScheduledAt?: string;
+  ticketSoldOut?: boolean;
 }) {
   const still = useReducedMotion() ?? false;
   const [party, setPartyRaw] = useState(startParty ?? 1);
@@ -936,7 +940,25 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   /* the help when no row holds the group */
   /* no row holds the group: the library's empty state (its filter version, as in the list), with the two ways out. With the wheelchair filter on and none on sale,
      the list's own message says why instead. */
-  const notice = stuck && !splitMode && !(access && !hasAccessible()) ? (
+  const notOnSale = ready && listed && ticketScheduled && offerList.length === 0;
+  const soldOutEvent = ready && listed && ticketSoldOut && offerList.length === 0 && !notOnSale;
+  const notice = notOnSale ? (
+    <Empty size="sm" role="status">
+      <EmptyHeader>
+        <EmptyMedia><Clock weight="bold" className="size-8" aria-hidden /></EmptyMedia>
+        <EmptyTitle>Not on sale yet</EmptyTitle>
+        <EmptyDescription>{ticketScheduledAt ? `Tickets go on sale ${ticketScheduledAt}.` : "Tickets are not on sale yet."}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  ) : soldOutEvent ? (
+    <Empty size="sm" role="status">
+      <EmptyHeader>
+        <EmptyMedia><Ticket weight="bold" className="size-8" aria-hidden /></EmptyMedia>
+        <EmptyTitle>Sold out</EmptyTitle>
+        <EmptyDescription>No tickets are available for this event.</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  ) : stuck && !splitMode && !(access && !hasAccessible()) ? (
     <Empty size="sm" role="status">
       <EmptyHeader>
         <EmptyMedia><Ticket weight="bold" className="size-8" aria-hidden /></EmptyMedia>

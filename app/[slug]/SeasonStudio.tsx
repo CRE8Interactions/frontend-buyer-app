@@ -77,7 +77,7 @@ export default function SeasonStudio({ team }: { team: Team }) {
         {/* left: what a season seat is and the way in (below 960px the way in is the bottom bar, so the button here is hidden then); right: every home game, searchable */}
         <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:gap-12">
           <header className="grid gap-5 md:sticky md:top-28">
-            <Button href="/nm-state" variant="ghost" size="sm" className="-ml-3 w-fit max-md:h-11"><ArrowLeft weight="bold" aria-hidden />{team.name}</Button>
+            <Button href={`/${team.slug}/`} variant="ghost" size="sm" className="-ml-3 w-fit max-md:h-11"><ArrowLeft weight="bold" aria-hidden />{team.name}</Button>
             <motion.div className="hidden w-[clamp(120px,11vw,156px)] -rotate-3 origin-left overflow-hidden rounded-[26px] shadow-[0_24px_44px_-14px_color-mix(in_srgb,var(--shade)_55%,transparent)] md:block" initial={still ? false : { opacity: 0, scale: 0.92, y: 18 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 460, damping: 36, delay: 0.3 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={team.crest} alt="" className="block h-auto w-full" />

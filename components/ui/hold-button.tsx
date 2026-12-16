@@ -67,16 +67,19 @@ function HoldButton({
     loop()
   }, [duration])
 
-  const release = React.useCallback(() => {
-    window.removeEventListener("pointerup", release)
-    window.removeEventListener("pointercancel", release)
-    window.removeEventListener("keyup", keyRelease)
+  const releaseRef = React.useRef<() => void>(() => {})
+  const onRelease = React.useCallback(() => releaseRef.current(), [])
+  const onKeyRelease = React.useCallback((e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") releaseRef.current()
+  }, [])
+  releaseRef.current = () => {
+    window.removeEventListener("pointerup", onRelease)
+    window.removeEventListener("pointercancel", onRelease)
+    window.removeEventListener("keyup", onKeyRelease)
     setHolding(false)
     const a = anim.current
     if (a && a.playState !== "finished") { a.playbackRate = -(duration / releaseDuration); a.play(); follow() }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [duration, releaseDuration])
-  const keyRelease = React.useCallback((e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") release() }, [release])
+  }
 
   const start = () => {
     const el = overlay.current
@@ -112,12 +115,12 @@ function HoldButton({
         onPointerDown?.(e)
         if (e.button !== 0) return
         start()
-        window.addEventListener("pointerup", release)
-        window.addEventListener("pointercancel", release)
+        window.addEventListener("pointerup", onRelease)
+        window.addEventListener("pointercancel", onRelease)
       }}
       onKeyDown={(e) => {
         onKeyDown?.(e)
-        if (!e.repeat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); start(); window.addEventListener("keyup", keyRelease) }
+        if (!e.repeat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); start(); window.addEventListener("keyup", onKeyRelease) }
       }}
       onPointerUp={onPointerUp}
       {...props}

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "components", "ui")
 const files = readdirSync(dir)
-const comps = files.filter((f) => f.endsWith(".tsx") && !f.endsWith(".stories.tsx") && !/^(reading|testimonial|color-context)/.test(f)).map((f) => f.replace(".tsx", ""))
+const comps = files.filter((f) => f.endsWith(".tsx") && !f.endsWith(".stories.tsx") && !/^(reading|testimonial|color-context|chart-shared)/.test(f)).map((f) => f.replace(".tsx", ""))
 const stories = new Set(files.filter((f) => f.endsWith(".stories.tsx")).map((f) => f.replace(".stories.tsx", "")))
 const missing = comps.filter((c) => !stories.has(c))
 console.log(`${comps.length - missing.length} of ${comps.length} components have stories.`)

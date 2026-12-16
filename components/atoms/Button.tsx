@@ -1,12 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+const internalPath = (href: string) => href.startsWith("/") && !href.startsWith("//");
+
 /**
  * Button: the brand button as a component, built on the shadcn Button variants (components/ui/button.tsx).
- * Renders an <a> when `href` is given, otherwise a <button>.
+ * Renders Next.js `Link` for in-app `href`s, otherwise a plain anchor or `<button>`.
  * Green (`primary`) is the one-per-viewport CTA, see DESIGN-SYSTEM.md section 2.
  */
 
@@ -32,8 +35,19 @@ const ICON_SIZE = { md: "icon", sm: "icon-sm", lg: "icon-lg" } as const;
 export default function Button({ variant = "primary", size = "md", iconOnly = false, className, ...rest }: ButtonProps) {
   const cls = cn(buttonVariants({ variant, size: iconOnly ? ICON_SIZE[size] : SIZE[size] }), className);
   if (rest.href !== undefined) {
-    const { children, ...a } = rest as AnchorProps;
-    return <a data-slot="button" data-variant={variant} {...a} className={cls}>{children}</a>;
+    const { children, href, ...a } = rest as AnchorProps;
+    if (internalPath(href)) {
+      return (
+        <Link data-slot="button" data-variant={variant} href={href} {...a} className={cls}>
+          {children}
+        </Link>
+      );
+    }
+    return (
+      <a data-slot="button" data-variant={variant} href={href} {...a} className={cls}>
+        {children}
+      </a>
+    );
   }
   const { type = "button", ...btn } = rest as NativeProps;
   const { children, ...b } = btn;

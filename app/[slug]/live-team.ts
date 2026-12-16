@@ -1,23 +1,43 @@
 import { categoryFor } from "../browse/category";
 import { accentColor } from "@/lib/accent-color";
-import { eventPurchasePath, formatEventWhen, imageUrl, type ApiImage } from "@/lib/helpers";
+import { eventPurchasePath, formatCurrency, formatEventWhen, imageUrl, type ApiImage } from "@/lib/helpers";
+import { flexPackDisplayPrice, flexPackPriceIncludesTaxesAndFees } from "@/lib/flexPackPrice";
+import type { FlexPackQuoteInput } from "@/lib/flexPackFees";
+import { withGaInventorySoldOut } from "@/lib/eventSoldOut";
+import { isStorefrontResaleEnabled } from "@/lib/heroFeatured";
+import { mapStorefrontEventAvailability } from "@/lib/storefrontEventStatus";
+import { mapStorefrontPackages, type StorefrontPackage } from "./storefrontPackages";
 import { TEAMS, venueSlug, type FlexPack, type Team, type TeamEvent, type VenueInfo } from "./teams";
+import { fetchApi } from "@/lib/apiFallback";
 
 /* A team page is the static design (colour, logo, crest, venue photos) filled from the storefront API: the events, the months, the flex packs.
    Slugs the API knows but the design file does not get a generic design drawn from the organisation's own branding. */
 
 type Attraction = { name?: string; primary?: boolean; order?: number; artwork?: ApiImage };
 type ApiEvent = {
-  uuid: string; name: string; start: string; soldOut?: boolean; slug?: string | null; seoUrl?: string; shortCode?: string;
+  id?: string | number; uuid: string; name: string; start: string; status?: string | null; soldOut?: boolean; soldout?: boolean;
+  generalOnsale?: string | null; hideGeneralOnsale?: boolean | null; scheduled?: boolean | null; scheduledTime?: string | null;
+  enableResale?: boolean | null;
+  isGeneralAdmissionOnly?: boolean | null; generalAdmissionOnly?: boolean | null;
+  slug?: string | null; seoUrl?: string; shortCode?: string; shortcode?: string;
   seatmap?: { ga_only?: boolean }; attractions?: Attraction[]; image?: ApiImage;
-  venue?: { name?: string; timezone?: string };
+  category?: { name?: string } | null;
+  sub_categories?: Array<{ name?: string }> | null;
+  venue?: { name?: string; timezone?: string; isGeneralAdmissionOnly?: boolean | null };
 };
 type ApiAddress = { address_1?: string | null; address_2?: string | null; city?: string | null; state?: string | null; zipcode?: string | null };
 type ApiVenue = { name: string; slug: string; banner?: ApiImage; image?: ApiImage | ApiImage[]; capacity?: number; timezone?: string; address?: ApiAddress[] };
-type ApiFlex = { uuid: string; name: string; price?: number | null; gameTickets?: number; description?: string | null; start?: string | null; end?: string | null; venue?: { timezone?: string } | null };
+type ApiFlex = FlexPackQuoteInput & {
+  uuid: string;
+  name: string;
+  description?: string | null;
+  start?: string | null;
+  end?: string | null;
+  venue?: { timezone?: string } | null;
+};
 export type Storefront = {
-  organization: { name: string; image?: ApiImage; branding?: { primaryColor?: string; logo?: ApiImage }; address?: { city?: string; state?: string } | null };
-  venues: ApiVenue[]; events: ApiEvent[]; flexPacks: ApiFlex[]; packages: unknown[];
+  organization: { name: string; image?: ApiImage; branding?: { primaryColor?: string; logo?: ApiImage }; address?: { city?: string; state?: string } | null; enableResale?: boolean | null };
+  venues: ApiVenue[]; events: ApiEvent[]; flexPacks: ApiFlex[]; packages?: StorefrontPackage[] | null;
 };
 
 /* design files are keyed by their own slug; the API's slug for the same organisation differs */
@@ -44,7 +64,7 @@ async function get<T>(path: string): Promise<T | null> {
   if (process.env.NEXT_PUBLIC_DEMO === "true") return (await import("@/lib/demo/server")).demoGet<T>(path);
   if (!base()) return null;
   try {
-    const res = await fetch(`${base()}${path}`, { next: { revalidate: 60 }, headers: { Accept: "application/json" } });
+    const res = await fetchApi(base(), path, { next: { revalidate: 60 }, headers: { Accept: "application/json" } });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;
@@ -67,12 +87,6 @@ export async function accessPassOrgSlug(uuid: string) {
   return one?.organization?.slug ?? null;
 }
 
-const lowestPrice = async (uuid: string) => {
-  const d = await get<{ offers?: { isLocked?: boolean; prices?: number[] }[] }>(`/events/offers?uuid=${uuid}`);
-  const open = (d?.offers ?? []).filter((o) => !o.isLocked).flatMap((o) => o.prices ?? []).filter((p) => p > 0);
-  return open.length ? Math.min(...open) : 0;
-};
-
 /* "FIU" stays FIU; a longer single word gives its first two letters; two or more words give the first letters of the first two */
 const initials = (n: string) => {
   const w = n.split(/\s+/).filter((x) => /^[A-Za-z]/.test(x) && !/^(of|the|and|at)$/i.test(x));
@@ -88,8 +102,8 @@ export async function loadTeam(slug: string): Promise<Team | null> {
 
   const org = sf.organization;
   const orgName = org.name.trim();
-  const events = [...sf.events].sort((a, b) => +new Date(a.start) - +new Date(b.start));
-  const prices = await Promise.all(events.map((e) => lowestPrice(e.uuid)));
+  const events = await withGaInventorySoldOut([...sf.events].sort((a, b) => +new Date(a.start) - +new Date(b.start)));
+  /* From-prices are not loaded here (no per-event offers calls); schedule rows hide price when p is 0. */
   const year0 = events.length ? Number(formatEventWhen(events[0].start, events[0].venue?.timezone, "YYYY")) : new Date().getFullYear();
   const months: Record<number, string> = {};
 
@@ -104,12 +118,30 @@ export async function loadTeam(slug: string): Promise<Team | null> {
     months[m] = `${MONTH[mo]} ${yr}`;
     const { home, away } = sides(e);
     const oppArt = away?.artwork ? imageUrl(away.artwork, "") : "";
+    const availability = mapStorefrontEventAvailability({ ...e, venue: e.venue });
+    const soldOut = availability.soldOut;
+    const resaleEnabled = isStorefrontResaleEnabled({ ...e, organization: org });
     return {
+      id: e.uuid,
       m, d: Number(formatEventWhen(e.start, tz, "D")), dow: formatEventWhen(e.start, tz, "ddd"), time: formatEventWhen(e.start, tz, "h:mm A"),
-      sport: categoryFor(e.name, `${orgName} ${e.venue?.name ?? ""}`),
-      title: e.name, venue: e.venue?.name ?? "", p: prices[i],
-      status: e.soldOut ? "Few left" : "On sale",
-      href: eventPurchasePath({ ...e, slug: e.slug ?? undefined, venue: undefined }),
+      sport: categoryFor(e.name, `${orgName} ${e.venue?.name ?? ""}`, {
+        category: e.category,
+        sub_categories: e.sub_categories,
+      }),
+      title: e.name, venue: e.venue?.name ?? "", p: 0,
+      status: availability.status,
+      soldOut,
+      resaleEnabled,
+      onSaleLabel: availability.onSaleLabel || undefined,
+      href: soldOut
+        ? ""
+        : eventPurchasePath({
+            ...e,
+            slug: e.slug ?? undefined,
+            venue: e.venue ? { isGeneralAdmissionOnly: e.venue.isGeneralAdmissionOnly ?? undefined } : undefined,
+            isGeneralAdmissionOnly: e.isGeneralAdmissionOnly ?? undefined,
+            generalAdmissionOnly: e.generalAdmissionOnly ?? undefined,
+          }),
       opp: oppArt || undefined, homeArt: home?.artwork ? imageUrl(home.artwork, "") || undefined : undefined, oppColor: oppColors[i], mono: initials(away?.name ?? (/\svs\.?\s/i.test(e.name) ? e.name.replace(/^.*?\svs\.?\s+/i, "") : e.name)),
     };
   });
@@ -120,10 +152,15 @@ export async function loadTeam(slug: string): Promise<Team | null> {
   const commonHome = [...tally].sort((a, b) => b[1] - a[1])[0]?.[0];
   if (commonHome) list.forEach((e) => { if (!e.homeArt && /\svs\.?\s/i.test(e.title)) e.homeArt = commonHome; });
 
-  const flex: FlexPack[] = (sf.flexPacks ?? []).filter((f) => f.gameTickets && f.price).map((f) => ({
-    uuid: f.uuid, count: f.gameTickets as number, price: `$${f.price}`, each: Math.round(((f.price as number) / (f.gameTickets as number)) * 100) / 100, href: `/${slug}/flex-pack/${f.uuid}`,
+  const flex: FlexPack[] = (sf.flexPacks ?? []).filter((f) => f.gameTickets && f.price).map((f) => {
+    const count = Number(f.gameTickets);
+    const display = flexPackDisplayPrice(f);
+    const each = count > 0 ? Math.round((display / count) * 100) / 100 : 0;
+    return {
+    uuid: f.uuid, count, price: formatCurrency(display), each, priceIncludesTaxesAndFees: flexPackPriceIncludesTaxesAndFees(f), href: `/${slug}/flex-pack/${f.uuid}`,
     name: f.name?.trim() || undefined, desc: f.description && f.description !== "None" ? f.description.trim() : undefined, start: f.start ?? undefined, end: f.end ?? undefined,
-  }));
+  };
+  });
 
   const venueInfo: Record<string, VenueInfo> = { ...(design?.venueInfo ?? {}) };
   for (const v of sf.venues ?? []) {
@@ -152,7 +189,7 @@ export async function loadTeam(slug: string): Promise<Team | null> {
     months,
     featured: [],
     events: list,
-    passes: [],
+    passes: mapStorefrontPackages(slug, sf.packages),
     flex,
   };
 }

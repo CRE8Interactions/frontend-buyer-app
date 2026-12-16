@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import NumberFlow from "@number-flow/react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, CaretUp, SoccerBall, BellRinging, CheckCircle, Clock, DeviceMobile, IdentificationBadge, LockSimple, Minus, Plus, Receipt, ShieldCheck, Ticket, Ticket as TicketIcon } from "@phosphor-icons/react";
+import { ArrowRight, CaretUp, SoccerBall, BellRinging, CheckCircle, DeviceMobile, IdentificationBadge, LockSimple, Minus, Plus, Receipt, ShieldCheck, Ticket, Ticket as TicketIcon } from "@phosphor-icons/react";
 import { ActionBar } from "@/components/ui/action-bar";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,7 @@ import { WhenTrack } from "./GameDetails";
 /* The page for an event with no seat map (general admission), 2026-12-04, fourth version: built on the storefront's own page parts, like the access pass and package pages.
    - the head is PageHead (back, the crest, the name, facts under it), and the body is pg-two: the sections on the left under pg-h2 headings, the order on the right and sticky;
    - the ticket types are tickets: a body, a perforated stub, the price on the stub. The whole ticket is one pressable card (the library Card, `interactive`): press it to add one,
-     and once it is in your order the stub turns into the stepper. Locked, not-yet-on-sale and sold-out types are pressable too: they open the code, reminder and waitlist dialogs;
+     and once it is in your order the stub turns into the stepper. Locked and sold-out types are pressable too: they open the code and waitlist dialogs; not-yet-on-sale types are static (status only);
    - the order is the storefront's printed ticket (pg-ticket): a line prints in for each type you add, the stub holds the total and the button. On a phone it is the action bar;
    - when, venue and what-to-know are the Details window's own parts (WhenTrack, grouped lists), and the lineup is two team-colour pennants.
    Text is three sizes with no pills; status is words with an icon, never colour alone. Library parts and tokens only; the page's colour is the team's (--t, --on-t). */
@@ -95,6 +95,7 @@ const GA_CSS = `
 .ga-stage .tm-hero-in{height:auto;min-height:clamp(490px,54svh,520px);padding-inline:var(--pad);padding-bottom:clamp(24px,3vw,36px)}
 .ga-stage .tm-hl{font-size:clamp(32px,3.8vw,56px);--mw:22ch;line-height:.98}
 @media(max-width:599px){.ga-stage .tm-cr{top:max(30%,calc(166px + var(--cw) / 2))}.ga-stage .tm-vs{top:max(30%,calc(166px + clamp(102px,min(12vw,18svh),160px) / 2))}.ga-stage .tm-hero-in{min-height:540px}}
+.ga-in[data-not-on-sale]{animation:none}
 @media(prefers-reduced-motion:reduce){.ga-in{animation:none}}
 `;
 
@@ -263,13 +264,23 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
         <div className="grid min-w-0 content-start">
           <section id="tickets" aria-labelledby="tickets-h" className="scroll-mt-28">
             <h2 className="pg-h2" id="tickets-h">Choose your tickets<small>Up to {max} per order</small></h2>
+            {tiers.length ? (
             <ul className="ga-rows m-0 grid list-none p-0" onPointerMove={glow} onPointerDown={tap} onPointerUp={untap} onPointerCancel={untap}>
               {tiers.map((t, i) => (
-                <li key={t.id} className="ga-in" style={{ ["--i" as string]: 4 + i }}>
-                  <TicketCard tier={t} q={qty[t.id] ?? 0} unlocked={unlocked.includes(t.id)} room={max - count} reminded={notified.includes(t.id)} onQty={(q) => set(t.id, q)} onDialog={() => setDialog(t)} />
+                <li key={t.id} className="ga-in" style={{ ["--i" as string]: 4 + i }} data-not-on-sale={t.state === "scheduled" ? "" : undefined}>
+                  <TicketCard tier={t} q={qty[t.id] ?? 0} unlocked={unlocked.includes(t.id)} room={max - count} reminded={notified.includes(t.id)} onQty={(q) => set(t.id, q)} onDialog={() => { if (t.state !== "scheduled") setDialog(t); }} />
                 </li>
               ))}
             </ul>
+            ) : (
+            <p className="ga-glass m-0 px-5 py-4 text-[16px] text-h-muted" role="status">
+              {info.scheduled && info.scheduledAt
+                ? `Tickets go on sale ${info.scheduledAt}.`
+                : info.soldOut
+                  ? "This event is sold out."
+                  : "No tickets are on sale right now."}
+            </p>
+            )}
             {/* who sells the tickets, as the seat page says it: the brand's own mark in a pill in the team colour; floats at the bottom centre on desktop; on a phone it is not sticky: it sits in the page right under the tickets on one line: the icon mark and the text, sized to the column so the whole text shows without a break */}
           <p style={{ ["--n" as string]: content.providerLabel.length }} className="ga-prov m-0 mt-5 flex min-w-0 justify-center min-[960px]:pointer-events-none min-[960px]:fixed min-[960px]:inset-x-0 min-[960px]:bottom-5 min-[960px]:z-30 min-[960px]:mt-0 min-[960px]:px-4 min-[960px]:transition-opacity min-[960px]:duration-150 min-[960px]:ease-out data-[hide]:min-[960px]:opacity-0" data-hide={footerOn ? "" : undefined}>
             <span className="pointer-events-auto flex min-w-0 max-w-full items-center gap-2 rounded-full bg-[var(--t)] px-3 py-2 text-[var(--on-t)] min-[960px]:gap-2.5 min-[960px]:px-4 min-[960px]:py-2 shadow-[0_10px_30px_-10px_rgb(0_0_0/.45)]">
@@ -385,9 +396,10 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
 }
 
 /* One ticket type: the venue page's own ticket row (TicketStrip, with no date column): a picture slot holding the type's icon, the status and the name, what it is, then
-   the stub with the price and the one thing to do. The whole row presses (the title link is stretched over it): it adds one, or opens the code, reminder or waitlist
-   dialog. Once it is in your order the stub holds the stepper and the row shows it is chosen. */
+   the stub with the price and the one thing to do. The whole row presses when it is on sale (or locked / sold out): it adds one, or opens the code or waitlist dialog.
+   Not-yet-on-sale rows are static like the browse schedule. Once it is in your order the stub holds the stepper and the row shows it is chosen. */
 function TicketCard({ tier, q, unlocked, room, reminded, onQty, onDialog }: { tier: GaTier; q: number; unlocked: boolean; room: number; reminded: boolean; onQty: (q: number) => void; onDialog: () => void }) {
+  const scheduled = tier.state === "scheduled";
   const open = tier.state === "live" || (tier.state === "locked" && unlocked);
   const on = open && q > 0;
   const full = open && !on && room < 1;
@@ -395,19 +407,29 @@ function TicketCard({ tier, q, unlocked, room, reminded, onQty, onDialog }: { ti
   /* every offer says where it stands: a pulsing green "On sale" for the ones you can buy now, words with a dot for the rest */
   const chip =
     dead ? <Status color="neutral">Sold out</Status>
-    : tier.state === "scheduled" ? <Status color="warning">Not on sale yet</Status>
+    : scheduled ? <Status color="warning">Not on sale yet</Status>
     : tier.state === "locked" && !unlocked ? <Status color="purple">Access code needed</Status>
     : <Status color="success" pulse>On sale</Status>;
   const act =
     open ? { Icon: Plus, label: full ? "Order is full" : "Add" }
     : dead ? { Icon: reminded ? CheckCircle : BellRinging, label: reminded ? "On the waitlist" : "Join waitlist" }
-    : tier.state === "scheduled" ? { Icon: reminded ? CheckCircle : BellRinging, label: reminded ? "Reminder set" : "Remind me" }
     : { Icon: LockSimple, label: "Enter code" };
-  const press = () => { if (open) { if (room > 0) onQty(q + 1); } else onDialog(); }; // pressing the row again adds another; the stepper takes them off
+  const press = () => { if (scheduled) return; if (open) { if (room > 0) onQty(q + 1); } else onDialog(); };
+  const meta = dead && tier.note ? tier.note : scheduled && tier.opens ? `Opens ${tier.opens.replace(/^(\w{3})\w*,/, "$1,").replace(" at ", ", ").replace(":00", "").replace(" MT", "")}` : tier.sub ?? "";
+  if (scheduled) {
+    return (
+      <TicketStrip tone="team" noDate noPic static
+        chips={chip}
+        title={tier.name} meta={meta}
+        price={price(tier.price)} priceLabel={tier.price > 0 ? "Incl. fees" : "Cost"}
+        cta={<Button variant="ghost" disabled>Not on sale yet</Button>}
+      />
+    );
+  }
   return (
     <TicketStrip tone="team" noDate noPic selected={on} onSelect={press} href="#tickets"
       chips={chip}
-      title={tier.name} meta={dead && tier.note ? tier.note : tier.state === "scheduled" && tier.opens ? `Opens ${tier.opens.replace(/^(\w{3})\w*,/, "$1,").replace(" at ", ", ").replace(":00", "").replace(" MT", "")}` : tier.sub ?? ""}
+      title={tier.name} meta={meta}
       price={price(tier.price)} priceLabel={tier.price > 0 ? "Incl. fees" : "Cost"}
       cta={on ? (
         <Qty q={q} max={q + room} name={tier.name} onChange={onQty} />
@@ -484,14 +506,14 @@ function Know({ rows, className }: { rows: { Icon: typeof Ticket; title: string;
   );
 }
 
-/* the three dialogs a ticket can open: the access code for a locked type, a reminder for one not on sale yet, the waitlist for a sold-out one (the old page's, with the same words) */
+/* the dialogs a ticket can open: the access code for a locked type, and the waitlist for a sold-out one */
 function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLElement | null; tier: GaTier | null; onClose: () => void; onUnlock: (id: string) => void; onNotified: (id: string) => void }) {
   const [email, setEmail] = useState("");
   const [sms, setSms] = useState(false);
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [bad, setBad] = useState(false);
-  const mode = tier?.state === "locked" ? "code" : tier?.state === "soldout" ? "waitlist" : "remind";
+  const mode = tier?.state === "locked" ? "code" : "waitlist";
   const close = () => { onClose(); setSent(false); setCode(""); setBad(false); };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -503,18 +525,18 @@ function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLE
     }
     setSent(true); onNotified(tier.id);
   };
+  const open = Boolean(tier && tier.state !== "scheduled");
   return (
-    <Dialog open={!!tier} onOpenChange={(o) => { if (!o) close(); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
       <DialogContent className="sm:max-w-[440px]" portalContainer={root}>
-        {tier ? (
+        {tier && tier.state !== "scheduled" ? (
           <>
             <DialogHeader align="stack">
-              <DialogIcon tone="accent" className="self-start">{mode === "code" ? <LockSimple weight="bold" /> : mode === "waitlist" ? <BellRinging weight="bold" /> : <Clock weight="bold" />}</DialogIcon>
-              <DialogTitle>{mode === "code" ? "Enter your access code" : mode === "waitlist" ? "Join the waitlist" : "Get notified when tickets go on sale"}</DialogTitle>
+              <DialogIcon tone="accent" className="self-start">{mode === "code" ? <LockSimple weight="bold" /> : <BellRinging weight="bold" />}</DialogIcon>
+              <DialogTitle>{mode === "code" ? "Enter your access code" : "Join the waitlist"}</DialogTitle>
               <DialogDescription>
                 {mode === "code" ? `Enter the access code to unlock ${tier.name}.`
-                  : mode === "waitlist" ? `${tier.name} is sold out. If tickets are released back to inventory, waitlist members are contacted in order, with one purchase window each: 30 minutes to complete.`
-                  : `${tier.name} goes on sale ${tier.opens}. We'll send a reminder one hour before, and a second the moment inventory opens.`}
+                  : `${tier.name} is sold out. If tickets are released back to inventory, waitlist members are contacted in order, with one purchase window each: 30 minutes to complete.`}
               </DialogDescription>
             </DialogHeader>
             {!sent ? (
@@ -535,14 +557,14 @@ function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLE
                 </DialogBody>
                 <DialogFooter>
                   <DialogClose asChild><Button type="button" variant="ghost">Cancel</Button></DialogClose>
-                  <Button type="submit">{mode === "code" ? "Unlock" : mode === "waitlist" ? "Join waitlist" : "Set reminder"}</Button>
+                  <Button type="submit">{mode === "code" ? "Unlock" : "Join waitlist"}</Button>
                 </DialogFooter>
               </form>
             ) : (
               <>
                 <DialogBody className="flex items-start gap-3 text-[15px]" role="status">
                   <CheckCircle weight="bold" className="mt-0.5 size-5 shrink-0" aria-hidden />
-                  <p className="m-0">{mode === "waitlist" ? `You're on the waitlist for ${tier.name}. We'll email ${email || "your account address"} if tickets are released.` : `Reminder set. We'll email ${email || "your account address"} before ${tier.name} goes on sale.`}</p>
+                  <p className="m-0">{`You're on the waitlist for ${tier.name}. We'll email ${email || "your account address"} if tickets are released.`}</p>
                 </DialogBody>
                 <DialogFooter><Button type="button" onClick={close}>Done</Button></DialogFooter>
               </>

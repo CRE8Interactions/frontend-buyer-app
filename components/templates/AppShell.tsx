@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import CartButton from "@/components/organisms/CartButton";
 import WalletMenu from "@/components/organisms/WalletMenu";
@@ -57,10 +58,10 @@ export default function AppShell({
       {!hideHeader && (
         <header className="relative border-b border-white/10 bg-card">
           <div className="container-x flex h-[70px] items-center justify-between gap-6">
-            <a href="/browse" aria-label="Blocktickets home" className="shrink-0">
+            <Link href="/browse" aria-label="Blocktickets home" className="shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/blocktickets-logo.svg" alt="Blocktickets" className="h-[22px] w-auto" />
-            </a>
+            </Link>
             {search && (
               <form onSubmit={onSearch} className="hidden max-w-[520px] flex-1 md:block">
                 <div className="flex h-11 items-center gap-3 rounded-xl border border-white/15 bg-background px-4 transition-colors focus-within:border-primary">

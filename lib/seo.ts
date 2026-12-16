@@ -1,6 +1,16 @@
 import type { Metadata } from "next";
 import type { ApiImage } from "@/lib/helpers";
 import { formatEventWhen, imageUrl } from "@/lib/helpers";
+import {
+  OPEN_GRAPH_DEFAULT_IMAGE,
+  buildEventOpenGraph,
+  buildFlexPackOpenGraph,
+  buildPackageOpenGraph,
+  buildVenueOpenGraph,
+  fallbackOpenGraph,
+  type OpenGraphMeta,
+  type PackageOpenGraphInput,
+} from "@/lib/openGraph";
 
 export const SITE_NAME = "Blocktickets";
 export const DEFAULT_TITLE = "Blocktickets — Sports-first ticketing";
@@ -66,11 +76,6 @@ export function absoluteImageUrl(
   if (/^https?:\/\//i.test(resolved)) return resolved;
   if (resolved.startsWith("/")) return absoluteUrl(resolved);
   return resolved;
-}
-
-function capitalize(value?: string | null): string {
-  if (!value) return "";
-  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function stripHtml(value?: string | null): string {
@@ -184,6 +189,24 @@ export function pageMetadata({
   };
 }
 
+/** Map legacy Open Graph copy to Next metadata (tab title + og/twitter tags). */
+export function metadataFromOpenGraph(
+  meta: OpenGraphMeta,
+  path: string,
+  options?: { keywords?: string | string[]; cta?: string },
+): Metadata {
+  const hasCustomImage = Boolean(meta.image && meta.image !== OPEN_GRAPH_DEFAULT_IMAGE);
+  return pageMetadata({
+    title: meta.title,
+    description: meta.description,
+    path,
+    image: hasCustomImage ? meta.image : null,
+    ogHeadline: meta.title,
+    cta: options?.cta ?? "Learn More",
+    keywords: options?.keywords,
+  });
+}
+
 // ─── Server-safe public API fetches (avoid client auth module) ───────────────
 
 function apiBase(): string {
@@ -209,11 +232,21 @@ type EventSeo = {
   name?: string;
   start?: string;
   summary?: string;
+  date_tbd?: boolean;
+  start_tbd?: boolean;
+  time_tbd?: boolean;
+  display_start_time?: boolean;
   image?: ApiImage;
   venue?: {
     name?: string;
     timezone?: string;
+    image?: ApiImage;
     address?: Array<{ city?: string; state?: string }> | { city?: string; state?: string };
+  };
+  organization?: {
+    name?: string;
+    image?: ApiImage;
+    branding?: { logo?: ApiImage };
   };
 };
 
@@ -225,6 +258,7 @@ type VenueSeo = {
   name?: string;
   description?: string;
   image?: ApiImage | ApiImage[];
+  banner?: ApiImage | ApiImage[];
 };
 
 type FlexPackSeo = {
@@ -267,14 +301,6 @@ type GroupInviteSeo = {
   }>;
 };
 
-function venueAddress(venue?: EventSeo["venue"]) {
-  const addr = Array.isArray(venue?.address) ? venue?.address[0] : venue?.address;
-  return {
-    city: capitalize(addr?.city),
-    state: capitalize(addr?.state),
-  };
-}
-
 export async function eventPageMetadata(
   slug: string,
   shortcode: string,
@@ -285,52 +311,10 @@ export async function eventPageMetadata(
     `/events/${encodeURIComponent(slug)}/${encodeURIComponent(shortcode)}?code=${encodeURIComponent(code)}`,
   );
   const event = data?.event;
-  if (!event?.name) {
-    return pageMetadata({
-      title: `Event Tickets | ${SITE_NAME}`,
-      description: DEFAULT_DESCRIPTION,
-      path,
-      cta: "Buy Tickets",
-    });
-  }
-
-  const name = event.name.trim();
-  const { city, state } = venueAddress(event.venue);
-  const seoDate = formatEventWhen(
-    event.start,
-    event.venue?.timezone,
-    "MMM D, YYYY",
-  );
-  const venueName = event.venue?.name?.trim() || "";
-  const title = fitTitle(name, " Tickets");
-  const description =
-    stripHtml(event.summary) ||
-    [
-      `Buy tickets to ${name}`,
-      city ? `in ${city}` : "",
-      seoDate ? `on ${seoDate}` : "",
-      venueName ? `at ${venueName}` : "",
-      city && state ? `(${city}, ${state})` : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-  const keywords = [
-    `${name} Tickets`,
-    seoDate,
-    venueName && city && state ? `${venueName} - ${city}, ${state}` : venueName,
-  ].filter(Boolean);
-  const subtitle = [city, seoDate].filter(Boolean).join(" · ");
-
-  return pageMetadata({
-    title,
-    description,
-    path,
-    image: absoluteImageUrl(event.image),
-    ogHeadline: name,
-    subtitle,
-    cta: "Buy Tickets",
-    keywords,
-  });
+  const og = event?.name
+    ? buildEventOpenGraph(event)
+    : fallbackOpenGraph("event");
+  return metadataFromOpenGraph(og, path, { cta: "Buy Tickets" });
 }
 
 export async function organizationPageMetadata(
@@ -341,24 +325,19 @@ export async function organizationPageMetadata(
     `/organizations/storefront/${encodeURIComponent(slug)}`,
   );
   const org = data?.organization;
-  if (!org?.name) {
-    return pageMetadata({
-      title: `Tickets & Passes | ${SITE_NAME}`,
-      description: "Browse and buy tickets, season passes, and flex packs.",
-      path,
-      cta: "Browse Tickets",
-    });
-  }
+  const orgName = org?.name?.trim();
+  const title = orgName ? `${orgName} | Tickets & Passes` : "Tickets & Passes";
+  const description = `Browse and buy tickets, season passes, and flex packs for ${orgName || "this organization"}.`;
 
   return pageMetadata({
-    title: fitTitle(org.name, " Tickets"),
-    description: `Browse and buy tickets, season passes, and flex packs for ${org.name}.`,
+    title: truncate(title),
+    description,
     path,
-    image: absoluteImageUrl(org.image),
-    ogHeadline: org.name,
+    image: org?.image ? absoluteImageUrl(org.image) : null,
+    ogHeadline: orgName || "Tickets & Passes",
     subtitle: "Tickets, passes & flex packs",
     cta: "Browse Tickets",
-    keywords: `Buy tickets, season passes, and flex packs for ${org.name}`,
+    keywords: `Buy tickets, season passes, and flex packs for ${orgName || "events"}`,
   });
 }
 
@@ -374,26 +353,19 @@ export async function venuePageMetadata(slug: string): Promise<Metadata> {
       : [];
   const first = list[0] as (VenueSeo & { attributes?: VenueSeo }) | undefined;
   const venue = first?.attributes ?? first; // the venues endpoint nests the fields under `attributes`
-  if (!venue?.name) {
-    return pageMetadata({
-      title: `Venue | ${SITE_NAME}`,
-      description: "Find upcoming events and buy tickets.",
-      path,
-      cta: "View Events",
-    });
-  }
-
-  return pageMetadata({
-    title: fitTitle(venue.name, " Events"),
-    description:
-      stripHtml(venue.description) ||
-      `Buy tickets and find upcoming events at ${venue.name}.`,
-    path,
-    image: absoluteImageUrl(venue.image),
-    ogHeadline: venue.name,
-    subtitle: "Upcoming events & tickets",
+  const og = venue?.name
+    ? buildVenueOpenGraph({
+        name: venue.name,
+        description: venue.description,
+        image: venue.image,
+        banner: venue.banner,
+      })
+    : fallbackOpenGraph("venue");
+  return metadataFromOpenGraph(og, path, {
     cta: "View Events",
-    keywords: `Buy tickets and find event information for upcoming events by ${venue.name}`,
+    keywords: venue?.name
+      ? `Buy tickets and find event information for upcoming events by ${venue.name}`
+      : undefined,
   });
 }
 
@@ -401,14 +373,16 @@ export async function packagePageMetadata(
   uuid: string,
   path: string,
 ): Promise<Metadata> {
-  // Do NOT call get-package-fe here — for large venues it returns 30MB+
-  // (full seatmap + every package ticket) and blocks the page / Next.js cache.
-  void uuid;
-  return pageMetadata({
-    title: `Season Package | ${SITE_NAME}`,
-    description: "Browse season ticket packages and passes.",
-    path,
+  // Lightweight catalog row only — do not use get-package-fe (full seatmap + tickets).
+  const pkg = await apiGet<PackageOpenGraphInput | null>(
+    `/packages/get-package?uuid=${encodeURIComponent(uuid)}`,
+  );
+  const og = buildPackageOpenGraph(pkg);
+  return metadataFromOpenGraph(og, path, {
     cta: "View Package",
+    keywords: pkg?.name
+      ? `Season tickets and packages for ${pkg.organization?.name || pkg.venue?.name || "events"}`
+      : undefined,
   });
 }
 
@@ -416,35 +390,17 @@ export async function flexPackPageMetadata(
   uuid: string,
   path: string,
 ): Promise<Metadata> {
-  const data = await apiGet<FlexPackSeo>(
+  const data = await apiGet<FlexPackSeo | FlexPackSeo[] | { flexPack?: FlexPackSeo }>(
     `/flex-pack/get-flex-pack?uuid=${encodeURIComponent(uuid)}`,
   );
-  const flex =
-    data && typeof data === "object" && "name" in data
+  const flex = Array.isArray(data)
+    ? data[0]
+    : data && typeof data === "object" && "name" in data
       ? data
       : ((data as { flexPack?: FlexPackSeo } | null)?.flexPack ?? null);
 
-  if (!flex?.name) {
-    return pageMetadata({
-      title: `Flex Pack | ${SITE_NAME}`,
-      description: "Browse flex pack ticket offers.",
-      path,
-      cta: "View Flex Pack",
-    });
-  }
-
-  const context = flex.organization?.name || flex.venue?.name;
-  return pageMetadata({
-    title: fitTitle(flex.name, context ? ` | ${truncate(context, 20)}` : ""),
-    description:
-      stripHtml(flex.description) ||
-      `Buy the ${flex.name} flex pack${context ? ` from ${context}` : ""}.`,
-    path,
-    image: absoluteImageUrl(flex.image || flex.venue?.image),
-    ogHeadline: flex.name,
-    subtitle: context || "Flex pack",
-    cta: "View Flex Pack",
-  });
+  const og = flex ? buildFlexPackOpenGraph(flex) : fallbackOpenGraph("flex-pack");
+  return metadataFromOpenGraph(og, path, { cta: "View Flex Pack" });
 }
 
 type AccessPassSeo = {
@@ -468,25 +424,21 @@ export async function accessPassPageMetadata(
       ? data
       : null;
 
-  if (!pass?.name) {
-    return pageMetadata({
-      title: `Access Pass | ${SITE_NAME}`,
-      description: "Browse access pass offers.",
-      path,
-      cta: "View Access Pass",
-    });
-  }
+  const venueName = pass?.venue?.name?.trim() || "Venue";
+  const title = `${venueName} | Access Pass`;
+  const description =
+    stripHtml(pass?.description) ||
+    (pass?.name
+      ? `Buy the ${pass.name} access pass at ${venueName}.`
+      : "Browse access pass offers.");
 
-  const context = pass.organization?.name || pass.venue?.name;
   return pageMetadata({
-    title: fitTitle(pass.name, context ? ` | ${truncate(context, 20)}` : ""),
-    description:
-      stripHtml(pass.description) ||
-      `Buy the ${pass.name} access pass${context ? ` from ${context}` : ""}.`,
+    title,
+    description,
     path,
-    image: absoluteImageUrl(pass.artwork || pass.venue?.image),
-    ogHeadline: pass.name,
-    subtitle: context || "Access pass",
+    image: absoluteImageUrl(pass?.artwork || pass?.venue?.image),
+    ogHeadline: venueName,
+    subtitle: "Access pass",
     cta: "View Access Pass",
   });
 }
@@ -504,22 +456,17 @@ export async function fundraiserPageMetadata(
     `/fundraising-campaigns/public/${encodeURIComponent(campaignSlug)}${qs ? `?${qs}` : ""}`,
   );
   const campaign = data?.campaign;
-  if (!campaign?.title) {
-    return pageMetadata({
-      title: `Fundraiser | ${SITE_NAME}`,
-      description: "Support this fundraising campaign.",
-      path,
-      cta: "Donate",
-    });
-  }
+  const title = campaign?.title?.trim()
+    ? `${campaign.title.trim()} | Fundraiser`
+    : "Fundraiser";
 
   return pageMetadata({
-    title: fitTitle(campaign.title, " Fundraiser"),
+    title,
     description:
-      stripHtml(campaign.description) || "Support this fundraising campaign.",
+      stripHtml(campaign?.description) || "Support this fundraising campaign.",
     path,
-    image: absoluteImageUrl(campaign.heroImage),
-    ogHeadline: campaign.title,
+    image: campaign?.title ? absoluteImageUrl(campaign.heroImage) : null,
+    ogHeadline: campaign?.title || "Fundraiser",
     subtitle: "Support this campaign",
     cta: "Donate",
   });

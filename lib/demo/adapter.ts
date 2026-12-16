@@ -10,7 +10,18 @@
  */
 import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import { DEMO_SESSION, demoCart } from "./fixtures";
-import { buildEvent, demoBrowseList, demoEventBySlug, demoOrgs, snapOf, SNAPSHOTS } from "./catalog";
+import {
+  buildEvent,
+  demoAllVenues,
+  demoBrowseList,
+  demoEventBySlug,
+  demoOfferCodeForUuid,
+  demoOrgs,
+  demoStorefront,
+  demoVenuesFindOnSale,
+  snapOf,
+  SNAPSHOTS,
+} from "./catalog";
 
 type DemoResult = { data: unknown; status?: number };
 type Route = {
@@ -69,6 +80,32 @@ const routes: Route[] = [
   // ---- Browse / discovery (real snapshots) ----
   { methods: ["get"], match: endsWith("/organizations/on-sale"), handle: async () => ({ data: demoOrgs((await snap("organizations-on-sale.json")) as never) }) },
   { methods: ["get"], match: endsWith("/events/on-sale"), handle: async () => ({ data: demoBrowseList(Object.fromEntries(await Promise.all(SNAPSHOTS.map(async (c) => [c, await snap(`event-${c}.json`)]))) as never) }) },
+  {
+    methods: ["get"],
+    match: (p) => /\/organizations\/storefront\/[^/]+(\?|$)/.test(p),
+    handle: async (p) => {
+      const slug = decodeURIComponent(p.split("?")[0].split("/").filter(Boolean).pop() ?? "");
+      const bases = Object.fromEntries(await Promise.all(SNAPSHOTS.map(async (c) => [c, await snap(`event-${c}.json`)])));
+      const data = demoStorefront(slug, bases as never, (await snap("organizations-on-sale.json")) as never);
+      return data ? { data } : { data: [], status: 404 };
+    },
+  },
+  {
+    methods: ["get"],
+    match: endsWith("/venues/find-on-sale"),
+    handle: async () => {
+      const bases = Object.fromEntries(await Promise.all(SNAPSHOTS.map(async (c) => [c, await snap(`event-${c}.json`)])));
+      return { data: demoVenuesFindOnSale(bases as never) };
+    },
+  },
+  {
+    methods: ["get"],
+    match: (p) => {
+      const path = p.split("?")[0];
+      return (path.endsWith("/venues") || path === "venues") && !path.includes("find-on-sale");
+    },
+    handle: async () => ({ data: demoAllVenues() }),
+  },
 
   // ---- Seatmap (must come before the event route) ----
   {
@@ -83,7 +120,8 @@ const routes: Route[] = [
     match: (p) => /\/events\/offers(\?|$)/.test(p),
     handle: async (p) => {
       const uuid = new URLSearchParams(p.split("?")[1] || "").get("uuid") || "";
-      const code = (await uuidToCode())[uuid] || SEATED_CODE;
+      const demoCode = demoOfferCodeForUuid(uuid);
+      const code = demoCode ?? ((await uuidToCode())[uuid] || SEATED_CODE);
       return { data: await snap(`offers-${code}.json`) };
     },
   },
