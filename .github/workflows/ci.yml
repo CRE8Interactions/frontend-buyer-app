@@ -30,6 +30,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install chromium
+      - run: npx playwright-core install chromium
       - run: npm run build-storybook
       - run: npm run visual -- --static --platform linux

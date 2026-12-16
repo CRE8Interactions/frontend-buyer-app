@@ -15,6 +15,7 @@
  */
 import { chromium } from "playwright-core"
 import fs from "node:fs"
+import os from "node:os"
 import http from "node:http"
 import path from "node:path"
 import zlib from "node:zlib"
@@ -26,6 +27,18 @@ const update = flag("--update")
 const filter = opt("--filter") ? new RegExp(opt("--filter")) : null
 const platform = flag("--platform") ? opt("--platform") : process.platform
 const CONCURRENCY = Number(process.env.CONCURRENCY ?? 4)
+function findPlaywrightChromium() {
+  const root = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), ".cache/ms-playwright")
+  if (!fs.existsSync(root)) return undefined
+  const dirs = fs.readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]))
+  for (const d of dirs) {
+    for (const rel of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
+      const p = path.join(root, d, rel)
+      if (fs.existsSync(p)) return p
+    }
+  }
+}
+
 function resolveChrome() {
   const fromEnv = process.env.CHROME_PATH
   if (fromEnv && fs.existsSync(fromEnv)) return fromEnv
@@ -33,7 +46,19 @@ function resolveChrome() {
     const bundled = chromium.executablePath()
     if (bundled && fs.existsSync(bundled)) return bundled
   } catch { /* playwright browsers not installed yet */ }
-  return ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p))
+  const cached = findPlaywrightChromium()
+  if (cached) return cached
+  /* In CI, never fall back to the host Chrome/Chromium: its computed styles differ from Playwright baselines. */
+  const system = process.env.CI
+    ? []
+    : [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+      ]
+  return system.find((p) => fs.existsSync(p))
 }
 const CHROME = resolveChrome()
 

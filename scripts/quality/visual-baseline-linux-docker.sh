@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 npm ci
+npx playwright-core install chromium
 npm run build-storybook
 CHROME_PATH="$(ls /ms-playwright/chromium-*/chrome-linux/chrome 2>/dev/null | head -1)"
 if [ -z "$CHROME_PATH" ] || [ ! -f "$CHROME_PATH" ]; then
