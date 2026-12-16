@@ -86,6 +86,7 @@ const load = (file) => JSON.parse(zlib.gunzipSync(fs.readFileSync(file)))
 /* ---- capture one story: wait until it has rendered AND is stable ---- */
 async function capture(page, base, id) {
   await page.goto(`${base}/iframe.html?id=${id}&viewMode=story`, { waitUntil: "load", timeout: 40000 })
+  await page.emulateMedia({ reducedMotion: "reduce" }).catch(() => {})
   await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}" })
   await page.waitForFunction(() => document.body.classList.contains("sb-show-main") && !document.body.classList.contains("sb-show-preparing-story"), null, { timeout: 20000 }).catch(() => {})
   await page.evaluate(() => document.fonts.ready).catch(() => {}) // text widths depend on the fonts being loaded
