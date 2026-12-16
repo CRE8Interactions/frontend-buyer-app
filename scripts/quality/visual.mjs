@@ -26,9 +26,16 @@ const update = flag("--update")
 const filter = opt("--filter") ? new RegExp(opt("--filter")) : null
 const platform = flag("--platform") ? opt("--platform") : process.platform
 const CONCURRENCY = Number(process.env.CONCURRENCY ?? 4)
-const CHROME =
-  process.env.CHROME_PATH ||
-  ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p))
+function resolveChrome() {
+  const fromEnv = process.env.CHROME_PATH
+  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv
+  try {
+    const bundled = chromium.executablePath()
+    if (bundled && fs.existsSync(bundled)) return bundled
+  } catch { /* playwright browsers not installed yet */ }
+  return ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => fs.existsSync(p))
+}
+const CHROME = resolveChrome()
 
 const PROPS = ["display","position","boxSizing","marginTop","marginRight","marginBottom","marginLeft","paddingTop","paddingRight","paddingBottom","paddingLeft",
   "borderTopWidth","borderRightWidth","borderBottomWidth","borderLeftWidth","borderTopStyle","borderTopColor","borderRightColor","borderBottomColor","borderLeftColor",
@@ -88,6 +95,7 @@ async function capture(page, base, id) {
   await page.goto(`${base}/iframe.html?id=${id}&viewMode=story`, { waitUntil: "load", timeout: 40000 })
   await page.emulateMedia({ reducedMotion: "reduce" }).catch(() => {})
   await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}" })
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() }).catch(() => {})
   await page.waitForFunction(() => document.body.classList.contains("sb-show-main") && !document.body.classList.contains("sb-show-preparing-story"), null, { timeout: 20000 }).catch(() => {})
   await page.evaluate(() => document.fonts.ready).catch(() => {}) // text widths depend on the fonts being loaded
   let prev = null, snap = null
