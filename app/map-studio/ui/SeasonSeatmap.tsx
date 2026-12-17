@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { takeSeasonPrefetch } from "./seasonPrefetch";
 import { getEventByShortCode, getSeatmapByShortCode, getTicketGroups } from "@/lib/api";
 import { isConnectedCatalogOffer, isOfferHidden, parseTicketGroupInventory } from "@/lib/offerCatalog";
+import { omitHiddenSectionGroups } from "@/lib/hiddenSections";
 import { createSeatLookupTables, createSectionLookupTable, type SeatmapBackground, type SeatmapMapping } from "@/lib/seatmapLookups";
 import useFiltersStore, { type TicketGroup } from "@/stores/filtersStore";
 import useSeatmapStore from "@/stores/seatmapStore";
@@ -79,6 +80,13 @@ export function installSeats(i: {
 /** The full seat tables the map was installed with (every seat, whatever a filter hides), for a map that is not the SVG one. */
 export function seatTables() { return base ? { lookup: base.lookup, sections: base.sections } : null; }
 
+function visibleGroups(
+  groups: TicketGroup[],
+  sections: NonNullable<SeatmapMapping["sections"]>,
+) {
+  return omitHiddenSectionGroups(groups, sections);
+}
+
 /** The price levels the map is coloured by: each real price with the seats still open at it, from the seat table the map was installed with. */
 export function levelsOf(lookup: Record<string, TicketGroup>) {
   const by = new Map<number, number>();
@@ -100,8 +108,10 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled, saved: 
     let live = true;
     const apply = (c: Loaded) => {
       lastMax = maxSeats;
-      const seats = createSeatLookupTables(c.groups, pickedOffers);
-      installSeats({ map: c.map, lookup: seats.lookupTable, offers: seats.offersLookupTable, sectionLookup: createSectionLookupTable(c.groups), event: c.event, maxSeats });
+      const sections = (((c.map.mapping ?? {}) as SeatmapMapping).sections ?? {}) as NonNullable<SeatmapMapping["sections"]>;
+      const visible = visibleGroups(c.groups, sections);
+      const seats = createSeatLookupTables(visible, pickedOffers);
+      installSeats({ map: c.map, lookup: seats.lookupTable, offers: seats.offersLookupTable, sectionLookup: createSectionLookupTable(visible), event: c.event, maxSeats });
     };
     if (cache && cache.key === key) {
       apply(cache); /* the state above already started from the cache */
@@ -746,8 +756,12 @@ export function chooseOffer(names: string[]) {
 
 function reinstall() {
   if (!cache) return;
-  const seats = createSeatLookupTables(cache.groups, pickedOffers);
-  installSeats({ map: cache.map, lookup: seats.lookupTable, offers: seats.offersLookupTable, sectionLookup: createSectionLookupTable(cache.groups), event: cache.event, maxSeats: lastMax });
+  const sections =
+    base?.sections ??
+    ((((cache.map.mapping ?? {}) as SeatmapMapping).sections ?? {}) as NonNullable<SeatmapMapping["sections"]>);
+  const visible = visibleGroups(cache.groups, sections);
+  const seats = createSeatLookupTables(visible, pickedOffers);
+  installSeats({ map: cache.map, lookup: seats.lookupTable, offers: seats.offersLookupTable, sectionLookup: createSectionLookupTable(visible), event: cache.event, maxSeats: lastMax });
 }
 
 /**
