@@ -193,16 +193,8 @@ export default function NavSearch({ left, right, scope }: { left: React.ReactNod
   const input = useRef<HTMLInputElement>(null);
   const rows = useRef<(HTMLAnchorElement | null)[]>([]);
 
-  /* the live events, teams and venues are fetched the first time the palette opens; until they land (or if they never do) the demo data answers */
+  /* the live events, teams and venues load when the palette opens; until then demo data answers */
   const [ver, setVer] = useState(0);
-  /* ask for the live data as soon as the page is idle (and again when the trigger is touched), so it has landed before the palette opens and the first list is already the real one */
-  useEffect(() => {
-    const go = () => { loadLiveIndex().then((ok) => { if (ok) setVer((v) => v + 1); }); };
-    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
-    if (w.requestIdleCallback) { const id = w.requestIdleCallback(go); return () => w.cancelIdleCallback?.(id); }
-    const t = setTimeout(go, 600);
-    return () => clearTimeout(t);
-  }, []);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!open) return; setBusy(true); loadLiveIndex().then((ok) => { if (ok) setVer((v) => v + 1); }).finally(() => setBusy(false)); }, [open]);
   const [sport, setSport] = useState("");
@@ -321,7 +313,7 @@ export default function NavSearch({ left, right, scope }: { left: React.ReactNod
       <div className="un-pill" data-open={open ? "1" : "0"} onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--sx", `${e.clientX - r.left}px`); e.currentTarget.style.setProperty("--sy", `${e.clientY - r.top}px`); }}>
         {!open && <motion.span layoutId="sp-shell" className="sp-shell" style={{ borderRadius: 999 }} transition={reduce ? { duration: 0 } : SPRING} />}
         {left}
-        <button ref={trigger} type="button" className="sp-trigger" onClick={() => setOpen(true)} onPointerEnter={() => { loadLiveIndex(); }} onFocus={() => { loadLiveIndex(); }} onKeyDown={(e) => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== " ") { e.preventDefault(); setQ(e.key); setActive(0); setOpen(true); } }} aria-haspopup="dialog" aria-expanded={open} aria-label="Search events, teams and venues" tabIndex={open ? -1 : 0}>
+        <button ref={trigger} type="button" className="sp-trigger" onClick={() => setOpen(true)} onKeyDown={(e) => { if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== " ") { e.preventDefault(); setQ(e.key); setActive(0); setOpen(true); } }} aria-haspopup="dialog" aria-expanded={open} aria-label="Search events, teams and venues" tabIndex={open ? -1 : 0}>
           <MagnifyingGlass weight="bold" aria-hidden />
           <span className="sp-ph">
             Search

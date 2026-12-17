@@ -101,4 +101,27 @@ describe("loadBrowse", () => {
     expect(data.events).toHaveLength(4);
     expect(data.featured.map((f) => f.title).sort()).toEqual(["On Sale Now", "Sold Out With Resale"].sort());
   });
+
+  it("drops events that fail the departed-org filter even if the API still lists them", async () => {
+    vi.mocked(getOrganizationsOnSale).mockResolvedValue({
+      data: [{ name: "Ogden Raptors", slug: "ogden-raptors", upcomingEventsCount: 1 }],
+    } as never);
+    vi.mocked(getOrganizationStorefront).mockResolvedValue({
+      data: {
+        events: [
+          {
+            id: 9,
+            uuid: "evt-gone",
+            name: "Ogden Raptors vs. Anyone",
+            start: "2027-03-01T01:00:00.000Z",
+            status: "on_sale",
+            seoUrl: "gone",
+            venue: { name: "Arena", timezone: "America/Denver" },
+          },
+        ],
+      },
+    } as never);
+    const data = await loadBrowse();
+    expect(data.events.some((e) => e.id === "evt-gone")).toBe(false);
+  });
 });
