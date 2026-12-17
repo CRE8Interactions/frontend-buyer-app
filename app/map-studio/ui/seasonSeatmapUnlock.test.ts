@@ -15,8 +15,24 @@ import {
   offersOf,
   resetSeasonInventoryForTests,
   seedSeasonInventoryForTests,
+  unlockAccessCodes,
   unlockCode,
 } from "./SeasonSeatmap";
+
+const canucksGroup = (): TicketGroup =>
+  ({
+    id: "g-canucks",
+    GA: false,
+    seatIds: ["s2"],
+    price: 25,
+    sectionId: "club-e",
+    offer: {
+      id: 3333,
+      name: "Niagara Falls Canucks U7",
+      accessCode: "CANUCKS7",
+      unlocked: false,
+    },
+  }) as TicketGroup;
 
 const falconsGroup = (): TicketGroup =>
   ({
@@ -60,6 +76,22 @@ describe("SeasonSeatmap unlockCode", () => {
     expect(getAccessCodeTokens()).toEqual(["2225:FALCONSU14"]);
     const row = offersOf().find((o) => o.name === "St. Catharines Jr. Falcons U14 AA");
     expect(row?.locked).toBe(false);
+  });
+
+  it("unlocks several locked offers and keeps every access token", async () => {
+    seedSeasonInventoryForTests([falconsGroup(), canucksGroup()]);
+    const opened = await unlockAccessCodes(["FALCONSU14", "CANUCKS7"]);
+    expect(opened).toEqual(
+      expect.arrayContaining([
+        "St. Catharines Jr. Falcons U14 AA",
+        "Niagara Falls Canucks U7",
+      ]),
+    );
+    expect(getAccessCodeTokens()).toEqual(
+      expect.arrayContaining(["2225:FALCONSU14", "3333:CANUCKS7"]),
+    );
+    expect(getAccessCodeTokens()).toHaveLength(2);
+    expect(offersOf().filter((o) => o.locked)).toHaveLength(0);
   });
 
   it("merges URL-hydrated tokens with a successful unlock", async () => {

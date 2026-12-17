@@ -102,4 +102,79 @@ describe("loadEvent (tickets page)", () => {
     expect(info?.offers?.map((o) => o.name)).toEqual(["Standard", "Club Presale"]);
     expect(info?.gaOnly).toBe(false);
   });
+
+  it("maps the admin global ticket limit onto the tickets page cap", async () => {
+    vi.mocked(fetch).mockImplementation(async (url: string) => {
+      if (url.includes("/events/offers")) {
+        return {
+          ok: true,
+          json: async () => ({
+            offers: [
+              {
+                uuid: "off-open",
+                name: "Standard",
+                isLocked: false,
+                prices: [25],
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes("/events/icedogs/abc12")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event: {
+              ...eventPayload.event,
+              ticketLimit: true,
+              globalTicketLimit: 19,
+            },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+    const { loadEvent } = await import("./event");
+    const info = await loadEvent("icedogs", "abc12", "0");
+    expect(info?.limit).toBe(19);
+  });
+
+  it("uses the seated default order cap when the event has no global limit", async () => {
+    vi.mocked(fetch).mockImplementation(async (url: string) => {
+      if (url.includes("/events/offers")) {
+        return {
+          ok: true,
+          json: async () => ({
+            offers: [
+              {
+                uuid: "off-open",
+                name: "Standard",
+                isLocked: false,
+                prices: [25],
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes("/events/icedogs/abc12")) {
+        return {
+          ok: true,
+          json: async () => ({
+            event: {
+              ...eventPayload.event,
+              ticketLimit: false,
+              globalTicketLimit: undefined,
+            },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({}) };
+    });
+    const { loadEvent } = await import("./event");
+    const { DEFAULT_SEATED_TICKET_LIMIT } = await import(
+      "@/lib/ticketQuantityLimits"
+    );
+    const info = await loadEvent("icedogs", "abc12", "0");
+    expect(info?.limit).toBe(DEFAULT_SEATED_TICKET_LIMIT);
+  });
 });

@@ -28,7 +28,7 @@ import { playerMapIndexPromise } from "./seasonPrefetch";
 
 const ORIGIN = { x: 0, y: 0 };
 const HOLD_SECONDS = 600;
-/* the most tickets an order can hold comes from the event's own limit, set in admin (event.ts: ticketLimit and globalTicketLimit, else 8); there is no cap of our own */
+/* the most tickets an order can hold comes from the event's own limit, set in admin (event.ts: ticketLimit and globalTicketLimit, else DEFAULT_SEATED_TICKET_LIMIT); there is no cap of our own */
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 

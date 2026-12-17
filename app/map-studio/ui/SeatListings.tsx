@@ -22,7 +22,9 @@ const made = new Set<string>(manifest);
 import { money } from "@/lib/money";
 import {
   clampQuantity,
+  DEFAULT_SEATED_TICKET_LIMIT,
   limitsFromGaTier,
+  normalizeGlobalTicketLimit,
   quantityIsAllowed,
   quantityRestrictionLabel,
   type QuantityLimits,
@@ -497,10 +499,14 @@ function Detail({ l, listings, party, unit, venueSlug, start, onSlide, onQty, on
      the same one the map draws). The listing's own count is from when it was built: a ticket type picked since, a price range or a sale can have taken seats
      out, and the stepper used to keep counting tickets with no seat behind them (the map could not pick them and left them amber). */
   const eventLimit = useFiltersStore((s) => s.eventTicketLimit);
+  const eventCap =
+    normalizeGlobalTicketLimit(eventLimit) ??
+    normalizeGlobalTicketLimit(maxQty) ??
+    DEFAULT_SEATED_TICKET_LIMIT;
   const together = openSeatsTogetherInListing(l, start);
   const limits = useMemo(
-    () => listingStepperLimits(l, together, eventLimit ?? maxQty),
-    [l.key, together, eventLimit, maxQty],
+    () => listingStepperLimits(l, together, eventCap),
+    [l.key, together, eventCap],
   );
   const held = l.ga ? Math.max(1, Math.min(party, l.ga.available)) : l.exact ? l.ids.length : Math.max(1, party);
   const displayQty = limits.valid ? clampQuantity(held, limits) : held;
@@ -647,16 +653,20 @@ function GaDetail({ l, party, unit, venueSlug, maxQty = 8, onQty, onTier }: { l:
   const tier = tiers.find((t) => t.key === heldKey) ?? tiers[0];
   const price = tier?.price ?? l.price;
   const eventLimit = useFiltersStore((s) => s.eventTicketLimit);
+  const eventCap =
+    normalizeGlobalTicketLimit(eventLimit) ??
+    normalizeGlobalTicketLimit(maxQty) ??
+    DEFAULT_SEATED_TICKET_LIMIT;
   const left = tier?.available ?? l.ga?.available ?? 0;
   const limits = useMemo(() => {
     const base = tier
-      ? limitsFromGaTier({ cartGroup: tier.group as Record<string, unknown> }, eventLimit ?? maxQty)
-      : { min: 1, max: maxQty, step: 1, valid: true };
+      ? limitsFromGaTier({ cartGroup: tier.group as Record<string, unknown> }, eventCap)
+      : { min: 1, max: eventCap, step: 1, valid: true };
     if (!base.valid) return base;
-    let max = Math.min(base.max, left, maxQty);
+    let max = Math.min(base.max, left, eventCap);
     max = Math.floor(max / base.step) * base.step;
     return { ...base, max, valid: base.min <= max };
-  }, [tier, left, maxQty, eventLimit]);
+  }, [tier, left, eventCap]);
   const qty = limits.valid
     ? clampQuantity(Number(held?.quantity) || party, limits)
     : Math.max(1, Math.min(Number(held?.quantity) || party, left, maxQty));

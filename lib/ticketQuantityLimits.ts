@@ -57,7 +57,15 @@ function exactQuantityLimit(
   const step = normalizeGlobalTicketLimit(
     source?.multipleOf ?? source?.incrementsOf,
   );
-  if (max != null && step != null && max === step) return max;
+  if (max != null && step != null && max === step) {
+    const configuredMin = positiveInteger(source?.minQuantity, 1);
+    const minBelowStep =
+      step > 1 &&
+      configuredMin > 1 &&
+      configuredMin < step &&
+      configuredMin % step !== 0;
+    if (!minBelowStep) return max;
+  }
   return null;
 }
 
@@ -477,19 +485,41 @@ export function quantityLimits(
       ? configuredMax
       : Math.max(0, Math.floor(Number(available) || 0));
   const rawMax = Math.min(configuredMax, eventMax, inventoryMax);
-  const min = Math.ceil(configuredMin / step) * step;
-  const max = Math.floor(rawMax / step) * step;
+  const min = configuredMin;
+  const max =
+    step > 1 ? Math.floor(rawMax / step) * step : Math.floor(rawMax);
 
   return { min, max, step, valid: min <= max };
 }
 
+/** Minimum below a multiple-of step that is still a valid one-off order size. */
+function belowStepMinimum(min: number, step: number) {
+  return step > 1 && min > 1 && min < step && min % step !== 0;
+}
+
+/** Every purchasable quantity for these limits up to `hi` (defaults to `limits.max`). */
+export function quantitiesForLimits(limits: QuantityLimits, hi?: number) {
+  if (!limits.valid) return [];
+  const cap = Math.min(limits.max, hi ?? limits.max);
+  const out: number[] = [];
+  if (limits.step === 1) {
+    for (let q = limits.min; q <= cap; q++) out.push(q);
+    return out;
+  }
+  if (belowStepMinimum(limits.min, limits.step)) out.push(limits.min);
+  for (let q = Math.max(limits.step, limits.min); q <= cap; q += limits.step) {
+    if (!out.includes(q)) out.push(q);
+  }
+  return out;
+}
+
 export function quantityIsAllowed(quantity: number, limits: QuantityLimits) {
-  return (
-    limits.valid &&
-    quantity >= limits.min &&
-    quantity <= limits.max &&
-    quantity % limits.step === 0
-  );
+  if (!limits.valid || quantity < limits.min || quantity > limits.max) {
+    return false;
+  }
+  if (limits.step === 1) return true;
+  if (quantity % limits.step === 0 && quantity >= limits.step) return true;
+  return belowStepMinimum(limits.min, limits.step) && quantity === limits.min;
 }
 
 /**
@@ -598,9 +628,8 @@ export function seatedOfferRowRestrictionLabel(
   // A multiple is its own floor, and it rounds any configured minimum up to the
   // quantity the stepper will actually jump to.
   const step = positiveInteger(source?.multipleOf ?? source?.incrementsOf, 1);
-  const configuredMin = normalizeGlobalTicketLimit(source?.minQuantity) ?? step;
-  const min = Math.ceil(configuredMin / step) * step;
-  return min > 1 ? `Minimum of ${min}` : null;
+  const configuredMin = positiveInteger(source?.minQuantity, 1);
+  return configuredMin > 1 ? `Minimum of ${configuredMin}` : null;
 }
 
 export function limitsFromListing(
@@ -689,12 +718,7 @@ export function validQuantityOptions(
   },
 ) {
   const limits = quantityLimits(source, { available, defaultMax, globalMax });
-  if (!limits.valid) return [];
-  const options: number[] = [];
-  for (let q = limits.min; q <= limits.max; q += limits.step) {
-    options.push(q);
-  }
-  return options;
+  return quantitiesForLimits(limits);
 }
 
 /**
@@ -724,20 +748,22 @@ export function partyQuantityChoices(
   });
   if (!limits.valid) return [];
   const hi = Math.min(limits.max, cap, maxSeats);
-  const out: number[] = [];
-  for (let q = limits.min; q <= hi; q += limits.step) out.push(q);
-  return out;
+  return quantitiesForLimits(limits, hi);
 }
 
 /** Keep a quantity inside the range and on a valid multiple. */
 export function clampQuantity(quantity: number, limits: QuantityLimits) {
   if (!limits.valid) return 0;
-  if (quantity <= limits.min) return limits.min;
-  if (quantity >= limits.max) return limits.max;
-  return Math.max(
-    limits.min,
-    Math.min(limits.max, Math.floor(quantity / limits.step) * limits.step),
-  );
+  const options = quantitiesForLimits(limits);
+  if (!options.length) return 0;
+  if (quantity <= options[0]) return options[0];
+  const last = options[options.length - 1];
+  if (quantity >= last) return last;
+  let best = options[0];
+  for (const q of options) {
+    if (Math.abs(q - quantity) < Math.abs(best - quantity)) best = q;
+  }
+  return best;
 }
 
 function quantityStepSuffix(step: number) {

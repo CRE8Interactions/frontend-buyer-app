@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { secPair } from "@/lib/secName";
 import { AnimatePresence, motion, useReducedMotion, type MotionValue } from "framer-motion";
@@ -26,7 +26,7 @@ import { money } from "@/lib/money";
 import { NumberStepper, NumberStepperDecrementButton, NumberStepperGroup, NumberStepperIncrementButton, NumberStepperValue } from "@/components/ui/number-stepper";
 import { GamesList, type Game } from "./SeasonGames";
 import { EASE, Money } from "./SeasonMotion";
-import { togetherAt, seatNumberOf, gaAreaOf, gaListingOf, mapHasAccessible, maxRowCapacity, pickGa, reselect, rowIdOf, besidePick, chooseOffer, applyOfferOnMap, offerTitle, offersOf, offerIdsForNames, offerNamesForIds, offerNamesFromSearchParams, unlockCode, bestStart, rowListingsFor, toggleInListing, lockedIn, accessibleSectionIds, applyAvailability, groupSeats, hasAccessible, listingsFor, longestRun, pickListing, pickTogether, seatKinds, slideMax, splitListingsFor, getAccessCodeTokens, seatedPartySizeBlockReason, allowedPartySizes, clampListingDetailQty, type Listing, type ListingSort, type PriceRange, type SeatFilter, type SeatKind, type SeatKindInfo } from "./SeasonSeatmap";
+import { togetherAt, seatNumberOf, gaAreaOf, gaListingOf, mapHasAccessible, maxRowCapacity, pickGa, reselect, rowIdOf, besidePick, chooseOffer, applyOfferOnMap, offerTitle, offersOf, offerIdsForNames, mergeOfferSelection, offerNamesForIds, offerNamesFromSearchParams, hydrateTicketingFromSearch, unlockCode, unlockAccessCodes, bestStart, rowListingsFor, toggleInListing, lockedIn, accessibleSectionIds, applyAvailability, groupSeats, hasAccessible, listingsFor, longestRun, pickListing, pickTogether, seatKinds, slideMax, splitListingsFor, getAccessCodeTokens, seatedPartySizeBlockReason, allowedPartySizes, clampListingDetailQty, type Listing, type ListingSort, type PriceRange, type SeatFilter, type SeatKind, type SeatKindInfo } from "./SeasonSeatmap";
 import {
   accessCodesFromTokens,
   hasListingQueryFilters,
@@ -35,9 +35,14 @@ import {
   offerIdFromAccessToken,
   parseTicketingSearchParams,
   ticketingFiltersFetchKey,
+  listingAccessCodeTokensForUrl,
+  listingOfferIdsForUrl,
+  listingSortFromTicketingUrl,
   ticketingSearchHref,
+  ticketingSortFromListingUi,
   type TicketingFilters,
 } from "@/lib/ticketingQuery";
+import { mergeAccessCodeEntries } from "@/lib/offerCodeAccess";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { appliedFilters, dollars, FilterPanel, FilterRail, KindPicker, type FilterFocus, type FilterRailProps } from "./SeatFilters";
 import { MapVenue, SectionLocator, apiPlanKey } from "./SectionLocator";
@@ -562,10 +567,13 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   /** Listing URL / offer chips: read once from the address bar so router.replace does not retrigger fetches. */
   const listingBoot = useRef({
     offerIds: parseTicketingSearchParams(searchParams).offerIds,
+    accessCodeTokens: parseTicketingSearchParams(searchParams).accessCodeTokens,
     sort: listingFiltersFromSearch(searchParams).sort,
     preserveUrl: hasListingQueryFilters(searchParams),
     offersApplied: false,
   });
+  const [accessCodeRevision, setAccessCodeRevision] = useState(0);
+  const noteAccessCodesChanged = () => setAccessCodeRevision((n) => n + 1);
   const lastInventoryFetchKey = useRef<string | null>(null);
   const still = useReducedMotion() ?? false;
   const [party, setPartyRaw] = useState(() => {
@@ -585,6 +593,9 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const [kinds, setKinds] = useState<SeatKind[]>([]);
   /* the wheelchair button is a shortcut for the accessible kind */
   const [access, setAccess] = useState(() => urlListing.accessible);
+  const [sort, setSortRaw] = useState<ListingSort>(() =>
+    listingSortFromTicketingUrl(urlListing.sort) as ListingSort,
+  );
   const kindsKey = kinds.join("|");
   /* two separate filters: the kind of seat (standard, resale, named offers) and wheelchair spaces */
   /* a code that opened more seats bumps this, so everything read from the seat tables (the filter's dependents: listings, counts, the map) is read again */
@@ -600,6 +611,9 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const urlAccessTokens = useMemo(() => parseTicketingSearchParams(searchParams).accessCodeTokens, [searchParams]);
   const [urlUnlockPending, setUrlUnlockPending] = useState(() => urlAccessTokens.length > 0);
   const urlUnlockStarted = useRef(false);
+  const lastUrlOfferIdsKey = useRef("");
+  const pickOffersSilentRef = useRef<(names: string[]) => void>(() => {});
+  const listingUrlReplaceBurst = useRef(false);
   /* the code prompt (OfferStubs.tsx): opened from its chip, or by tapping a seat that needs a code */
   const [askCode, setAskCode] = useState<"chip" | "seat" | null>(null);
   const [inventoryReloading, setInventoryReloading] = useState(false);
@@ -635,14 +649,16 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   };
   const dismissSeatUnlockTip = useRef<(() => void) | null>(null);
   const applyUnlockWithReload = (openedNames: string[]) => {
-    if (!openedNames.length || !openedNames[0]) return;
-    const offers = [openedNames[0]];
+    if (!openedNames.length) return;
+    const offers = mergeOfferSelection(offerSel, openedNames);
+    if (!offers.length) return;
     inventoryReloadFromUnlock.current = true;
     pulseInventoryReloadFromUser();
     if (inventoryReloadUserPulse.current) inventoryReloadMin.current = Date.now() + 420;
     const nextFilter: SeatFilter = { kinds, accessible: access, offers };
     const run = () => {
       flushSync(() => {
+        noteAccessCodesChanged();
         applyOfferOnMap(offers, anyQty ? 1 : party, range, nextFilter);
         setOfferSel(offers);
         setOfferTick((t) => t + 1);
@@ -663,59 +679,110 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
 
   const filter = useMemo<SeatFilter>(() => ({ kinds, accessible: access, offers: offerSel }), [kindsKey, access, offerSel, offerTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const queueQtyPromptOpen = () => { pendingOpenQtyPrompt.current = true; };
+  const defaultPartyQuantity = eventMode ? Math.min(2, Math.max(1, maxSeats)) : 1;
+  /** One soft nav per React commit; coalesce token + offer updates during unlock only. */
+  const replaceListingUrl = useCallback((href: string, offerIdsKey: string) => {
+    lastUrlOfferIdsKey.current = offerIdsKey;
+    if (listingUrlReplaceBurst.current) return;
+    listingUrlReplaceBurst.current = true;
+    router.replace(href, { scroll: false });
+    queueMicrotask(() => {
+      listingUrlReplaceBurst.current = false;
+    });
+  }, [router]);
+  const applyOffersFromUrl = (silent = true) => {
+    const names = offerNamesFromSearchParams(searchParams);
+    if (!names.length) return;
+    pickOffers(names, { silent });
+  };
+  useEffect(() => {
+    hydrateTicketingFromSearch(searchParams);
+  }, [searchParams]);
   /* pick URL offer / access-code offer before paint so the list does not flash "all ticket types" then narrow */
   useLayoutEffect(() => {
     if (phase !== "ready" || offersBootstrapped) return;
+    hydrateTicketingFromSearch(searchParams);
     listingBoot.current.offersApplied = true;
-    const names = offerNamesFromSearchParams(searchParams);
-    if (names.length) {
-      chooseOffer(names);
-      setOfferSel(names);
-    }
+    applyOffersFromUrl(true);
     setOffersBootstrapped(true);
-  }, [phase, offersBootstrapped, searchParams]);
+  }, [phase, offersBootstrapped, searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* inventory can land after the first bootstrap pass — apply ?offers= when the bar changes, not when chips drift ahead of router.replace */
+  useEffect(() => {
+    if (phase !== "ready" || !useSeatmapStore.getState().data) return;
+    const urlOfferIds = parseTicketingSearchParams(searchParams).offerIds;
+    if (!urlOfferIds.length) return;
+    const idsKey = urlOfferIds.map(String).join(",");
+    if (idsKey === lastUrlOfferIdsKey.current) return;
+    const names = offerNamesFromSearchParams(searchParams);
+    if (!names.length) return;
+    lastUrlOfferIdsKey.current = idsKey;
+    if (offerSelKey(names) === offerSelKey(offerSel)) return;
+    pickOffers(names, { silent: true });
+  }, [phase, searchParams, offerTick]); // eslint-disable-line react-hooks/exhaustive-deps
   /* a shared link with ?access_code= opens the offer like typing the code, not the locked empty list */
   useEffect(() => {
     if (phase !== "ready" || !offersBootstrapped || urlUnlockStarted.current) return;
-    const tokens = getAccessCodeTokens();
+    hydrateTicketingFromSearch(searchParams);
+    const tokens = mergeAccessCodeEntries(
+      listingBoot.current.accessCodeTokens,
+      getAccessCodeTokens(),
+    );
     if (!tokens.length) { setUrlUnlockPending(false); return; }
-    const code = accessCodesFromTokens(tokens)[0];
-    if (!code) { setUrlUnlockPending(false); return; }
+    const codes = [
+      ...new Set(
+        accessCodesFromTokens(tokens).map((c) => c.trim()).filter(Boolean),
+      ),
+    ];
+    if (!codes.length) { setUrlUnlockPending(false); return; }
     urlUnlockStarted.current = true;
-    void unlockCode(code).then((names) => {
-      if (names.length) {
-        setOfferTick((t) => t + 1);
-        const fromUrl = offerNamesFromSearchParams(searchParams);
-        if (fromUrl.length && !fromUrl.every((n) => offerSel.includes(n))) {
-          pickOffers(fromUrl, { silent: true });
-        } else if (names[0] && !offerSel.includes(names[0])) {
-          pickOffers([names[0]], { silent: true });
-        }
-      }
+    void unlockAccessCodes(codes).then((names) => {
+      if (!names.length) return;
+      const fromUrl = offerNamesFromSearchParams(searchParams);
+      const merged = fromUrl.length
+        ? mergeOfferSelection(fromUrl, names)
+        : mergeOfferSelection(offerSel, names);
+      if (!merged.length) return;
+      flushSync(() => {
+        noteAccessCodesChanged();
+        pickOffersSilentRef.current(merged);
+      });
     }).finally(() => setUrlUnlockPending(false));
   }, [phase, offersBootstrapped]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!eventMode || !refreshInventory || !eventRecord) return;
     if (phase !== "ready" || !useSeatmapStore.getState().data) return;
     if (!offersBootstrapped) return;
-    const tokens = getAccessCodeTokens();
+    const tokens = listingAccessCodeTokensForUrl(getAccessCodeTokens(), {
+      preserveUrl: listingBoot.current.preserveUrl,
+      bootTokens: listingBoot.current.accessCodeTokens,
+    });
     const pickedOfferIds = offerIdsForNames(offerSel);
-    const offerIdsForUrl = pickedOfferIds.length
-      ? pickedOfferIds
-      : listingBoot.current.offerIds;
+    const offerIdsForUrl = listingOfferIdsForUrl(offerSel, pickedOfferIds, {
+      preserveUrl: listingBoot.current.preserveUrl,
+      bootOfferIds: listingBoot.current.offerIds,
+    });
     const filters: TicketingFilters = {
       quantity: anyQty ? 0 : (qtyChosen ? party : 0),
       accessible: access,
-      sort: listingBoot.current.sort,
+      sort: ticketingSortFromListingUi(sort),
       offerIds: offerIdsForUrl,
       accessCodes: [],
       accessCodeTokens: tokens,
+      defaultQuantity: defaultPartyQuantity,
     };
     /* offer chips filter on the client (`chooseOffer` / `reinstall`); the API always gets the full catalog for these tokens */
     const fetchKey = ticketingFiltersFetchKey(
       { ...filters, quantity: 0, offerIds: [] },
       tokens,
     );
+    if (listingBoot.current.preserveUrl) {
+      listingBoot.current.preserveUrl = false;
+    } else if (!listingSearchMatchesFilters(filters, tokens, searchParams)) {
+      replaceListingUrl(
+        ticketingSearchHref(pathname, filters, tokens),
+        offerIdsForUrl.map(String).join(","),
+      );
+    }
     if (lastInventoryFetchKey.current !== fetchKey) {
       lastInventoryFetchKey.current = fetchKey;
       const gen = ++inventoryFetchGen.current;
@@ -725,15 +792,6 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
         setOfferTick((t) => t + 1);
       }).finally(() => {
         if (gen === inventoryFetchGen.current) finishInventoryReload();
-      });
-    }
-    if (listingBoot.current.preserveUrl) {
-      listingBoot.current.preserveUrl = false;
-      return;
-    }
-    if (!listingSearchMatchesFilters(filters, tokens, searchParams)) {
-      router.replace(ticketingSearchHref(pathname, filters, tokens), {
-        scroll: false,
       });
     }
   }, [
@@ -748,6 +806,12 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     phase,
     offersBootstrapped,
     qtyChosen,
+    offerSel,
+    searchParams,
+    accessCodeRevision,
+    sort,
+    defaultPartyQuantity,
+    replaceListingUrl,
   ]);
   useEffect(() => {
     if (hasListingQueryFilters(searchParams)) setQtyChosen(true);
@@ -930,6 +994,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     }
     applyOfferPick(names);
   };
+  pickOffersSilentRef.current = (names) => pickOffers(names, { silent: true });
   const seatCount = useRef(0);
   useEffect(() => { if (seats.length !== seatCount.current) { if (seats.length > seatCount.current) buzz(12); seatCount.current = seats.length; } }, [seats.length]);
   const value: [number, number] = span ?? [min, max];
@@ -945,7 +1010,6 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const total = groups.reduce((a, g) => a + g.price * g.count * n, 0);
 
   /* the listings: every place to sit that fits the filters, for the party, in the order chosen; the one holding the seats you picked is marked */
-  const [sort, setSortRaw] = useState<ListingSort>("match");
   const setSort = (next: ListingSort) => {
     if (next !== sort) dismissInventoryReload();
     setSortRaw(next);
@@ -1158,7 +1222,12 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     setViewed((v) => (v.has(l.key) ? v : new Set(v).add(l.key)));
     buzz(); setNote(""); setStage(2);
     const at = l.exact ? 0 : start ?? bestStart(l.ids, raw);
-    const q = clampListingDetailQty(l, at, raw, maxSeats);
+    const q = clampListingDetailQty(
+      l,
+      at,
+      raw,
+      useFiltersStore.getState().eventTicketLimit ?? maxSeats,
+    );
     setDetailQty(q);
     setDetailKey(l.key); setDetailStart(at);
     requestAnimationFrame(() => {
@@ -1357,6 +1426,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       const next = Math.min(maxSeats, Math.max(1, v));
       if (next !== party) dismissInventoryReload();
       buzz();
+      if (eventMode) setQtyChosen(true);
       setPartyRaw(next);
       setNote("");
     },
@@ -1385,7 +1455,12 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const changeQty = (q: number) => {
     if (!detail) return;
     const st = Math.min(detailStart, slideMax(detail, q));
-    const next = clampListingDetailQty(detail, st, q, maxSeats);
+    const next = clampListingDetailQty(
+      detail,
+      st,
+      q,
+      useFiltersStore.getState().eventTicketLimit ?? maxSeats,
+    );
     setDetailQty(next);
     setDetailStart(st);
     if (detail.ga) { pickGa(detail, next, undefined, false); return; } // a GA area: only how many changes (the tier stays)
@@ -1423,7 +1498,22 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     dismissSeatUnlockTip.current?.();
     applyUnlockWithReload(names);
   };
-  const offerRow = offerList.length > 1 ? <OfferStubs offers={offerList} total={allCount} selected={offerSel} onToggle={(name) => pickOffers(offerSel.includes(name) ? [] : [name])} onAskCode={() => setAskCode("chip")} /> : null;
+  const toggleOfferChip = (name: string) => {
+    const next = offerSel.includes(name)
+      ? offerSel.filter((n) => n !== name)
+      : [...offerSel, name];
+    pickOffers(next);
+  };
+  const offerRow =
+    offerList.length > 1 ? (
+      <OfferStubs
+        offers={offerList}
+        total={allCount}
+        selected={offerSel}
+        onToggle={toggleOfferChip}
+        onAskCode={() => setAskCode("chip")}
+      />
+    ) : null;
   const railProps: FilterRailProps = {
     ready, offerRow: offerList.length > 1, party, setParty: cmd.setParty, anyQty: false, anyFrom, /* no "Any": a number is always chosen; free picking is done on the map */ maxSeats, partyOptions, count: shownListings.length, prices,
     min, max, value, setValue: cmd.setValue, priceLabel: eventMode && !eventMode.season ? "Price a seat" : "Price a game",

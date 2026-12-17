@@ -3,7 +3,11 @@ import {
   accessCodesFromTokens,
   hasListingQueryFilters,
   listingFiltersFromSearch,
+  listingAccessCodeTokensForUrl,
+  listingOfferIdsForUrl,
   listingSearchMatchesFilters,
+  listingSortFromTicketingUrl,
+  ticketingSortFromListingUi,
   offerIdFromAccessToken,
   parseTicketingSearchParams,
   ticketingFiltersFetchKey,
@@ -11,7 +15,26 @@ import {
   ticketingSearchHref,
 } from "./ticketingQuery";
 
+describe("listing sort URL mapping", () => {
+  it("restores listing sort controls from the query string", () => {
+    expect(listingSortFromTicketingUrl("price")).toBe("low");
+    expect(listingSortFromTicketingUrl("bestseat")).toBe("match");
+    expect(ticketingSortFromListingUi("low")).toBe("price");
+    expect(ticketingSortFromListingUi("match")).toBe("bestseat");
+  });
+});
+
 describe("parseTicketingSearchParams", () => {
+  it("reads several comma-separated access_code tokens", () => {
+    const p = new URLSearchParams(
+      "access_code=2225%3AFALCONSU14%2C3333%3ACANUCKS7",
+    );
+    expect(parseTicketingSearchParams(p).accessCodeTokens).toEqual([
+      "2225:FALCONSU14",
+      "3333:CANUCKS7",
+    ]);
+  });
+
   it("reads quantity, sort, accessibility, offers, and access_code tokens", () => {
     const p = new URLSearchParams(
       "quantity=4&sort=bestseat&accessible=true&offers=2225,99&access_code=2225%3AFALCONSU14",
@@ -34,6 +57,93 @@ describe("parseTicketingSearchParams", () => {
   });
 });
 
+describe("listingAccessCodeTokensForUrl", () => {
+  it("writes live tokens after the shopper unlocks an offer", () => {
+    expect(
+      listingAccessCodeTokensForUrl(["2225:FALCONSU14"], {
+        preserveUrl: false,
+        bootTokens: [],
+      }),
+    ).toEqual(["2225:FALCONSU14"]);
+  });
+
+  it("keeps boot tokens on the first preserve-url pass", () => {
+    expect(
+      listingAccessCodeTokensForUrl([], {
+        preserveUrl: true,
+        bootTokens: ["2225:FALCONSU14"],
+      }),
+    ).toEqual(["2225:FALCONSU14"]);
+  });
+
+  it("serializes every stored access token into the query string", () => {
+    const href = ticketingSearchHref(
+      "/e/icedogs/abc/tickets",
+      {
+        quantity: 0,
+        accessible: false,
+        sort: "price",
+        offerIds: [],
+        accessCodes: [],
+      },
+      ["2225:FALCONSU14", "3333:CANUCKS7"],
+    );
+    expect(href).toContain("access_code=2225%3AFALCONSU14%2C3333%3ACANUCKS7");
+  });
+});
+
+describe("listingOfferIdsForUrl", () => {
+  it("writes resolved ids when a ticket type is selected", () => {
+    expect(
+      listingOfferIdsForUrl(["Standard"], [2225], {
+        preserveUrl: false,
+        bootOfferIds: [],
+      }),
+    ).toEqual([2225]);
+  });
+
+  it("writes every picked ticket type id, including before unlock", () => {
+    expect(
+      listingOfferIdsForUrl(
+        ["Standard", "St. Catharines Jr. Falcons U14 AA"],
+        [111, 2225],
+        { preserveUrl: false, bootOfferIds: [] },
+      ),
+    ).toEqual([111, 2225]);
+    const href = ticketingSearchHref(
+      "/e/icedogs/abc/tickets",
+      {
+        quantity: 2,
+        accessible: false,
+        sort: "price",
+        offerIds: [111, 2225],
+        accessCodes: [],
+        defaultQuantity: 2,
+      },
+      [],
+    );
+    expect(href).toContain("offers=111%2C2225");
+  });
+
+  it("clears offer ids when the shopper clears chips after bootstrap", () => {
+    expect(
+      listingOfferIdsForUrl([], [], {
+        preserveUrl: false,
+        bootOfferIds: [2225],
+      }),
+    ).toEqual([]);
+  });
+
+  it("keeps boot offer ids on the first preserve-url pass before chips hydrate", () => {
+    expect(
+      listingOfferIdsForUrl([], [], {
+        preserveUrl: true,
+        bootOfferIds: [2225, 99],
+      }),
+    ).toEqual([2225, 99]);
+  });
+});
+
 describe("ticketingSearchHref", () => {
   it("writes only shopper choices into the query string", () => {
     const href = ticketingSearchHref(
@@ -51,6 +161,23 @@ describe("ticketingSearchHref", () => {
     expect(href).toContain("quantity=4");
     expect(href).toContain("offers=2225");
     expect(href).toContain("access_code=2225%3AFALCONSU14");
+  });
+
+  it("appends access_code when the shopper unlocks an offer but keeps the same chip selected", () => {
+    const href = ticketingSearchHref(
+      "/e/icedogs/abc/tickets",
+      {
+        quantity: 2,
+        accessible: false,
+        sort: "price",
+        offerIds: ["2225"],
+        accessCodes: [],
+        defaultQuantity: 2,
+      },
+      ["2225:FALCONSU14", "3333:PARTNER"],
+    );
+    expect(href).toContain("offers=2225");
+    expect(href).toContain("access_code=2225%3AFALCONSU14%2C3333%3APARTNER");
   });
 
   it("omits default quantity and default sort from the URL", () => {

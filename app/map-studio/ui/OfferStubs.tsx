@@ -26,7 +26,7 @@ const CHIP = "glass glass-float relative flex h-8 shrink-0 snap-start cursor-poi
 const IDLE = "[--glass-fill-float:rgb(28_28_32/0.58)] [:root[data-nt=light]_&]:[--glass-fill-float:rgb(255_255_255/0.62)]"; /* dark: a dark frost, so white words read over the white ice as well as the dark floor */
 const ON = "[--glass-fill-float:rgb(72_72_80/0.72)] [:root[data-nt=light]_&]:[--glass-fill-float:color-mix(in_oklab,var(--h-foreground)_12%,rgb(255_255_255/0.6))] before:border-[color-mix(in_oklab,var(--h-foreground)_45%,transparent)]";
 
-export function OfferStubs({ offers, selected, onToggle, onAskCode }: { offers: OfferInfo[]; total?: number; /** the ticket type picked (one at a time; none is all) */ selected: string[]; onToggle: (name: string) => void; /** open the page's unlock dialog (chip or locked seat on the map) */ onAskCode?: () => void }) {
+export function OfferStubs({ offers, selected, onToggle, onAskCode }: { offers: OfferInfo[]; total?: number; /** ticket types picked in the row (several at once; none is all) */ selected: string[]; onToggle: (name: string) => void; /** open the page's unlock dialog (chip or locked seat on the map) */ onAskCode?: () => void }) {
   const anyLocked = offers.some((o) => o.locked);
   /* 2026-11-29 the edge fade is put on each chip that reaches into the last 28px of the row, not on the row: a mask on the row makes it the chips' backdrop,
      and their frosted glass then has nothing behind it to blur (they went flat). A chip's own mask leaves its blur of the map intact. */

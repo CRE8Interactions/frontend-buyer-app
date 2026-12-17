@@ -63,6 +63,27 @@ export function offerIdFromAccessToken(token: string): string {
   return split >= 0 ? token.slice(0, split).trim() : "";
 }
 
+/** Access-code tokens written to `?access_code=` after unlock and deep-link bootstrap. */
+export function listingAccessCodeTokensForUrl(
+  liveTokens: string[],
+  options: { preserveUrl: boolean; bootTokens: string[] },
+): string[] {
+  if (liveTokens.length > 0) return liveTokens;
+  if (options.preserveUrl) return options.bootTokens;
+  return [];
+}
+
+/** Offer ids written to `?offers=` from chip selection and deep-link bootstrap. */
+export function listingOfferIdsForUrl(
+  selectedOfferNames: string[],
+  resolvedOfferIds: Array<string | number>,
+  options: { preserveUrl: boolean; bootOfferIds: Array<string | number> },
+): Array<string | number> {
+  if (selectedOfferNames.length > 0) return resolvedOfferIds;
+  if (options.preserveUrl) return options.bootOfferIds;
+  return [];
+}
+
 export function listingFiltersFromSearch(search: URLSearchParams): TicketingFilters {
   const parsed = parseTicketingSearchParams(search);
   return {
@@ -72,6 +93,20 @@ export function listingFiltersFromSearch(search: URLSearchParams): TicketingFilt
     offerIds: parsed.offerIds,
     accessCodes: accessCodesFromTokens(parsed.accessCodeTokens),
   };
+}
+
+export type ListingUiSort = "match" | "low" | "high" | "close";
+
+export function listingSortFromTicketingUrl(
+  sort: TicketingSort | undefined,
+): ListingUiSort {
+  if (sort === "bestseat") return "match";
+  if (sort === "price") return "low";
+  return "match";
+}
+
+export function ticketingSortFromListingUi(sort: ListingUiSort): TicketingSort {
+  return sort === "match" || sort === "close" ? "bestseat" : "price";
 }
 
 export function hasListingQueryFilters(search: URLSearchParams) {

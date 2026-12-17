@@ -38,6 +38,7 @@ import {
 import { createSeatLookupTables, createSectionLookupTable, type SeatmapBackground, type SeatmapMapping } from "@/lib/seatmapLookups";
 import {
   clampQuantity,
+  DEFAULT_SEATED_TICKET_LIMIT,
   limitsFromTicketGroup,
   partyQuantityChoices,
   quantityIsAllowed,
@@ -136,14 +137,18 @@ export function hydrateTicketingFromSearch(search: URLSearchParams) {
 
 export function offerNamesForIds(ids: Array<string | number>) {
   if (!cache || !ids.length) return [];
-  const want = new Set(ids.map(String));
-  const names = new Set<string>();
+  const nameById = new Map<string, string>();
   for (const g of cache.groups) {
     const id = g.offer?.id;
     const name = g.offer?.name?.trim();
-    if (id != null && name && want.has(String(id))) names.add(name);
+    if (id != null && name) nameById.set(String(id), name);
   }
-  return [...names];
+  const names: string[] = [];
+  for (const id of ids) {
+    const name = nameById.get(String(id));
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
 }
 
 /** Offer names from `?offers=` ids, or from `?access_code=` tokens (`offerId:code`) when no offer id is in the URL. */
@@ -469,14 +474,18 @@ export function listingStepperLimits(
   together: number,
   globalMax?: number | null,
 ): QuantityLimits {
+  const eventCap = eventQuantityCap(
+    normalizeGlobalTicketLimit(globalMax) ?? DEFAULT_SEATED_TICKET_LIMIT,
+  );
   const g = l.ga ? null : activeLookup()[l.ids[0]];
   if (!g) {
-    const m = Math.max(1, Math.floor(together));
-    return { min: 1, max: m, step: 1, valid: m >= 1 };
+    const rowCap = Math.max(1, Math.floor(together));
+    const max = Math.min(rowCap, eventCap);
+    return { min: 1, max, step: 1, valid: max >= 1 };
   }
-  const limits = limitsFromTicketGroup(g as TicketGroup, globalMax);
+  const limits = limitsFromTicketGroup(g as TicketGroup, eventCap);
   const cap = Math.max(0, Math.floor(together));
-  let max = Math.min(limits.max, cap);
+  let max = Math.min(limits.max, eventCap, cap);
   max = Math.floor(max / limits.step) * limits.step;
   const valid = limits.valid && limits.min <= max;
   return { min: limits.min, max, step: limits.step, valid };
@@ -1047,12 +1056,26 @@ function worstCase(list: TicketGroup[]): TicketGroup[] {
 export function lockedIn(sectionId: string, names: string[]): boolean {
   return !!cache?.groups.some((g) => String(g.sectionId) === sectionId && isLocked(g) && names.includes(g.offer?.name?.trim() ?? ""));
 }
+/** Keep chip picks when a code unlocks; add newly opened ticket types without dropping the rest. */
+export function mergeOfferSelection(selected: string[], opened: string[]) {
+  const next = [...selected];
+  for (const name of opened) {
+    const trimmed = name?.trim();
+    if (trimmed && !next.includes(trimmed)) next.push(trimmed);
+  }
+  if (next.length) return next;
+  return opened.map((n) => n?.trim()).filter((n): n is string => Boolean(n));
+}
+
 export function offerIdsForNames(names: string[]) {
-  if (!cache) return [];
+  if (!cache || !names.length) return [];
   return names
-    .map((name) =>
-      cache!.groups.find((g) => g.offer?.name?.trim() === name)?.offer?.id,
-    )
+    .map((name) => {
+      const group = cache!.groups.find(
+        (g) => g.offer?.name?.trim() === name && g.offer?.id != null,
+      );
+      return group?.offer?.id;
+    })
     .filter((x): x is string | number => x != null);
 }
 
@@ -1223,6 +1246,19 @@ export async function unlockCode(raw: string, opts?: { deferMapApply?: boolean }
     ),
   ];
   return [...opened, ...gaOpened.filter((n) => !opened.includes(n))];
+}
+
+/** Unlock every distinct code (URL deep link or repeated prompts) and paint the map once. */
+export async function unlockAccessCodes(codes: string[]): Promise<string[]> {
+  const unique = [...new Set(codes.map((c) => c.trim()).filter(Boolean))];
+  if (!unique.length || !cache) return [];
+  const opened: string[] = [];
+  for (const code of unique) {
+    const names = await unlockCode(code, { deferMapApply: true });
+    opened.push(...names);
+  }
+  applyInventoryToMap();
+  return [...new Set(opened)];
 }
 
 /* ---- General admission (2026-11-28) ----

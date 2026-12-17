@@ -7,6 +7,7 @@ import type { Team } from "@/app/[slug]/teams";
 import { getResaleTickets, getTicketGroups } from "@/lib/api";
 import { isEventSoldOut, isNotYetOnSale, onSaleBadgeLabel } from "@/lib/eventSoldOut";
 import { groupsToGaTiers, normalizeGlobalTicketLimit, parseTicketGroupInventory } from "@/lib/offerCatalog";
+import { DEFAULT_SEATED_TICKET_LIMIT } from "@/lib/ticketQuantityLimits";
 import { withResaleInventory } from "@/lib/resaleInventory";
 import type { GaTier } from "@/app/map-studio/ui/GaStudio";
 
@@ -165,7 +166,12 @@ export async function loadEvent(slug: string, code: string, access: string): Pro
     venue: { name: venueName, slug: ev.venue?.slug || venueName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), address: [street, city, [state, a?.zipcode].filter(Boolean).join(" ")].filter(Boolean).join(", "), line: [venueName, [city, state].filter(Boolean).join(", ")].filter(Boolean).join(", "), maps: `${venueName} ${street} ${city} ${state}`.trim(), photo: photo || undefined, capacity: ev.venue?.capacity },
     org: { name: orgName, logo: imageUrl(ev.organization?.branding?.logo ?? ev.organization?.image, "/blocktickets-logo.svg"), color: orgColor, slug: ev.organization?.slug || undefined },
     prices, lockedOffers: catalogOffers.filter((o) => o.isLocked).length,
-    fees: ev.includeFees !== false, limit: ev.ticketLimit && ev.globalTicketLimit ? ev.globalTicketLimit : 8, age, soldOut, scheduled: scheduled || undefined, scheduledAt,
+    fees: ev.includeFees !== false,
+    limit:
+      ev.ticketLimit && ev.globalTicketLimit
+        ? ev.globalTicketLimit
+        : DEFAULT_SEATED_TICKET_LIMIT,
+    age, soldOut, scheduled: scheduled || undefined, scheduledAt,
     summary: ev.summary?.trim() || undefined,
     gaOnly: !!ev.seatmap?.ga_only,
     gaTiers,
