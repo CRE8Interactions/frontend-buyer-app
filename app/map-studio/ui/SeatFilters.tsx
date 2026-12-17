@@ -113,7 +113,7 @@ export function FilterPanel({ p, close, focus = "all", inline }: { p: FilterRail
         <div className="flex items-center justify-between gap-3">
           <span className="grid gap-0.5 leading-tight">
             <b className="text-base font-semibold">Tickets</b>
-            <small className="text-[14px] font-medium text-h-foreground/70 tabular-nums">{p.anyQty ? (p.anyFrom != null ? `As many in a row as you like · from ${dollars(p.anyFrom)}` : "As many in a row as you like") : (() => { const o = p.partyOptions.find((x) => x.n === p.party); return o?.from != null ? `Side by side · from ${dollars(o.from)}` : "None side by side"; })()}</small>
+            <small className="text-[14px] font-medium text-h-foreground/70 tabular-nums">{p.anyQty ? (p.anyFrom != null ? `As many in a row as you like · from ${dollars(p.anyFrom)}` : "As many in a row as you like") : (() => { const o = p.partyOptions.find((x) => x.n === p.party); return o?.from != null ? `Side by side · from ${dollars(o.from)}` : (o?.block ?? "None side by side"); })()}</small>
           </span>
           {/* one counter: below 1 is "Any" (as many seats in a row as you like); + from Any goes to 1 */}
           {/* the library stepper; 0 is "Any" (as many seats in a row as you like), + from Any goes to 1 */}
@@ -159,7 +159,7 @@ export type FilterRailProps = {
   /** Any number of tickets: rows with open seats, and as many seats of one row as the buyer likes, together or not */
   anyQty?: boolean; setAnyQty?: (v: boolean) => void; anyFrom?: number | null;
   /** for each party size: the cheapest seat price that fits it together (null when no row holds that many) and how many places there are */
-  partyOptions: { n: number; from: number | null; count: number }[];
+  partyOptions: { n: number; from: number | null; count: number; block?: string | null }[];
   /** how many places the filters leave right now */
   count: number;
   /** every price on offer, for the histogram over the slider */
@@ -228,31 +228,24 @@ export function FilterRail(p: FilterRailProps) {
             const chip = <Button variant="ghost" size="md" className={CHIP_BTN} disabled={!p.ready} aria-label={p.anyQty ? "Tickets: any number. Change" : `Tickets: ${p.party}. Change`}>
               <Ticket weight="bold" className="size-4" aria-hidden />{p.anyQty ? "Any tickets" : p.party === 1 ? "1 ticket" : `${p.party} tickets`}
             </Button>;
-            /* a phone: the filter page in the drawer; wider screens: a short list to pick from (the library dropdown), each count with its "from" price; picking one closes it */
+            /* a phone: the filter page in the drawer; wider screens: a short list to pick from (the library dropdown); picking one closes it */
             if (p.onOpen) return <span onClick={() => p.onOpen?.("tickets")} className="contents">{chip}</span>;
-            const top = p.maxSeats; // the event's limit from admin
             return (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>{chip}</DropdownMenuTrigger>
                 <DropdownMenuContent align="start" sideOffset={10} className="min-w-[260px]">
                   <DropdownMenuRadioGroup value={p.anyQty ? "any" : String(p.party)} onValueChange={(v) => { if (v === "any") p.setAnyQty?.(true); else { if (p.anyQty) p.setAnyQty?.(false); p.setParty(Number(v)); } }}>
-                    {Array.from({ length: top }, (_, k) => k + 1).map((n) => {
-                      const o = p.partyOptions.find((x) => x.n === n);
-                      return (
-                        <DropdownMenuRadioItem key={n} value={String(n)} disabled={o?.from == null}>
+                    {p.partyOptions.map((o) => (
+                        <DropdownMenuRadioItem key={o.n} value={String(o.n)}>
                           <span className="flex flex-1 items-center justify-between gap-6">
-                            <span className="text-[15px] font-medium">{n === 1 ? "1 ticket" : `${n} tickets`}</span>
-                            <span className="text-[14px] font-medium tabular-nums text-h-foreground/70">{o?.from != null ? `from ${dollars(o.from)}` : "None together"}</span>
+                            <span className="text-[15px] font-medium">{o.n === 1 ? "1 ticket" : `${o.n} tickets`}</span>
+                            {o.from == null && o.block ? <span className="text-[14px] font-medium text-h-foreground/70">{o.block}</span> : null}
                           </span>
                         </DropdownMenuRadioItem>
-                      );
-                    })}
+                      ))}
                     {p.setAnyQty ? (
                       <DropdownMenuRadioItem value="any">
-                        <span className="flex flex-1 items-center justify-between gap-6">
-                          <span className="text-[15px] font-medium">Any number</span>
-                          <span className="text-[14px] font-medium tabular-nums text-h-foreground/70">{p.anyFrom != null ? `from ${dollars(p.anyFrom)}` : ""}</span>
-                        </span>
+                        <span className="text-[15px] font-medium">Any number</span>
                       </DropdownMenuRadioItem>
                     ) : null}
                   </DropdownMenuRadioGroup>

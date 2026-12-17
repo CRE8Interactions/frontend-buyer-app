@@ -4,9 +4,10 @@ import { formatEventWhen, formatOnSaleBadge, imageUrl, type ApiImage } from "@/l
 import { sides } from "@/app/[slug]/live-team";
 import { venuePhoto } from "@/lib/venue-photos";
 import type { Team } from "@/app/[slug]/teams";
-import { getTicketGroups } from "@/lib/api";
+import { getResaleTickets, getTicketGroups } from "@/lib/api";
 import { isEventSoldOut, isNotYetOnSale, onSaleBadgeLabel } from "@/lib/eventSoldOut";
 import { groupsToGaTiers, normalizeGlobalTicketLimit, parseTicketGroupInventory } from "@/lib/offerCatalog";
+import { withResaleInventory } from "@/lib/resaleInventory";
 import type { GaTier } from "@/app/map-studio/ui/GaStudio";
 
 /* The ticket page is filled on the server, so the page is in the first HTML and there is nothing to wait behind: no loader, no spinner.
@@ -73,7 +74,7 @@ const titleCase = (s?: string | null) => (s || "").split(" ").filter(Boolean).ma
 const VERB: Record<string, string> = { Hockey: "Puck drop", Basketball: "Tip-off", Football: "Kickoff", Soccer: "Kickoff", Baseball: "First pitch", MMA: "First bout", Volleyball: "First serve", Comedy: "Showtime", Music: "Showtime" };
 
 export async function loadEvent(slug: string, code: string, access: string): Promise<EventInfo | null> {
-  const res = await get<{ event?: ApiEvent; status?: number }>(`/events/${encodeURIComponent(slug)}/${encodeURIComponent(code)}?code=${encodeURIComponent(access || "0")}`);
+  const res = await get<{ event?: ApiEvent; status?: number }>(`/events/${encodeURIComponent(slug)}/${encodeURIComponent(code)}/?code=${encodeURIComponent(access || "0")}`);
   const ev = res?.event;
   if (!ev || res?.status === 404) return null;
 
@@ -115,12 +116,18 @@ export async function loadEvent(slug: string, code: string, access: string): Pro
         quantity: 0,
         offerIds: [],
         priceRange: [0, 500],
-        accessCodes: [],
+        accessCodes: access && access !== "0" ? [access] : [],
         accessible: false,
         sort: "price",
         returnLocked: true,
       });
-      const inv = parseTicketGroupInventory(gr?.data);
+      let inv = parseTicketGroupInventory(gr?.data);
+      inv = {
+        ...inv,
+        groups: await withResaleInventory(ev, inv.groups, (id) =>
+          getResaleTickets(id),
+        ),
+      };
       if (inv.scheduled) {
         scheduled = true;
         if (inv.scheduledTime) scheduledAt = formatOnSaleBadge(inv.scheduledTime, tz) || scheduledAt;

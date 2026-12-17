@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import TeamShell from "@/app/[slug]/shell";
 import { loadEvent, teamOf } from "@/app/e/[slug]/[shortcode]/tickets/event";
 import { EV_CSS } from "../../ui/styles";
-import { seasonPrefetchScript } from "../../ui/seasonPrefetch";
+import SeasonPrefetchBootstrap from "../../ui/SeasonPrefetchBootstrap";
 import EventStudio from "../../ui/EventStudio";
 import localEvent from "../../local-event.json";
 import type { EventInfo } from "@/app/e/[slug]/[shortcode]/tickets/event";
@@ -35,7 +35,7 @@ export default async function MapStudioPage({ params, searchParams }: { params: 
       <style dangerouslySetInnerHTML={{ __html: 'body:has(section[aria-label="Choose your seats"]) :is(header.un, header.n-nav, .n-scrim){display:none!important}' }} />
       {/* 2026-11-29 the seat map, the event and its ticket list start downloading as soon as this part of the page arrives, not once the page's scripts have started
          (that wait was most of the delay before the ticket count dialog showed its prices). Left out with no API set (the saved sample game) and for the demo map. */}
-      {!local && !demoVenue ? <script dangerouslySetInnerHTML={{ __html: seasonPrefetchScript(info.slug, info.code) }} /> : null}
+      {!local && !demoVenue ? <SeasonPrefetchBootstrap slug={info.slug} code={info.code} /> : null}
       <EventStudio info={info} team={team} playerVenue={playerVenue} demoVenue={demoVenue} />
     </TeamShell>
   );

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import TeamShell from "@/app/[slug]/shell";
 import { EV_CSS } from "@/app/map-studio/ui/styles";
-import { seasonPrefetchScript } from "@/app/map-studio/ui/seasonPrefetch";
+import SeasonPrefetchBootstrap from "@/app/map-studio/ui/SeasonPrefetchBootstrap";
 import EventStudio from "@/app/map-studio/ui/EventStudio";
 import GaStudio, { type GaTier } from "@/app/map-studio/ui/GaStudio";
 import { loadEvent, teamOf } from "./event";
@@ -54,8 +54,7 @@ export default async function EventTicketsPage({ params, searchParams }: { param
       <style dangerouslySetInnerHTML={{ __html: EV_CSS }} />
       {/* the seat screen covers the whole page: the site's top nav underneath never shows, from the first paint */}
       <style dangerouslySetInnerHTML={{ __html: 'body:has(section[aria-label="Choose your seats"]) :is(header.un, header.n-nav, .n-scrim){display:none!important}' }} />
-      {/* the seat map, the event and its ticket list start downloading as soon as this part of the page arrives */}
-      <script dangerouslySetInnerHTML={{ __html: seasonPrefetchScript(info.slug, info.code) }} />
+      <SeasonPrefetchBootstrap slug={info.slug} code={info.code} />
       <EventStudio info={info} team={team} playerVenue={playerVenue} />
     </TeamShell>
   );

@@ -2,12 +2,15 @@
 
 import { priceIncludes } from "@/lib/priceNote";
 import { secCell, secName } from "@/lib/secName";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import FloatingCard from "./FloatingCard";
 import { motion, useReducedMotion, type Variants } from "framer-motion";
-import { Check, Info, Lock, X } from "@phosphor-icons/react";
+import { offerTitle } from "@/app/map-studio/ui/SeasonSeatmap";
+import { Check, Info, Lock, LockSimpleOpen, X } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
+import { FieldError } from "@/components/ui/field-error";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { NumberStepper, NumberStepperDecrementButton, NumberStepperGroup, NumberStepperIncrementButton, NumberStepperValue } from "@/components/ui/number-stepper";
 import { formatOfferListPrice } from "@/lib/helpers";
@@ -24,7 +27,8 @@ type Props = {
   target: SeatmapTooltipTarget;
   onClose: () => void;
   onPick?: (seatId: string) => void;
-  onUnlock?: (offer: TicketGroup["offer"]) => void;
+  onUnlock?: (offer: TicketGroup["offer"], code?: string) => void | Promise<string[]>;
+  onUnlockApplied?: (names: string[]) => void;
   /** the card as frosted glass (the site's glass recipe) instead of the opaque overlay */
   glass?: boolean;
   /** the pictures of a section, drawn at the top of a card a click opened (the page supplies them: the venue's view from the seats and the section's place on the map) */
@@ -84,21 +88,119 @@ function Pass({ cells, chips }: { cells: { label: string; value: string }[]; chi
   );
 }
 
-/* the player's locked offer: a lock in a quiet round chip, the title, one line of why, the code field and the button */
-function LockedOffer({ offerName, onUnlock }: { offerName?: string; onUnlock: () => void }) {
+const SEAT_UNLOCK_GREEN = {
+  "--h-success": "#97DD62",
+  "--h-success-foreground": "var(--navy, #051b35)",
+  "--h-success-soft": "color-mix(in oklab, #97DD62 14%, transparent)",
+  "--h-success-soft-foreground": "color-mix(in oklab, #97DD62 80%, var(--h-foreground) 30%)",
+} as React.CSSProperties;
+
+/* the player's locked offer: matches the Unlock dialog — checking, wrong, then success with valid input and Unlocked button */
+function LockedOffer({ offerName, onUnlock, onApplied }: { offerName?: string; onUnlock: (code: string) => Promise<string[]>; onApplied?: (names: string[]) => void }) {
+  const still = useReducedMotion() ?? false;
   const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState(false);
+  const [opened, setOpened] = useState<string[] | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const pendingOpened = useRef<string[] | null>(null);
+  const finishOnce = useRef(false);
+  const focusCode = () => window.setTimeout(() => field.current?.focus({ preventScroll: true }), 0);
+  useLayoutEffect(() => {
+    if (opened) return;
+    focusCode();
+  }, [opened]);
+  const finishUnlock = useCallback(() => {
+    const names = pendingOpened.current;
+    if (!names || finishOnce.current) return;
+    finishOnce.current = true;
+    pendingOpened.current = null;
+    onApplied?.(names);
+    setOpened(null);
+    setCode("");
+    setWrong(false);
+    setBusy(false);
+  }, [onApplied]);
+  useEffect(() => {
+    if (!opened?.length || !pendingOpened.current) return;
+    const delay = still ? 0 : 280;
+    const id = window.setTimeout(finishUnlock, delay);
+    return () => window.clearTimeout(id);
+  }, [opened, still, finishUnlock]);
+  const submit = async () => {
+    if (busy) return;
+    if (opened && pendingOpened.current) { finishUnlock(); return; }
+    const raw = code.trim();
+    if (!raw) { field.current?.focus(); return; }
+    setBusy(true);
+    setWrong(false);
+    finishOnce.current = false;
+    const names = await onUnlock(raw).catch(() => [] as string[]);
+    setBusy(false);
+    if (names.length) {
+      try { navigator.vibrate?.(14); } catch { /* no vibrator */ }
+      pendingOpened.current = names;
+      setOpened(names);
+    } else {
+      try { navigator.vibrate?.(30); } catch { /* no vibrator */ }
+      setWrong(true);
+      field.current?.select();
+    }
+  };
+  const success = !!opened;
+  const state = success ? "open" : wrong ? "wrong" : "shut";
+  const pop = still ? { duration: 0 } : { type: "spring" as const, stiffness: 520, damping: 26 };
   return (
-    <form className="grid justify-items-center gap-3 px-2 pb-1 pt-3 text-center" onSubmit={(e) => { e.preventDefault(); onUnlock(); }}>
-      <span className="grid size-10 place-items-center rounded-[14px] bg-h-default"><Lock weight="bold" className="size-5" aria-hidden /></span>
+    <form
+      className="grid w-full justify-items-stretch gap-1.5 px-2 pb-1 pt-3 text-center"
+      style={SEAT_UNLOCK_GREEN}
+      onSubmit={(e) => { e.preventDefault(); void submit(); }}
+    >
+      <motion.span
+        key={state}
+        className="mx-auto grid size-10 place-items-center rounded-[14px] bg-h-default"
+        initial={still ? false : { scale: 0.6, rotate: success ? -14 : 0 }}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={pop}
+      >
+        {success ? <LockSimpleOpen weight="bold" className="size-5" aria-hidden /> : <Lock weight="bold" className="size-5" aria-hidden />}
+      </motion.span>
       <div className="grid gap-1">
-        <b className="text-base font-medium leading-5">Locked offer</b>
-        <p className="text-sm leading-5 text-h-foreground/75 text-pretty">{offerName ? <>Enter an access code for <span className="font-medium text-h-foreground">{offerName}</span> to reveal purchasing options.</> : "Enter an access code to reveal purchasing options."}</p>
+        <b className="text-base font-medium leading-5">{success ? "Unlocked" : "Locked offer"}</b>
+        <p className="text-sm leading-5 text-h-foreground/75 text-pretty">
+          {success && opened?.[0]
+            ? <>{offerTitle(opened[0])} is open now.</>
+            : offerName
+              ? <>Enter an access code for <span className="font-medium text-h-foreground">{offerName}</span> to reveal purchasing options.</>
+              : "Enter an access code to reveal purchasing options."}
+        </p>
       </div>
-      <input
-        value={code} onChange={(e) => setCode(e.target.value)} placeholder="Add access code" aria-label="Access code" autoComplete="off" autoCapitalize="none" spellCheck={false}
-        className="h-10 w-full rounded-[14px] bg-h-default px-3.5 text-base outline-none placeholder:text-h-foreground/50 focus-visible:ring-2 focus-visible:ring-h-focus md:text-sm"
+      <Input
+        ref={field}
+        size="lg"
+        fullWidth
+        value={code}
+        disabled={success}
+        onChange={(e) => { setCode(e.target.value.toUpperCase()); if (wrong) setWrong(false); }}
+        isInvalid={wrong}
+        isLoading={busy}
+        isValid={success}
+        clearable={!busy && !success}
+        onClear={() => { setWrong(false); focusCode(); }}
+        aria-describedby="seat-offer-code-error"
+        placeholder="Add access code"
+        aria-label="Access code"
+        autoComplete="one-time-code"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="go"
+        className="font-medium tracking-[0.06em] placeholder:tracking-normal"
       />
-      <Button type="submit" className="w-full">Unlock</Button>
+      <FieldError id="seat-offer-code-error" isVisible={wrong} className="text-left">That code didn&apos;t open anything. Check it and try again.</FieldError>
+      <Button type="submit" size="lg" className="mt-1.5 w-full" disabled={busy}>
+        {busy ? "Checking…" : success ? <><LockSimpleOpen weight="bold" aria-hidden />Unlocked</> : "Unlock"}
+      </Button>
     </form>
   );
 }
@@ -183,7 +285,7 @@ function HoverCard({ style, children, wide }: { style: React.CSSProperties; chil
 /* the card goes by the pointer on whichever side has the most room and is always fully on screen (see FloatingCard) */
 const Floating = FloatingCard;
 
-export default function SeatmapTooltip({ target, onClose, onPick, onUnlock, glass, pictures, hoverGroup, viewSrc }: Props) {
+export default function SeatmapTooltip({ target, onClose, onPick, onUnlock, onUnlockApplied, glass, pictures, hoverGroup, viewSrc }: Props) {
   const CARD = glass ? "w-[264px] rounded-[22px] glass glass-panel p-3.5 text-h-foreground" : CARD_OPAQUE;
   const data = useSeatmapStore((s) => s.data);
   const seatLookupTable = useSeatmapStore((s) => s.seatLookupTable);
@@ -294,7 +396,14 @@ export default function SeatmapTooltip({ target, onClose, onPick, onUnlock, glas
         {locked ? (
           glass ? (
             target.pinned ? (
-              <LockedOffer offerName={primary?.offer?.name} onUnlock={() => { onUnlock?.(primary?.offer); onClose(); }} />
+              <LockedOffer
+                offerName={primary?.offer?.name}
+                onUnlock={async (c) => {
+                  const names = await onUnlock?.(primary?.offer, c);
+                  return names ?? [];
+                }}
+                onApplied={onUnlockApplied}
+              />
             ) : (
               <LockedPreview offerName={primary?.offer?.name} />
             )
@@ -303,7 +412,7 @@ export default function SeatmapTooltip({ target, onClose, onPick, onUnlock, glas
               <p className="mt-3 text-sm">
                 Needs an access code for <b className="font-semibold text-h-foreground">{primary?.offer?.name}</b>.
               </p>
-              <Button className="mt-3 w-full" onClick={() => { onUnlock?.(primary?.offer); onClose(); }}>Unlock offer</Button>
+              <Button className="mt-3 w-full" onClick={() => { onClose(); onUnlock?.(primary?.offer); }}>Enter access code</Button>
             </>
           )
         ) : seatOffers.length > 1 && glass && !target.pinned ? (

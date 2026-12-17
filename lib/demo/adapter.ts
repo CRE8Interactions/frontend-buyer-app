@@ -82,7 +82,7 @@ const routes: Route[] = [
   { methods: ["get"], match: endsWith("/events/on-sale"), handle: async () => ({ data: demoBrowseList(Object.fromEntries(await Promise.all(SNAPSHOTS.map(async (c) => [c, await snap(`event-${c}.json`)]))) as never) }) },
   {
     methods: ["get"],
-    match: (p) => /\/organizations\/storefront\/[^/]+(\?|$)/.test(p),
+    match: (p) => /\/organizations\/storefront\/[^/]+\/?(\?|$)/.test(p),
     handle: async (p) => {
       const slug = decodeURIComponent(p.split("?")[0].split("/").filter(Boolean).pop() ?? "");
       const bases = Object.fromEntries(await Promise.all(SNAPSHOTS.map(async (c) => [c, await snap(`event-${c}.json`)])));
@@ -130,7 +130,7 @@ const routes: Route[] = [
   {
     methods: ["get"],
     match: (p) =>
-      /\/events\/[^/?]+\/[^/?]+(\?|$)/.test(p) &&
+      /\/events\/[^/?]+\/[^/?]+\/?(\?|$)/.test(p) &&
       !/\/events\/(seatmap|on-sale|search|offers|my)/.test(p),
     handle: async (p) => {
       const base = await snap(`event-${mapCode(lastSeg(p))}.json`);
@@ -155,7 +155,7 @@ const routes: Route[] = [
   // ---- Cart / checkout stubs ----
   { methods: ["post"], match: endsWith("/events/place-ga-tickets-into-cart"), handle: () => ({ data: demoCart() }) },
   { methods: ["post"], match: endsWith("/events/place-tickets-into-cart"), handle: () => ({ data: demoCart() }) },
-  { methods: ["post"], match: endsWith("/tickets/checkAccessCode"), handle: () => ({ data: true }) },
+  { methods: ["post"], match: endsWith("/tickets/checkAccessCode/"), handle: () => ({ data: true }) },
 
   // ---- Login (any code works) ----
   { methods: ["post"], match: endsWith("/registration/validate-email"), handle: () => ({ data: { verdict: "Valid" } }) },

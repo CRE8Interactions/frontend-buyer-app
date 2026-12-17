@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { secPair } from "@/lib/secName";
 import { AnimatePresence, motion, useReducedMotion, type MotionValue } from "framer-motion";
 import { ArrowLeft, ArrowRight, Check, CaretDown, CaretLeft, CaretUp, Clock, HandTap, Info, ListBullets, MapPin, Minus, Plus, Sparkle, SlidersHorizontal, Ticket, Wheelchair, X, MapTrifold } from "@phosphor-icons/react";
@@ -13,7 +14,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/compone
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PartyPrompt } from "./PartyPrompt";
-import { OfferStubs } from "./OfferStubs";
+import { OfferStubs, UnlockCodeDialog } from "./OfferStubs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Loader } from "@/components/ui/loader";
 import { Slider } from "@/components/ui/slider";
@@ -25,7 +26,19 @@ import { money } from "@/lib/money";
 import { NumberStepper, NumberStepperDecrementButton, NumberStepperGroup, NumberStepperIncrementButton, NumberStepperValue } from "@/components/ui/number-stepper";
 import { GamesList, type Game } from "./SeasonGames";
 import { EASE, Money } from "./SeasonMotion";
-import { togetherAt, seatNumberOf, gaAreaOf, gaListingOf, mapHasAccessible, maxRowCapacity, pickGa, reselect, rowIdOf, besidePick, chooseOffer, offerTitle, offersOf, unlockCode, bestStart, rowListingsFor, toggleInListing, lockedIn, accessibleSectionIds, applyAvailability, groupSeats, hasAccessible, listingsFor, longestRun, pickListing, pickTogether, seatKinds, slideMax, splitListingsFor, type Listing, type ListingSort, type PriceRange, type SeatFilter, type SeatKind, type SeatKindInfo } from "./SeasonSeatmap";
+import { togetherAt, seatNumberOf, gaAreaOf, gaListingOf, mapHasAccessible, maxRowCapacity, pickGa, reselect, rowIdOf, besidePick, chooseOffer, applyOfferOnMap, offerTitle, offersOf, offerIdsForNames, offerNamesForIds, offerNamesFromSearchParams, unlockCode, bestStart, rowListingsFor, toggleInListing, lockedIn, accessibleSectionIds, applyAvailability, groupSeats, hasAccessible, listingsFor, longestRun, pickListing, pickTogether, seatKinds, slideMax, splitListingsFor, getAccessCodeTokens, seatedPartySizeBlockReason, allowedPartySizes, clampListingDetailQty, type Listing, type ListingSort, type PriceRange, type SeatFilter, type SeatKind, type SeatKindInfo } from "./SeasonSeatmap";
+import {
+  accessCodesFromTokens,
+  hasListingQueryFilters,
+  listingFiltersFromSearch,
+  listingSearchMatchesFilters,
+  offerIdFromAccessToken,
+  parseTicketingSearchParams,
+  ticketingFiltersFetchKey,
+  ticketingSearchHref,
+  type TicketingFilters,
+} from "@/lib/ticketingQuery";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { appliedFilters, dollars, FilterPanel, FilterRail, KindPicker, type FilterFocus, type FilterRailProps } from "./SeatFilters";
 import { MapVenue, SectionLocator, apiPlanKey } from "./SectionLocator";
 import { ListingCard, ListingsPanel, MINI, Pictures, sectionPreviewSrc, PEEK, sheetCover, deckCover, useSafeBottom, secName, type Snap, type Deck } from "./SeatListings";
@@ -513,7 +526,7 @@ function useSiteDark() {
 /** the first seat screen of a page load is the page itself, not something opened from it */
 let sceneOpenedOnce = false;
 
-export default function SeasonScene({ team, games, n, phase, levels, maxSeats, origin, venueName, venueArt, venueSlug, onBack, onPay, mapSlot, findSeats, onParty, onRange, eventMode, startParty, playerVenue, playerApi, onPlayerFailed, ticketScheduled, ticketScheduledAt, ticketSoldOut }: {
+export default function SeasonScene({ team, games, n, phase, levels, maxSeats, origin, venueName, venueArt, venueSlug, onBack, onPay, mapSlot, findSeats, onParty, onRange, eventMode, startParty, playerVenue, playerApi, onPlayerFailed, ticketScheduled, ticketScheduledAt, ticketSoldOut, refreshInventory, eventRecord }: {
   /** the WebGL map player as the map, with the same listings as the SVG map (see PlayerSeatmap.tsx); the venue folder to show, or "default" */
   playerVenue?: string; /** no venue folder: the API's own map for the player to draw (see PlayerSeatmap) */ playerApi?: { map: unknown; art: string }; onPlayerFailed?: () => void;
   team: Team; games: Game[]; n: number; phase: "idle" | "loading" | "ready" | "error"; levels: { price: number; seats: number }[];
@@ -536,9 +549,32 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   ticketScheduled?: boolean;
   ticketScheduledAt?: string;
   ticketSoldOut?: boolean;
+  refreshInventory?: (filters: TicketingFilters) => Promise<void>;
+  eventRecord?: Record<string, unknown> | null;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const urlListing = useMemo(
+    () => listingFiltersFromSearch(searchParams),
+    [searchParams],
+  );
+  /** Listing URL / offer chips: read once from the address bar so router.replace does not retrigger fetches. */
+  const listingBoot = useRef({
+    offerIds: parseTicketingSearchParams(searchParams).offerIds,
+    sort: listingFiltersFromSearch(searchParams).sort,
+    preserveUrl: hasListingQueryFilters(searchParams),
+    offersApplied: false,
+  });
+  const lastInventoryFetchKey = useRef<string | null>(null);
   const still = useReducedMotion() ?? false;
-  const [party, setPartyRaw] = useState(startParty ?? 1);
+  const [party, setPartyRaw] = useState(() => {
+    if (urlListing.quantity > 0) return urlListing.quantity;
+    if (startParty != null) return startParty;
+    return eventMode ? Math.min(2, Math.max(1, maxSeats)) : 1;
+  });
+  /* until the first-ticket-count dialog is answered, listing inventory stays at quantity 0 so party options do not flip when the API refetch arrives */
+  const [qtyChosen, setQtyChosen] = useState(() => !eventMode || urlListing.quantity > 0);
   /* "Any" number of tickets: every row with open seats is a listing, and the buyer picks as many of its seats as they like, together or apart */
   const [anyQty, setAnyQtyRaw] = useState(false);
   useEffect(() => { onParty?.(party); }, [party, onParty]);
@@ -548,7 +584,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const [span, setSpan] = useState<[number, number] | null>(null);
   const [kinds, setKinds] = useState<SeatKind[]>([]);
   /* the wheelchair button is a shortcut for the accessible kind */
-  const [access, setAccess] = useState(false);
+  const [access, setAccess] = useState(() => urlListing.accessible);
   const kindsKey = kinds.join("|");
   /* two separate filters: the kind of seat (standard, resale, named offers) and wheelchair spaces */
   /* a code that opened more seats bumps this, so everything read from the seat tables (the filter's dependents: listings, counts, the map) is read again */
@@ -556,19 +592,181 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   /* the offer picked in the row over the map (null: all of them) */
   /* the ticket types picked in the offer row (several at once; none is all of them) */
   const [offerSel, setOfferSel] = useState<string[]>([]);
+  const [offersBootstrapped, setOffersBootstrapped] = useState(false);
+  const pendingQtyPrompt = useRef(false);
+  const pendingOpenQtyPrompt = useRef(false);
+  const inventoryFetchGen = useRef(0);
+  const [frozenQtyOptions, setFrozenQtyOptions] = useState<{ n: number; from: number | null; count: number; block?: string | null }[] | null>(null);
+  const urlAccessTokens = useMemo(() => parseTicketingSearchParams(searchParams).accessCodeTokens, [searchParams]);
+  const [urlUnlockPending, setUrlUnlockPending] = useState(() => urlAccessTokens.length > 0);
+  const urlUnlockStarted = useRef(false);
   /* the code prompt (OfferStubs.tsx): opened from its chip, or by tapping a seat that needs a code */
   const [askCode, setAskCode] = useState<"chip" | "seat" | null>(null);
+  const [inventoryReloading, setInventoryReloading] = useState(false);
+  const inventoryReloadEnd = useRef(0);
+  const inventoryReloadMin = useRef(0);
+  const inventoryReloadUserPulse = useRef(false);
+  const inventoryReloadFromOfferChip = useRef(false);
+  const inventoryReloadFromUnlock = useRef(false);
+  const mapAvailabilitySeeded = useRef(false);
+  const mapPaintedRef = useRef(false);
+  const offerSelKey = (names: string[]) => names.join("\0");
+  const pulseInventoryReload = () => {
+    if (!mapPaintedRef.current) return;
+    inventoryReloadMin.current = Date.now() + 200;
+    flushSync(() => setInventoryReloading(true));
+  };
+  const finishInventoryReload = () => {
+    const wait = Math.max(0, inventoryReloadMin.current - Date.now());
+    window.clearTimeout(inventoryReloadEnd.current);
+    inventoryReloadEnd.current = window.setTimeout(() => setInventoryReloading(false), wait + 140);
+  };
+  const dismissInventoryReload = () => {
+    inventoryReloadUserPulse.current = false;
+    inventoryReloadFromOfferChip.current = false;
+    window.clearTimeout(inventoryReloadEnd.current);
+    setInventoryReloading(false);
+  };
+  const completeInventoryReload = () => {
+    inventoryReloadUserPulse.current = false;
+    inventoryReloadFromOfferChip.current = false;
+    window.clearTimeout(inventoryReloadEnd.current);
+    setInventoryReloading(false);
+  };
+  const dismissSeatUnlockTip = useRef<(() => void) | null>(null);
+  const applyUnlockWithReload = (openedNames: string[]) => {
+    if (!openedNames.length || !openedNames[0]) return;
+    const offers = [openedNames[0]];
+    inventoryReloadFromUnlock.current = true;
+    pulseInventoryReloadFromUser();
+    if (inventoryReloadUserPulse.current) inventoryReloadMin.current = Date.now() + 420;
+    const nextFilter: SeatFilter = { kinds, accessible: access, offers };
+    const run = () => {
+      flushSync(() => {
+        applyOfferOnMap(offers, anyQty ? 1 : party, range, nextFilter);
+        setOfferSel(offers);
+        setOfferTick((t) => t + 1);
+      });
+      /* overlay dismiss waits on the availability effect so the map paints under the cover */
+    };
+    if (inventoryReloadUserPulse.current) {
+      requestAnimationFrame(() => { requestAnimationFrame(run); });
+    } else {
+      run();
+      inventoryReloadFromUnlock.current = false;
+      finishInventoryReload();
+    }
+  };
   const [gaChoice, setGaChoice] = useState<string | null>(null); // a standing area (section id) waiting for its ticket type to be chosen
   /* the filter page inside the drawer (a phone): which part it opened at; it closes when the drawer is lowered to rest */
   const [filterPage, setFilterPage] = useState<FilterFocus | null>(null);
 
   const filter = useMemo<SeatFilter>(() => ({ kinds, accessible: access, offers: offerSel }), [kindsKey, access, offerSel, offerTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const queueQtyPromptOpen = () => { pendingOpenQtyPrompt.current = true; };
+  /* pick URL offer / access-code offer before paint so the list does not flash "all ticket types" then narrow */
+  useLayoutEffect(() => {
+    if (phase !== "ready" || offersBootstrapped) return;
+    listingBoot.current.offersApplied = true;
+    const names = offerNamesFromSearchParams(searchParams);
+    if (names.length) {
+      chooseOffer(names);
+      setOfferSel(names);
+    }
+    setOffersBootstrapped(true);
+  }, [phase, offersBootstrapped, searchParams]);
+  /* a shared link with ?access_code= opens the offer like typing the code, not the locked empty list */
+  useEffect(() => {
+    if (phase !== "ready" || !offersBootstrapped || urlUnlockStarted.current) return;
+    const tokens = getAccessCodeTokens();
+    if (!tokens.length) { setUrlUnlockPending(false); return; }
+    const code = accessCodesFromTokens(tokens)[0];
+    if (!code) { setUrlUnlockPending(false); return; }
+    urlUnlockStarted.current = true;
+    void unlockCode(code).then((names) => {
+      if (names.length) {
+        setOfferTick((t) => t + 1);
+        const fromUrl = offerNamesFromSearchParams(searchParams);
+        if (fromUrl.length && !fromUrl.every((n) => offerSel.includes(n))) {
+          pickOffers(fromUrl, { silent: true });
+        } else if (names[0] && !offerSel.includes(names[0])) {
+          pickOffers([names[0]], { silent: true });
+        }
+      }
+    }).finally(() => setUrlUnlockPending(false));
+  }, [phase, offersBootstrapped]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!eventMode || !refreshInventory || !eventRecord) return;
+    if (phase !== "ready" || !useSeatmapStore.getState().data) return;
+    if (!offersBootstrapped) return;
+    const tokens = getAccessCodeTokens();
+    const pickedOfferIds = offerIdsForNames(offerSel);
+    const offerIdsForUrl = pickedOfferIds.length
+      ? pickedOfferIds
+      : listingBoot.current.offerIds;
+    const filters: TicketingFilters = {
+      quantity: anyQty ? 0 : (qtyChosen ? party : 0),
+      accessible: access,
+      sort: listingBoot.current.sort,
+      offerIds: offerIdsForUrl,
+      accessCodes: [],
+      accessCodeTokens: tokens,
+    };
+    /* offer chips filter on the client (`chooseOffer` / `reinstall`); the API always gets the full catalog for these tokens */
+    const fetchKey = ticketingFiltersFetchKey(
+      { ...filters, quantity: 0, offerIds: [] },
+      tokens,
+    );
+    if (lastInventoryFetchKey.current !== fetchKey) {
+      lastInventoryFetchKey.current = fetchKey;
+      const gen = ++inventoryFetchGen.current;
+      if (phase === "ready" && useSeatmapStore.getState().data) pulseInventoryReload();
+      void refreshInventory({ ...filters, quantity: 0, offerIds: [] }).then(() => {
+        if (gen === inventoryFetchGen.current) queueQtyPromptOpen();
+        setOfferTick((t) => t + 1);
+      }).finally(() => {
+        if (gen === inventoryFetchGen.current) finishInventoryReload();
+      });
+    }
+    if (listingBoot.current.preserveUrl) {
+      listingBoot.current.preserveUrl = false;
+      return;
+    }
+    if (!listingSearchMatchesFilters(filters, tokens, searchParams)) {
+      router.replace(ticketingSearchHref(pathname, filters, tokens), {
+        scroll: false,
+      });
+    }
+  }, [
+    party,
+    access,
+    anyQty,
+    eventMode,
+    refreshInventory,
+    eventRecord,
+    pathname,
+    router,
+    phase,
+    offersBootstrapped,
+    qtyChosen,
+  ]);
+  useEffect(() => {
+    if (hasListingQueryFilters(searchParams)) setQtyChosen(true);
+  }, [searchParams]);
+  useEffect(() => {
+    if (!eventMode || phase !== "ready" || !offersBootstrapped || askedQty) return;
+    if (hasListingQueryFilters(searchParams)) { askedQty = true; return; }
+    askedQty = true;
+    pendingQtyPrompt.current = true;
+    if (!refreshInventory || !eventRecord) {
+      queueQtyPromptOpen();
+      setOfferTick((t) => t + 1);
+    }
+  }, [eventMode, phase, offersBootstrapped, refreshInventory, eventRecord, searchParams]);
   const [note, setNote] = useState("");
   const [gamesOpen, setGamesOpen] = useState(false);
   /* the single-game page asks how many tickets first, over the map (the way the ticket sites do): each count with the lowest price it can be seated together for */
   /* opened one step after the page mounts: the page makes everything outside it inert as it opens, and a dialog created in that same step would be locked with it */
   const [askQty, setAskQty] = useState(false);
-  useEffect(() => { if (eventMode && !askedQty) { askedQty = true; setAskQty(true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [stage, setStage] = useState<0 | 1 | 2>(0);
   const [q, setQ] = useState("");
   const back = useRef<HTMLSpanElement>(null);
@@ -669,24 +867,68 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const unselectSeat = useSeatmapStore((s) => s.unselectSeat);
   const tap = useSeatmapStore((s) => s.sectionTap);
   const ready = phase === "ready";
+  const mapDataReady = useSeatmapStore((s) => s.data != null);
   /* the venue picture behind the sections is its own download: the loading orb stays until it is decoded too, so the map and its background fade in together in one go */
   const bgUrl = useSeatmapStore((s) => s.background?.url);
   const bgDecoded = useImageReady(bgUrl);
-  /* 2026-12-02 the WebGL player needs nothing from the page to draw the venue: it starts with the scene (measured: it used to start 4.2 s in, after the listings had come, and was ready 1.2 s later) and takes what is for sale when that arrives */
-  const mapShown = playerVenue !== undefined || (ready && (!bgUrl || bgDecoded));
+  const [playerFrameReady, setPlayerFrameReady] = useState(false);
+  useEffect(() => {
+    setPlayerFrameReady(false);
+  }, [playerVenue, playerApi]);
+  /* 2026-12-02 the WebGL player needs nothing from the page to draw the venue: it starts with the scene and takes what is for sale when that arrives; the solving orb stays on top until the frame is painted */
+  const mapEarly = playerVenue !== undefined || (ready && (!bgUrl || bgDecoded));
+  const mapPainted =
+    playerVenue !== undefined
+      ? playerVenue !== "pending" && themeKnown && playerFrameReady
+      : ready && mapDataReady && (!bgUrl || bgDecoded);
+  useEffect(() => {
+    mapPaintedRef.current = mapPainted;
+    if (!mapPainted) dismissInventoryReload();
+  }, [mapPainted]);
+  useEffect(() => { if (phase !== "ready") mapAvailabilitySeeded.current = false; }, [phase]);
+  useEffect(() => () => window.clearTimeout(inventoryReloadEnd.current), []);
   const kindOptions = useMemo(() => (ready ? seatKinds() : []), [ready, offerTick]);
   /* the offers as stubs over the map (OfferStubs.tsx): the one picked is the single offer kind in the filter */
   const offerList = useMemo(() => (ready ? offersOf() : []), [ready, offerTick]);
-  const pickOffers = (names: string[]) => {
-    chooseOffer(names); setOfferTick((t) => t + 1); setOfferSel(names);
+  const pulseInventoryReloadFromUser = () => {
+    if (!ready || !mapPaintedRef.current || !useSeatmapStore.getState().data) return;
+    pulseInventoryReload();
+    inventoryReloadUserPulse.current = true;
+  };
+  const applyOfferPick = (names: string[]) => {
+    const nextFilter: SeatFilter = { kinds, accessible: access, offers: names };
+    applyOfferOnMap(names, anyQty ? 1 : party, range, nextFilter);
+    setOfferTick((t) => t + 1);
+    setOfferSel(names);
     /* 2026-11-29 a ticket type picked over the map keeps the picked seats only when they are sold as that type (chooseOffer has just put each seat under it where it
        can be); otherwise the pick goes, so the map, the list and the bar never show seats that are not of the type on show */
-    if (!names.length) return;
+    if (!names.length) {
+      if (inventoryReloadFromOfferChip.current) completeInventoryReload();
+      return;
+    }
     const st = useSeatmapStore.getState(), picks = st.selectedFromMap;
     const soldAs = (g: (typeof picks)[number]) => g.GA === true
       ? (gaAreaOf(String(g.sectionId))?.tiers.some((t) => names.includes(t.group.offer?.name?.trim() ?? "")) ?? false)
       : names.includes(st.seatLookupTable[String(g.seatId)]?.offer?.name?.trim() ?? "");
     if (picks.length && !picks.every(soldAs)) { st.resetMapSelection(); setDetailKey(null); }
+    if (inventoryReloadFromOfferChip.current) completeInventoryReload();
+  };
+  const pickOffers = (names: string[], opts?: { silent?: boolean }) => {
+    const changed = offerSelKey(names) !== offerSelKey(offerSel);
+    if (!changed) return;
+    const showReload = !opts?.silent && ready && mapPaintedRef.current;
+    if (showReload) {
+      pulseInventoryReloadFromUser();
+      inventoryReloadFromOfferChip.current = inventoryReloadUserPulse.current;
+    }
+    if (showReload && inventoryReloadFromOfferChip.current) {
+      /* paint the overlay before `reinstall`; keep offer state and the map in sync inside `applyOfferPick` */
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => applyOfferPick(names));
+      });
+      return;
+    }
+    applyOfferPick(names);
   };
   const seatCount = useRef(0);
   useEffect(() => { if (seats.length !== seatCount.current) { if (seats.length > seatCount.current) buzz(12); seatCount.current = seats.length; } }, [seats.length]);
@@ -699,11 +941,15 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   /* on the single-event page the count is never below the seats already on the map (tapping an extra seat raises it) */
   /* seats added one by one on the map (free picking) do not change the ticket count the list is for; seats added inside a listing do */
   const freePick = useRef(false);
-  useEffect(() => { if (!seats.length) freePick.current = false; if (eventMode && !freePick.current && seats.length > party) setPartyRaw(Math.min(seats.length, maxSeats)); }, [eventMode, seats.length, party, maxSeats]);
+  useEffect(() => { if (!seats.length) freePick.current = false; }, [seats.length]);
   const total = groups.reduce((a, g) => a + g.price * g.count * n, 0);
 
   /* the listings: every place to sit that fits the filters, for the party, in the order chosen; the one holding the seats you picked is marked */
-  const [sort, setSort] = useState<ListingSort>("match");
+  const [sort, setSortRaw] = useState<ListingSort>("match");
+  const setSort = (next: ListingSort) => {
+    if (next !== sort) dismissInventoryReload();
+    setSortRaw(next);
+  };
   const together = useMemo(() => (ready && listed ? (anyQty ? rowListingsFor(range, sort, filter) : listingsFor(party, range, sort, filter)) : []), [ready, listed, anyQty, party, rangeLo, rangeHi, sort, filter, offerTick]); // eslint-disable-line react-hooks/exhaustive-deps
   /* "All tickets" counts every place for this many, whatever offer is picked */
   const allCount = useMemo(() => (ready && listed && offerList.length > 1 ? (anyQty ? rowListingsFor(range, "low", { kinds: [], accessible: access }) : listingsFor(party, range, "low", { kinds: [], accessible: access })).length : 0), [ready, listed, offerList, anyQty, party, rangeLo, rangeHi, access]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -711,9 +957,17 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const [splitMode, setSplitMode] = useState(false);
   useEffect(() => setSplitMode(false), [party, rangeLo, rangeHi, filter]); // eslint-disable-line react-hooks/exhaustive-deps
   /* only ticket types behind a code are picked: nothing can be bought until the code is in, so the list asks for it instead of saying no seats are together */
-  const lockedOnly = offerSel.length > 0 && offerSel.every((nm) => offerList.find((o) => o.name === nm)?.locked);
+  const accessTokens = getAccessCodeTokens();
+  const offerLocked = (name: string) => {
+    const o = offerList.find((x) => x.name === name);
+    if (!o?.locked) return false;
+    if (accessTokens.some((t) => offerNamesForIds([offerIdFromAccessToken(t)]).includes(name))) return false;
+    return true;
+  };
+  const lockedOnly = !urlUnlockPending && offerSel.length > 0 && offerSel.every((nm) => offerLocked(nm));
   const stuck = ready && listed && !anyQty && party > 1 && together.length === 0 && !lockedOnly;
   const longest = useMemo(() => (stuck ? longestRun(range, filter) : 0), [stuck, rangeLo, rangeHi, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const partySizeBlock = useMemo(() => (stuck ? seatedPartySizeBlockReason(party, range, filter, maxSeats) : null), [stuck, party, rangeLo, rangeHi, filter, maxSeats]); // eslint-disable-line react-hooks/exhaustive-deps
   /* seats in two or three rows are offered only to a group bigger than the venue's biggest row (no row could ever seat it); any smaller group stays in one row, and
      when no row has that many open the list says so and offers the most that sit together */
   const splits = useMemo(() => (stuck && party >= 3 && party > maxRowCapacity() ? splitListingsFor(party, range, filter) : []), [stuck, party, rangeLo, rangeHi, filter]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -723,14 +977,24 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const filtered = range != null || kinds.length > 0 || access || offerSel.length > 0;
   /* filters narrow where you sit (count, price, seller, wheelchair); the ticket type is chosen in the row over the map. "Clear" in the filters clears the filters only;
      the empty list's own button clears both, since it is the one place both can be the reason nothing shows */
-  const clearFilters = () => { setSpan(null); setKinds([]); setAccess(false); setNote(""); };
+  const clearFilters = () => {
+    dismissInventoryReload();
+    setSpan(null);
+    setKinds([]);
+    setAccess(false);
+    setNote("");
+  };
   const clearEverything = () => { clearFilters(); if (offerSel.length) pickOffers([]); };
   /* a section tapped on the map narrows the list to it; the chip over the list takes it off */
   const [secFilter, setSecFilter] = useState<string | null>(null);
+  const narrowToSection = (sid: string) => {
+    dismissInventoryReload();
+    setSecFilter(sid);
+  };
   useEffect(() => {
     if (!tap || !ready || !listed) return;
     const sid = String(tap.sectionId);
-    setSecFilter(sid);
+    narrowToSection(sid);
     /* a general-admission area tapped on the map: its listing opens (how many, the price), or the code prompt when it is behind a code; a sold-out one only narrows the
        list, which then says it is sold out */
     const area = gaAreaOf(sid);
@@ -756,16 +1020,43 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     const bestSid = best?.sectionId != null ? String(best.sectionId) : null;
     return [...low].map(([sid, price]) => ({ sid, label: dollars(price), best: sid === bestSid }));
   }, [listings]);
-  /* the ticket menu: for each party size the cheapest seat that fits it together, so nobody picks a size with nothing in it */
+  const offerPartySizes = useMemo(
+    () => (ready && listed ? allowedPartySizes(filter, maxSeats) : null),
+    [ready, listed, maxSeats, filter, offerTick], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const partyOptions = useMemo(() => {
     if (!ready || !listed) return [];
-    const top = maxSeats; // the event's limit from admin
-    return Array.from({ length: top }, (_, i) => {
-      const q = i + 1;
+    const quantities = offerPartySizes?.length
+      ? offerPartySizes
+      : Array.from({ length: maxSeats }, (_, i) => i + 1);
+    return quantities.map((q) => {
       const ls = listingsFor(q, range, "low", filter);
-      return { n: q, from: ls.length ? ls[0].price : null, count: ls.length };
+      return {
+        n: q,
+        from: ls.length ? ls[0].price : null,
+        count: ls.length,
+        block: ls.length > 0 ? null : seatedPartySizeBlockReason(q, range, filter, maxSeats),
+      };
     });
-  }, [ready, listed, maxSeats, rangeLo, rangeHi, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, listed, maxSeats, rangeLo, rangeHi, filter, offerTick, offerPartySizes]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!offerPartySizes?.length || offerPartySizes.includes(party)) return;
+    const next = offerPartySizes.reduce(
+      (best, n) => (Math.abs(n - party) < Math.abs(best - party) ? n : best),
+      offerPartySizes[0],
+    );
+    setPartyRaw(next);
+  }, [offerPartySizes, party]);
+  useEffect(() => {
+    if (!pendingOpenQtyPrompt.current || !pendingQtyPrompt.current || !partyOptions.length) return;
+    pendingOpenQtyPrompt.current = false;
+    pendingQtyPrompt.current = false;
+    setFrozenQtyOptions([...partyOptions]);
+    setAskQty(true);
+  }, [offerTick, partyOptions]);
+  useEffect(() => {
+    if (party > maxSeats) setPartyRaw(maxSeats);
+  }, [party, maxSeats]);
   const anyFrom = useMemo(() => (ready && listed ? (rowListingsFor(range, "low", filter)[0]?.price ?? null) : null), [ready, listed, rangeLo, rangeHi, filter]); // eslint-disable-line react-hooks/exhaustive-deps
   const setAnyQty = (v: boolean) => { if (v === anyQty) return; setDetailKey(null); setSecFilter(null); useSeatmapStore.getState().resetMapSelection(); setAnyQtyRaw(v); };
   /* the list follows the map: zoomed or moved off the whole venue, it shows the sections in view (a tapped section still wins) */
@@ -800,19 +1091,28 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   /* a listing opened: the sheet slides up to show it, the map flies to its seats; the seats slide along the row; previous and next move through the list */
   const [detailKey, setDetailKey] = useState<string | null>(null);
   const [detailStart, setDetailStart] = useState(0);
+  /** seats to pick while a listing is open; not the global filter count until the buyer leaves detail */
+  const [detailQty, setDetailQty] = useState(1);
   /* a seat tapped on the map whose row could not seat the whole group: the group size it came down from, said in the listing until the count is changed */
   const [reducedFrom, setReducedFrom] = useState<number | null>(null);
   useEffect(() => { if (!detailKey) setReducedFrom(null); }, [detailKey]);
-  const detail = detailKey ? (shownListings.find((l) => l.key === detailKey) ?? listings.find((l) => l.key === detailKey) ?? null) : null; // 2026-11-29 also a listing outside the map's view (the pick summary opens it again from anywhere)
   /* the opened listing is the same place even when its key changes (changing how many tickets re-reads the rows): it is found again by its section, row and price, and the page only goes back to the list when that place is really gone */
   const lastDetail = useRef<Listing | null>(null);
+  const detail = detailKey ? (shownListings.find((l) => l.key === detailKey) ?? listings.find((l) => l.key === detailKey) ?? (lastDetail.current?.key === detailKey ? lastDetail.current : null)) : null; // 2026-11-29 also a listing outside the map's view (the pick summary opens it again from anywhere)
   useEffect(() => { if (detail) lastDetail.current = detail; }, [detail]);
   useEffect(() => {
     if (!detailKey || detail) return;
     const d = lastDetail.current;
-    const alt = d ? shownListings.find((l) => l.sectionId === d.sectionId && l.section === d.section && l.row === d.row && l.price === d.price) : null;
-    setDetailKey(alt ? alt.key : null);
-  }, [detailKey, detail, shownListings]);
+    const alt = d ? (shownListings.find((l) => l.sectionId === d.sectionId && l.section === d.section && l.row === d.row && l.price === d.price) ?? listings.find((l) => l.sectionId === d.sectionId && l.section === d.section && l.row === d.row && l.price === d.price)) : null;
+    if (alt) { setDetailKey(alt.key); return; }
+    if (d?.key === detailKey) return; /* same row, detail stepper: global list may not show this party size */
+    setDetailKey(null);
+  }, [detailKey, detail, shownListings, listings]);
+  /* on the single-event page the count follows free map picks, not the detail stepper (detailQty) */
+  useEffect(() => {
+    if (!eventMode || freePick.current || detailKey) return;
+    if (seats.length > party) setPartyRaw(Math.min(seats.length, maxSeats));
+  }, [eventMode, seats.length, party, maxSeats, detailKey]);
   /* listings already opened are marked "Viewed"; the opened one is in the address (#listing=...) so the link brings you back to it */
   const [viewed, setViewed] = useState<Set<string>>(() => new Set());
   /* opening a listing adds a history entry, so the browser's Back button returns to the list (and not off the page); changing the same listing's seats or count only rewrites the address */
@@ -854,10 +1154,12 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     if (picks[0].sectionId != null) st.requestFocusSeats(String(picks[0].sectionId), ids);
   };
   const openDetail = (l: Listing, start?: number, qty?: number) => {
-    const q = qty ?? party;
+    const raw = qty ?? party;
     setViewed((v) => (v.has(l.key) ? v : new Set(v).add(l.key)));
     buzz(); setNote(""); setStage(2);
-    const at = l.exact ? 0 : start ?? bestStart(l.ids, q);
+    const at = l.exact ? 0 : start ?? bestStart(l.ids, raw);
+    const q = clampListingDetailQty(l, at, raw, maxSeats);
+    setDetailQty(q);
     setDetailKey(l.key); setDetailStart(at);
     requestAnimationFrame(() => {
       if (l.ga) { pickGa(l, q); return; }
@@ -934,7 +1236,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const pickRef = useRef<(id: string) => void>(() => {}); pickRef.current = pickFromMap;
   const takeShort = () => { if (!short) return; const { seatId, open } = short; setShort(null); buzz(); setPartyRaw(open); setNote(""); requestAnimationFrame(() => requestAnimationFrame(() => pickRef.current(seatId))); };
   useEffect(() => { setShort(null); }, [party, anyQty, detailKey]);
-  const slideDetail = (start: number) => { if (!detail) return; setDetailStart(start); pickListing(detail, party, start); };
+  const slideDetail = (start: number) => { if (!detail) return; setDetailStart(start); pickListing(detail, detailQty, start); };
   const stepDetail = (dir: 1 | -1) => { const i = shownListings.findIndex((l) => l.key === detailKey); const next = shownListings[i + dir]; if (next) openDetail(next); };
 
   /* the help when no row holds the group */
@@ -963,12 +1265,13 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       <EmptyHeader>
         <EmptyMedia><Ticket weight="bold" className="size-8" aria-hidden /></EmptyMedia>
         <EmptyTitle>No {party} seats together</EmptyTitle>
-        <EmptyDescription>{longest >= 2 ? `The longest row has ${longest} open.` : "No two seats are side by side."}{splits.length ? " You can still sit close, in two or three rows of one section." : ""}</EmptyDescription>
+        <EmptyDescription>{partySizeBlock ?? (longest >= 2 ? `The longest row has ${longest} open.` : "No two seats are side by side.")}{offerSel.length === 1 && !partySizeBlock ? ` None for ${offerTitle(offerSel[0])} sit side by side at this count.` : ""}{splits.length ? " You can still sit close, in two or three rows of one section." : ""}</EmptyDescription>
       </EmptyHeader>
-      {splits.length || longest >= 2 ? (
+      {splits.length || longest >= 2 || offerSel.length === 1 ? (
         <EmptyContent>
           {splits.length ? <Button size="md" onClick={() => setSplitMode(true)}>Sit in 2 or 3 rows · {splits.length} {splits.length === 1 ? "place" : "places"}</Button> : null}
           {longest >= 2 ? <Button size="md" variant="outline" onClick={() => cmd.setParty(longest)}>Take {longest} together</Button> : null}
+          {offerSel.length === 1 ? <Button size="md" variant="outline" onClick={() => pickOffers([])}>All ticket types</Button> : null}
         </EmptyContent>
       ) : null}
     </Empty>
@@ -979,8 +1282,30 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     </div>
   ) : null;
 
-  /* the price you pick shows on the map (the other sections fade, seats at other prices look taken). The group size does not change the map: the blue sections are what is open. */
-  useEffect(() => { if (ready) applyAvailability(anyQty || stuck ? 1 : party, range, filter); }, [ready, range?.lo, range?.hi, filter, party, anyQty, stuck]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* the price you pick shows on the map (the other sections fade, seats at other prices look taken). The party size applies even when the list is empty, so seats that cannot be bought together do not look open. */
+  useEffect(() => {
+    if (!ready) return;
+    applyAvailability(anyQty ? 1 : party, range, filter);
+    if (!mapPainted) return;
+    if (!mapAvailabilitySeeded.current) { mapAvailabilitySeeded.current = true; return; }
+    /* offer chips finish in `applyOfferPick`; unlock finishes after paint (below); API refetch finishes here or in fetch `finally` */
+    if (inventoryReloadFromOfferChip.current) return;
+    if (inventoryReloadFromUnlock.current) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          applyAvailability(anyQty ? 1 : party, range, filter);
+          inventoryReloadFromUnlock.current = false;
+          inventoryReloadUserPulse.current = false;
+          finishInventoryReload();
+        });
+      });
+      return;
+    }
+    if (inventoryReloadUserPulse.current || inventoryReloading) {
+      inventoryReloadUserPulse.current = false;
+      finishInventoryReload();
+    }
+  }, [ready, mapPainted, range?.lo, range?.hi, filter, party, anyQty, offerTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Escape steps back one level at a time (listing to list, section filter to all sections) and never throws away picked seats: it only leaves the page when nothing is picked */
   const sceneEl = useRef<HTMLElement | null>(null);
@@ -988,7 +1313,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const [sceneNode, setSceneNode] = useState<HTMLElement | null>(null);
   const escStep = useRef<() => boolean>(() => false);
   escStep.current = () => {
-    if (detailKey) { setDetailKey(null); return true; }
+    if (detailKey) { closeDetail(); return true; }
     if (secFilter) { setSecFilter(null); return true; }
     return seats.length > 0;
   };
@@ -1028,10 +1353,21 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   useEffect(() => { if (tap && ready && seats.length === 0) setStage(1); }, [tap?.tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cmd: Cmd = {
-    n, maxSeats, ready, party, setParty: (v) => { buzz(); setPartyRaw(v); setNote(""); },
-    min, max, value, setValue: (v) => { setSpan(v); setNote(""); },
-    access, setAccess: (v) => { setAccess(v); setNote(""); }, hasAccess: ready && (hasAccessible() || mapHasAccessible()), /* whenever the venue has wheelchair spaces; none on sale is said in the list */
-    kinds, setKinds: (v) => { setKinds(v); setNote(""); }, kindOptions,
+    n, maxSeats, ready, party,     setParty: (v) => {
+      const next = Math.min(maxSeats, Math.max(1, v));
+      if (next !== party) dismissInventoryReload();
+      buzz();
+      setPartyRaw(next);
+      setNote("");
+    },
+    min, max, value, setValue: (v) => {
+      const cur = span ?? [min, max];
+      if (v[0] !== cur[0] || v[1] !== cur[1]) dismissInventoryReload();
+      setSpan(v);
+      setNote("");
+    },
+    access, setAccess: (v) => { if (v !== access) dismissInventoryReload(); setAccess(v); setNote(""); }, hasAccess: ready && (hasAccessible() || mapHasAccessible()), /* whenever the venue has wheelchair spaces; none on sale is said in the list */
+    kinds, setKinds: (v) => { if (v.join("|") !== kindsKey) dismissInventoryReload(); setKinds(v); setNote(""); }, kindOptions,
     stepper: !!eventMode, note, find: () => { const ok = findSeats ? findSeats(party, range) : pickTogether(party, range, filter); setNote(ok ? "" : `No ${party === 1 ? "seat" : `${party} seats together`}${range || kinds.length || access ? " with those filters" : ""}.`); }, onPay,
   };
   const drop = (g: { section: string; row: string; price: number; ga?: boolean }) => g.ga
@@ -1048,19 +1384,46 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   /* the number of tickets changed from an opened listing: the seats are picked again in the same row, the slide position kept as near as it can be */
   const changeQty = (q: number) => {
     if (!detail) return;
-    cmd.setParty(q);
     const st = Math.min(detailStart, slideMax(detail, q));
+    const next = clampListingDetailQty(detail, st, q, maxSeats);
+    setDetailQty(next);
     setDetailStart(st);
-    if (detail.ga) { pickGa(detail, q, undefined, false); return; } // a GA area: only how many changes (the tier stays)
-    pickListing(detail, q, st, false); // the same row, so the map stays where it is: only the picked seats change
+    if (detail.ga) { pickGa(detail, next, undefined, false); return; } // a GA area: only how many changes (the tier stays)
+    pickListing(detail, next, st, false); // the same row, so the map stays where it is: only the picked seats change
+  };
+  /** leaving a listing: the filter count catches up to how many seats were picked there */
+  const closeDetail = () => {
+    const q = detailQty;
+    setPageOpen(false);
+    if (!sheet) {
+      if (q !== party) setPartyRaw(Math.min(maxSeats, Math.max(1, q)));
+      setDetailKey(null);
+    }
   };
 
   /* the filters, one set of props for the chip row and for the filter page; on a phone a chip opens the page inside the drawer (raised to half if it is lower) */
   useEffect(() => { if (snap === "mini" || snap === "peek") setFilterPage(null); }, [snap]);
   useEffect(() => { if (deck === "peek") setFilterPage(null); }, [deck]); // a phone: the drawer pulled down leaves the filter page
   const offersInDrawer = false; // a phone has no drawer: the ticket types ride over the map
-  const offerRow = offerList.length > 1 ? <OfferStubs offers={offerList} total={allCount} selected={offerSel} onToggle={(name) => pickOffers(offerSel.includes(name) ? [] : [name])} /* 2026-11-29 one ticket type at a time: each code opens one offer, so the map and the list always say which one */ onUnlocked={(name) => pickOffers([name])}
-              onUnlock={async (code) => { const names = await unlockCode(code); if (names.length) setOfferTick((t) => t + 1); return names; }} portal={sceneNode} asking={askCode != null} onAsking={(v) => setAskCode(v ? "chip" : null)} fromSeat={askCode === "seat"} /> : null;
+  const hasLockedOffers = offerList.some((o) => o.locked);
+  const submitUnlockCode = async (code: string) => unlockCode(code.trim(), { deferMapApply: true });
+  const onUnlockOpened = (names: string[]) => {
+    setAskCode(null);
+    applyUnlockWithReload(names);
+  };
+  const onUnlockOfferFromMap = async (_offer: TicketGroup["offer"], code?: string) => {
+    if (!code?.trim()) {
+      setAskCode("seat");
+      return [];
+    }
+    return unlockCode(code.trim(), { deferMapApply: true });
+  };
+  const onUnlockOfferAppliedFromSeat = (names: string[]) => {
+    if (!names.length) return;
+    dismissSeatUnlockTip.current?.();
+    applyUnlockWithReload(names);
+  };
+  const offerRow = offerList.length > 1 ? <OfferStubs offers={offerList} total={allCount} selected={offerSel} onToggle={(name) => pickOffers(offerSel.includes(name) ? [] : [name])} onAskCode={() => setAskCode("chip")} /> : null;
   const railProps: FilterRailProps = {
     ready, offerRow: offerList.length > 1, party, setParty: cmd.setParty, anyQty: false, anyFrom, /* no "Any": a number is always chosen; free picking is done on the map */ maxSeats, partyOptions, count: shownListings.length, prices,
     min, max, value, setValue: cmd.setValue, priceLabel: eventMode && !eventMode.season ? "Price a seat" : "Price a game",
@@ -1108,7 +1471,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       animate={{ clipPath: `circle(160vmax at ${from})` }}
       exit={still ? undefined : { opacity: 0, transition: { duration: 0.18 } }}
       transition={{ duration: 0.55, ease: [0.77, 0, 0.175, 1] }}
-      ref={(el: HTMLElement | null) => { sceneEl.current = el; if (el) setSceneNode((n) => n ?? el); }}
+      ref={(el: HTMLElement | null) => { sceneEl.current = el; setSceneNode(el); }}
       /* team colour for text and icons on the page: lifted to a readable lightness in dark, held down in light (the same rule as the team pages) */
       style={{ ...TEAM_ACCENT, "--t-ui": dark ? "oklch(from var(--t) max(l, .68) c h)" : "oklch(from var(--t) min(l, .55) c h)" } as React.CSSProperties}
     >
@@ -1136,7 +1499,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
             </span>
           </p>
           {/* the list's own switch, outside the map card: it names what it does and how many places there are */}
-          {ready ? (
+          {ready && !urlUnlockPending ? (
             <span className="inline-flex shrink-0 rounded-full max-md:hidden bg-h-surface [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]">
               <Button variant="ghost" size="md" className="gap-2 rounded-full max-md:h-11" aria-expanded={snap !== "mini"} aria-label={snap === "mini" ? `Show the ${shownListings.length} listings` : "Hide the listings"} onClick={() => setSnap(snap === "mini" ? "peek" : "mini")}>
                 <ListBullets weight="bold" aria-hidden />
@@ -1158,17 +1521,30 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
         </AnimatePresence>
         <div className="absolute inset-0 select-none [-webkit-touch-callout:none]">
           <AnimatePresence initial={false}>
-            {mapSlot ? (
-              <div key="slot" className="absolute inset-0">{mapSlot}</div>
-            ) : mapShown ? (
-              <motion.div key="map" className="absolute inset-0" initial={still ? false : { opacity: 0, filter: "blur(8px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} transition={{ duration: 0.45, ease: EASE }}>
-                {playerVenue === "pending" || !themeKnown ? null : playerVenue !== undefined ? <PlayerSeatmap venue={playerVenue} api={playerApi} onLoadFailed={onPlayerFailed} theme={dark ? "dark" : "light"} onSeatPick={pickFromMap} onBlockedSeat={blockedTap} onSeatView={onSeatView} party={anyQty ? 1 : party} photoVenue={venueSlug} covered={sheet && deck === "full"} sheetHidden={!sheet && snap === "mini"} deckH={sheet && deckH ? deckH : undefined} pins={sheet && !secFilter ? pins : undefined} insets={{ top: (ready && offerList.length > 1 && !offersInDrawer ? 50 : 0) + (sheet ? headB + 4 : 0), /* wide screen, listings folded away: the seats picked and Continue float over the map's bottom right. The map keeps the same room below as the ticket types take above, so it sits in the middle of its card and is as big as it can be; reserving the pill's whole height (92) pushed it up under the chips and made the "maximized" map smaller than the one beside the listings. The pill may cover a sliver of the map's bottom right corner. */ bottom: sheet ? deckCover(deck, vh, safe, !!pickCard) : snap === "mini" && seats.length > 0 ? 50 : 0 }} team={team.color} onLockedSeat={() => setAskCode("seat")} tall={false} onView={setViewSecs} onSectionCleared={() => setSecFilter(null)} onContinue={sheet ? onPay : undefined} pickTotal={money(total)} /> : <InteractiveSeatmap className="h-full w-full !rounded-none !border-0 !bg-transparent" lookupsMode="external" accent={team.color} selectedColor="#16A34A" hoverGroup={hoverGroup} pageOwnsChoices onBlockedSeat={blockedTap} onSeatPick={pickFromMap} inset={inset} focusInset={focusInset} glassChrome pins={access ? accessibleSectionIds() : undefined} pricePins={SHOW_PRICE_PINS && listed && !mapSlot ? pricePins : undefined} activeSection={hoverSec ?? (detail?.sectionId != null ? String(detail.sectionId) : null)} onPinHover={setHoverSec} onPinSelect={(sid) => setSecFilter(sid)} onSectionCleared={() => setSecFilter(null)} sectionPreview={(name) => sectionPreviewSrc(venueSlug, name)} seatPictures={(section) => <Pictures venueSlug={venueSlug} section={section} />} />}
-              </motion.div>
-            ) : phase === "error" ? (
+            {phase === "error" ? (
               <div key="err" className="absolute inset-0 grid place-items-center p-6"><Empty><EmptyHeader><EmptyTitle>The seat map is not available</EmptyTitle><EmptyDescription>We could not load the seats for this game. Please try again in a moment.</EmptyDescription></EmptyHeader></Empty></div>
+            ) : mapSlot ? (
+              <div key="slot" className="absolute inset-0">{mapSlot}</div>
             ) : (
-              <motion.div key="wait" className="absolute inset-0 grid place-items-center overflow-hidden" exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-                <Loader state="solving" label="Loading seats" />
+              <motion.div key="map" className="absolute inset-0" initial={still || !mapPainted ? false : { opacity: 0, filter: "blur(8px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} transition={{ duration: 0.45, ease: EASE }}>
+                {mapEarly && (playerVenue === "pending" || !themeKnown ? null : playerVenue !== undefined ? (
+                  <PlayerSeatmap venue={playerVenue} api={playerApi} onLoadFailed={onPlayerFailed} onMapReady={() => setPlayerFrameReady(true)} theme={dark ? "dark" : "light"} onSeatPick={pickFromMap} onBlockedSeat={blockedTap} onSeatView={onSeatView} party={anyQty ? 1 : party} photoVenue={venueSlug} covered={sheet && deck === "full"} sheetHidden={!sheet && snap === "mini"} deckH={sheet && deckH ? deckH : undefined} pins={sheet && !secFilter ? pins : undefined} insets={{ top: (ready && offerList.length > 1 && !offersInDrawer ? 50 : 0) + (sheet ? headB + 4 : 0), bottom: sheet ? deckCover(deck, vh, safe, !!pickCard) : snap === "mini" && seats.length > 0 ? 50 : 0 }} team={team.color} onLockedSeat={() => setAskCode("seat")} tall={false} onView={setViewSecs} onSectionCleared={() => setSecFilter(null)} onContinue={sheet ? onPay : undefined} pickTotal={money(total)} />
+                ) : mapDataReady ? (
+                  <InteractiveSeatmap className="h-full w-full !rounded-none !border-0 !bg-transparent" lookupsMode="external" accent={team.color} selectedColor="#16A34A" hoverGroup={hoverGroup} pageOwnsChoices onBlockedSeat={blockedTap} onSeatPick={pickFromMap} onUnlockOffer={onUnlockOfferFromMap} onUnlockOfferApplied={onUnlockOfferAppliedFromSeat} dismissUnlockTipRef={dismissSeatUnlockTip} inset={inset} focusInset={focusInset} glassChrome pins={access ? accessibleSectionIds() : undefined} pricePins={SHOW_PRICE_PINS && listed && !mapSlot ? pricePins : undefined} activeSection={hoverSec ?? (detail?.sectionId != null ? String(detail.sectionId) : null)} onPinHover={setHoverSec} onPinSelect={(sid) => narrowToSection(sid)} onSectionCleared={() => setSecFilter(null)} sectionPreview={(name) => sectionPreviewSrc(venueSlug, name)} seatPictures={(section) => <Pictures venueSlug={venueSlug} section={section} />} />
+                ) : null)}
+                {!mapPainted ? (
+                  <motion.div key="wait" className="absolute inset-0 z-[1] grid place-items-center overflow-hidden bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+                    <Loader state="solving" label="Loading seats" />
+                  </motion.div>
+                ) : null}
+                <AnimatePresence>
+                  {inventoryReloading && mapPainted ? (
+                    <motion.div key="inv-reload" role="status" aria-live="polite" className="pointer-events-none absolute inset-0 z-[2] grid place-items-center backdrop-blur-md bg-[color-mix(in_oklab,var(--h-surface)_40%,transparent)] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#fff_25%,transparent)]"
+                      initial={false} animate={{ opacity: 1 }} exit={still ? undefined : { opacity: 0 }} transition={{ duration: still ? 0 : 0.12 }}>
+                      <p className="text-[15px] font-semibold tracking-[-0.01em] text-h-foreground">Reloading inventory</p>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
               </motion.div>
             )}
           </AnimatePresence>
@@ -1208,7 +1584,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button size="md" onClick={takeShort}>Take {short.open} here</Button>
-                  <Button size="md" variant="outline" onClick={() => { setShort(null); setAskQty(true); }}>Change tickets</Button>
+                  <Button size="md" variant="outline" onClick={() => { setShort(null); setFrozenQtyOptions(null); setAskQty(true); }}>Change tickets</Button>
                 </div>
             </div>
           </div>
@@ -1249,19 +1625,19 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
         )}
       </motion.div>
       {/* until the seats and listings have come, the place they will fill shows the orb (no grey blocks standing in for content that is not there yet) */}
-      {listed && !ready && phase !== "error" ? (
+      {listed && (phase !== "ready" && phase !== "error" || urlUnlockPending) ? (
         sheet
           ? <div aria-hidden className="fixed inset-x-0 bottom-0 z-30 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><Loader size="md" label="Loading listings" caption={false} /></div>
           : <section aria-hidden className="relative z-10 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><Loader size="md" label="Loading listings" caption={false} /></section>
       ) : null}
-      {listed && ready ? (
+      {listed && ready && !urlUnlockPending ? (
             <MapVenue.Provider value={playerVenue && !["api", "pending"].includes(playerVenue) ? playerVenue : apiPlanKey()}>
               <ListingsPanel
-                listings={shownListings} allListings={listings} party={party} selectedKey={selectedKey} hoverSection={hoverSec} onHoverSection={setHoverSec} viewed={viewed} sort={sort} onSort={setSort} onPick={(l) => { openDetail(l); if (sheet) setDeck("peek"); }}
-                notice={notice} detail={sheet && !pageOpen ? null : detail} detailStart={detailStart} onSlide={slideDetail} onToggle={(id) => { if (detail) toggleInListing(detail, id); }} onStep={stepDetail} onBack={() => { setPageOpen(false); if (!sheet) setDetailKey(null); }}
+                listings={shownListings} allListings={listings} party={detail ? detailQty : party} selectedKey={selectedKey} hoverSection={hoverSec} onHoverSection={setHoverSec} viewed={viewed} sort={sort} onSort={setSort} onPick={(l) => { openDetail(l); if (sheet) setDeck("peek"); }}
+                notice={detailKey && detail ? null : notice} detail={sheet && !pageOpen ? null : detail} detailStart={detailStart} onSlide={slideDetail} onToggle={(id) => { if (detail) toggleInListing(detail, id); }} onStep={stepDetail} onBack={closeDetail}
                 onQty={(q) => { setReducedFrom(null); changeQty(q); }} maxQty={maxSeats} reducedFrom={reducedFrom}
                 codeEmpty={lockedOnly ? { title: `${offerTitle(offerSel[0])} needs a code`, onCode: () => setAskCode("chip") } : undefined}
-                onGaTier={(k) => { if (!detail) return; const h = useSeatmapStore.getState().selectedFromMap.find((g) => g.GA === true && String(g.sectionId) === detail.sectionId); pickGa(detail, Number(h?.quantity) || party, k, false); }}
+                onGaTier={(k) => { if (!detail) return; const h = useSeatmapStore.getState().selectedFromMap.find((g) => g.GA === true && String(g.sectionId) === detail.sectionId); pickGa(detail, Number(h?.quantity) || detailQty, k, false); }}
                 onClear={clearEverything} filtered={filtered} offerLabel={offerSel.length === 1 ? offerTitle(offerSel[0]) : offerSel.length > 1 ? `${offerSel.length} ticket types` : null} onClearOffers={offerSel.length ? () => pickOffers([]) : undefined} venueSlug={venueSlug} unit={unit}
                 inView={!secFilter && !!viewSecs && shownListings.length < listings.length}
                 sectionLabel={secLabel} onClearSection={() => setSecFilter(null)} sectionEmpty={sectionEmpty} onParty={(n) => cmd.setParty(n)}
@@ -1280,6 +1656,10 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       </div>
 
       {/* the first question, and it must be answered: no close button, and Escape or a tap outside does nothing (every listing and price is for that many seats) */}
+      {hasLockedOffers ? (
+        <UnlockCodeDialog open={askCode != null} onOpenChange={(open) => { if (!open) setAskCode(null); }} portal={sceneNode} fromSeat={askCode === "seat"} onUnlock={submitUnlockCode} onOpened={onUnlockOpened} />
+      ) : null}
+
       <Dialog open={askQty && !!sceneNode && ready} onOpenChange={(v) => { if (v) setAskQty(true); }}>
         <DialogContent size="md" backdrop="blur" showCloseButton={false} portalContainer={sceneNode ?? undefined} className="gap-0 pb-5"
           onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()} onInteractOutside={(e) => e.preventDefault()}
@@ -1288,7 +1668,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
             <DialogTitle className="text-[22px] leading-tight tracking-[-0.02em]">How many tickets?</DialogTitle>
             <DialogDescription className="sr-only">Pick how many seats you need side by side. The price shown is the lowest for that many together.</DialogDescription>
           </DialogHeader>
-          <div className="mt-5"><PartyPrompt start={party} max={maxSeats} options={partyOptions} ready={ready} onDone={(v) => { cmd.setParty(v); setAskQty(false); }} /></div>
+          <div className="mt-5"><PartyPrompt start={party} max={maxSeats} options={frozenQtyOptions ?? partyOptions} ready={ready && offersBootstrapped && (frozenQtyOptions ?? partyOptions).length > 0} onDone={(v) => { setQtyChosen(true); setFrozenQtyOptions(null); cmd.setParty(v); setAskQty(false); }} /></div>
         </DialogContent>
       </Dialog>
 

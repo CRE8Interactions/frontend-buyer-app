@@ -22,12 +22,41 @@ const loaderVariants = cva("inline-flex items-center justify-center text-sm text
 export type LoaderState = Exclude<OrbState, "weaving" | "shaping">
 type Size = "sm" | "md" | "lg"
 
+/** Mount the canvas after layout so thinking-orbs' intersection observer always starts the RAF loop (not a single static frame). */
+function LiveThinkingOrb(props: React.ComponentProps<typeof ThinkingOrb>) {
+  const hostRef = React.useRef<HTMLSpanElement>(null)
+  const [live, setLive] = React.useState(false)
+  React.useLayoutEffect(() => {
+    let cancelled = false
+    let tries = 0
+    const tick = () => {
+      if (cancelled) return
+      const r = hostRef.current?.getBoundingClientRect()
+      if (r && r.width > 0 && r.height > 0) {
+        setLive(true)
+        return
+      }
+      if (++tries < 90) requestAnimationFrame(tick)
+    }
+    tick()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return (
+    <span ref={hostRef} className="inline-grid place-items-center">
+      {live ? <ThinkingOrb paused={false} {...props} /> : <span className="block size-16" aria-hidden />}
+    </span>
+  )
+}
+
 function Loader({
   state = "working",
   size = "lg",
   label = "Loading",
   caption = size === "lg",
   theme: pinned,
+  speed = 1,
   className,
   ...props
 }: Omit<React.ComponentProps<"span">, "children"> & {
@@ -40,6 +69,8 @@ function Loader({
   caption?: boolean
   /** pin the orb ink for a surface that does not follow the site theme */
   theme?: "dark" | "light"
+  /** orb motion speed (thinking-orbs); default 1 for page loaders */
+  speed?: number
 }) {
   const site = useSiteDark() ? "dark" : "light"
   const theme = pinned ?? site
@@ -47,7 +78,7 @@ function Loader({
   React.useEffect(() => setOn(true), [])
   const orb = size === "sm"
     ? <Spinner state={state} size="md" role={undefined} aria-label={undefined} aria-hidden />
-    : <ThinkingOrb state={state} size={64} speed={0.5} theme={theme} aria-hidden />
+    : <LiveThinkingOrb state={state} size={64} speed={speed} theme={theme} aria-hidden />
   return (
     <span data-slot="loader" data-size={size} role="status" aria-live="polite" className={cn(loaderVariants({ size }), className)} {...props}>
       {size === "lg" ? <span className="grid size-40 place-items-center"><span className="origin-center scale-[2.2]">{orb}</span></span> : orb}

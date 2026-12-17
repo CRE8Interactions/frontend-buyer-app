@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { recordDemoOrder } from "@/lib/walletDemo";
+import { checkoutHoldError } from "@/lib/mapSelection";
+import { liveCheckoutEnabled, placeSeatedEventCart } from "@/lib/eventCart";
 import useSeatmapStore from "@/stores/seatmapStore";
 import dynamic from "next/dynamic";
 import { MapVenue, apiPlanKey } from "./SectionLocator";
@@ -19,6 +21,7 @@ import type { Team } from "@/app/[slug]/teams";
 import type { EventInfo } from "@/app/e/[slug]/[shortcode]/tickets/event";
 import GameDetails from "./GameDetails";
 import { usePlayerMap } from "./PlayerMap";
+import { playerMapIndexPromise } from "./seasonPrefetch";
 
 /* One game, one page: the seat map across the whole screen (the ticket count is asked over it), then checkout and the confirmation, the same screens the season seats use.
    There is no game page (stage, countdown, ticket card) in front of it any more; the page is rendered on the server, so there is no loader in front of it. */
@@ -36,7 +39,8 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   /* the page is the seat map (the ticket count is asked there, over the map), then checkout and the confirmation; there is no game page in front of it */
   const [screen, setScreen] = useState<"seats" | "checkout" | "done">("seats");
   const [paidWith, setPaidWith] = useState<string | undefined>(); // how it was paid, for the receipt
-  const party = Math.min(2, Math.max(1, info.limit));
+  const [checkingOut, setCheckingOut] = useState(false);
+  const setSeatedError = useSeatmapStore((s) => s.setSeatedError);
   const router = useRouter();
   /* back goes to the page the buyer came from (browse, a team's events), else the team page; stable, because the scene re-sets up its page lock whenever this changes */
   const leave = useCallback(() => { if (document.referrer.startsWith(window.location.origin) && window.history.length > 1) router.back(); else router.push(`/${team.slug}/`); }, [router, team.slug]);
@@ -55,11 +59,18 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   /* "auto": once the API's map is here, a venue folder that stands for it (3D, baked art, the WebGL player), else the SVG map as it is; "api-only" (?map=api) converts the API's map for the player; a player that fails hands the page back the SVG map */
   const [auto, setAuto] = useState<{ venue?: string; svg?: boolean; api?: { map: unknown; art: string } } | null>(null);
   const [playerFailed, setPlayerFailed] = useState(false);
+  const mapIndexPrimed = useRef(false);
+  useEffect(() => {
+    if (asked !== "auto" && asked !== "api-only") return;
+    if (mapIndexPrimed.current) return;
+    mapIndexPrimed.current = true;
+    void playerMapIndexPromise();
+  }, [asked]);
   useEffect(() => {
     if ((asked !== "auto" && asked !== "api-only") || svg.phase !== "ready" || auto) return;
     const m = apiSeatmap() as { uuid?: string } | null; if (!m) return;
     let live = true;
-    fetch("/maps-2d/apps/player/maps/index.json").then((r) => (r.ok ? r.json() : null)).catch(() => null).then((ix: { apiMaps?: Record<string, string> } | null) => {
+    playerMapIndexPromise().then((ix) => {
       if (!live) return;
       const folder = asked === "auto" && m.uuid ? ix?.apiMaps?.[m.uuid] : undefined; // "api-only" (?map=api): the API's own map even where a folder stands for it
       setAuto(folder ? { venue: folder } : asked === "auto" ? { svg: true } : { api: { map: m, art: `/api/map-art/${encodeURIComponent(info.slug)}/${encodeURIComponent(info.code)}/` } }); // no folder: the SVG map as the SVG draws it (fast, no conversion); only ?map=api converts it for the player
@@ -75,6 +86,29 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
     (svg.scheduledAt ? formatOnSaleBadge(svg.scheduledAt, info.tz) : "") || info.scheduledAt;
   /* legacy: get-ticket-groups clears soldout when resale listings exist — trust inventory only */
   const ticketSoldOut = svg.phase === "ready" ? svg.inventorySoldOut : false;
+
+  const continueToCheckout = useCallback(async () => {
+    if (!seats.length) return;
+    if (liveCheckoutEnabled()) {
+      if (checkingOut) return;
+      setCheckingOut(true);
+      try {
+        const { cartId } = await placeSeatedEventCart(info.uuid, seats);
+        window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
+      } catch (err) {
+        const hold = checkoutHoldError(err);
+        setSeatedError(hold);
+      } finally {
+        setCheckingOut(false);
+      }
+      return;
+    }
+    setScreen("checkout");
+  }, [checkingOut, info.uuid, seats, setSeatedError]);
+
+  const checkoutOnPay = useCallback(() => {
+    void continueToCheckout();
+  }, [continueToCheckout]);
 
   if (screen === "done") {
     return <DemoDone team={team} method={paidWith}
@@ -96,7 +130,9 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
         {screen === "seats" && (
           <SeasonScene key="scene" team={team} games={[]} n={1} phase={phase} levels={levels} maxSeats={max} origin={ORIGIN} venueName={info.venue.name} venueSlug={info.venue.slug}
             ticketScheduled={ticketScheduled} ticketScheduledAt={ticketScheduledAt} ticketSoldOut={ticketSoldOut}
-            startParty={party} onBack={leave} onPay={() => setScreen("checkout")}
+            onBack={leave} onPay={checkoutOnPay}
+            refreshInventory={svg.refreshInventory}
+            eventRecord={svg.eventRecord}
             {...(player.on ? { mapSlot: player.mapSlot, findSeats: player.findSeats, onParty: player.onParty, onRange: player.onRange } : {})} playerVenue={playerVenue} playerApi={playerApi} onPlayerFailed={() => setPlayerFailed(true)}
             eventMode={{
               title: worstTitle ?? info.name, backLabel: "Back", detailsTitle: info.name, detailsText: `${info.day}, ${info.date} · ${info.time}`,

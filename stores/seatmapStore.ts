@@ -1,9 +1,25 @@
 import { create } from "zustand";
 import useFiltersStore, { type TicketGroup } from "./filtersStore";
+import {
+  adjacentSeatsUnavailableError,
+  invalidOfferQuantityError,
+  maxTicketLimitError,
+  mixedMapSelectionError,
+} from "@/lib/mapSelection";
+import {
+  exceededSelectionTicketLimit,
+  limitsFromSeatedOfferRow,
+  limitsFromTicketGroup,
+  offerDisplayName,
+  offerMaxQuantity,
+  quantityIsAllowed,
+  quantityRestrictionLabel,
+} from "@/lib/ticketQuantityLimits";
 import type {
   SeatmapBackground,
   SeatmapMapping,
 } from "@/lib/seatmapLookups";
+import { adjacentSeatWindow } from "@/lib/seatmapLookups";
 import {
   trackSelectTicket,
   type TrackingOrganization,
@@ -21,6 +37,34 @@ const effectiveUnitPrice = (ticketGroup: TicketGroup) => {
   if (offer && "freeOffer" in offer && offer.freeOffer) return 0;
   return ticketGroup.price ?? 0;
 };
+
+function offerIdentity(group: TicketGroup) {
+  const source = group.package || group.offer;
+  const id = source?.id ?? source?.name;
+  return id == null || id === "" ? "" : String(id);
+}
+
+function distinctOfferGroups(groups: TicketGroup[]) {
+  const seen = new Set<string>();
+  const unique: TicketGroup[] = [];
+  for (const group of groups) {
+    const key = offerIdentity(group) || "offer";
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(group);
+  }
+  return unique;
+}
+
+function limitedOfferName(
+  selected: TicketGroup[],
+  incoming: TicketGroup[],
+  limit: number,
+) {
+  if (distinctOfferGroups([...selected, ...incoming]).length < 2) return null;
+  const match = incoming.find((group) => offerMaxQuantity(group) === limit);
+  return match ? offerDisplayName(match) : null;
+}
 
 const resetState = {
   scale: 1,
@@ -85,7 +129,10 @@ type SeatmapState = {
   setSeatmapId: (id: string | number | null) => void;
   _addToSeats: (ticketGroup: TicketGroup) => void;
   _calculateTotals: () => void;
-  _withingEventTicketLimit: (additionalTickets: number) => boolean;
+  _withingEventTicketLimit: (
+    additionalTickets: number,
+    incoming?: TicketGroup | TicketGroup[],
+  ) => boolean;
   resetMapState: () => void;
   selectGASeats: (selectedGroups: TicketGroup[]) => void;
   selectSpecificSeat: (id: string | number, ticketGroup: TicketGroup) => void;
@@ -172,43 +219,75 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
     set({ totalCount: seatedCount + gaCount, totalPrice: newTotalPrice });
   },
 
-  _withingEventTicketLimit: (additionalTickets) => {
-    const limit =
-      get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit;
-    if (!limit) return true;
-
-    const { selectedFromMap } = get();
-    const currentGA = selectedFromMap
-      .filter((g) => g.GA === true)
-      .reduce((sum, g) => sum + (g.quantity || 0), 0);
-    const currentSeated = selectedFromMap.filter((g) => g.GA === false).length;
-    return currentGA + currentSeated + additionalTickets <= limit;
+  _withingEventTicketLimit: (additionalTickets, incoming) => {
+    const incomingGroups = incoming
+      ? Array.isArray(incoming)
+        ? incoming
+        : [incoming]
+      : [];
+    return (
+      exceededSelectionTicketLimit(
+        get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit,
+        get().selectedFromMap,
+        incomingGroups,
+        additionalTickets,
+      ) == null
+    );
   },
 
   resetMapState: () => set(resetState),
 
   selectGASeats: (selectedGroups) => {
+    const mixed = mixedMapSelectionError(
+      get().selectedFromMap,
+      selectedGroups,
+    );
+    if (mixed) {
+      set({ seatedError: mixed });
+      return;
+    }
+    const eventLimit =
+      get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit;
+    for (const group of selectedGroups) {
+      const limits = limitsFromTicketGroup(group, eventLimit);
+      const qty = Number(group.quantity || 0);
+      if (!quantityIsAllowed(qty, limits)) {
+        set({
+          seatedError: invalidOfferQuantityError(
+            quantityRestrictionLabel(limits),
+          ),
+        });
+        return;
+      }
+    }
     const totalNew = selectedGroups.reduce(
       (sum, { quantity }) => sum + (quantity || 0),
       0,
     );
-    if (!get()._withingEventTicketLimit(totalNew)) {
-      const limit =
-        get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit;
+    const gaLimit = exceededSelectionTicketLimit(
+      eventLimit,
+      get().selectedFromMap,
+      selectedGroups,
+      totalNew,
+    );
+    if (gaLimit != null) {
       set({
-        seatedError: {
-          title: "Max ticket limit reached",
-          message: `Adding these tickets would exceed the ticket limit of ${limit}. Please change your selection.`,
-          buttonText: "Close",
-        },
+        seatedError: maxTicketLimitError(
+          gaLimit,
+          limitedOfferName(get().selectedFromMap, selectedGroups, gaLimit),
+        ),
       });
       return;
     }
+    const organization = useFiltersStore.getState().event
+      ?.organization as TrackingOrganization | undefined;
+    set((state) => ({
+      selectedFromMap: [...state.selectedFromMap, ...selectedGroups],
+    }));
+    get()._calculateTotals();
     selectedGroups.forEach((group) => {
-      get()._addToSeats(group);
       trackSelectTicket({
-        organization: useFiltersStore.getState().event
-          ?.organization as TrackingOrganization | undefined,
+        organization,
         ticket: group,
         quantity: group?.quantity || 1,
       });
@@ -216,15 +295,23 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
   },
 
   selectSpecificSeat: (id, ticketGroup) => {
-    if (!get()._withingEventTicketLimit(1)) {
-      const limit =
-        get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit;
+    const mixed = mixedMapSelectionError(get().selectedFromMap, ticketGroup);
+    if (mixed) {
+      set({ seatedError: mixed });
+      return;
+    }
+    const seatLimit = exceededSelectionTicketLimit(
+      get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit,
+      get().selectedFromMap,
+      [ticketGroup],
+      1,
+    );
+    if (seatLimit != null) {
       set({
-        seatedError: {
-          title: "Max ticket limit reached",
-          message: `Adding these tickets would exceed the ticket limit of ${limit}. Please change your selection.`,
-          buttonText: "Close",
-        },
+        seatedError: maxTicketLimitError(
+          seatLimit,
+          limitedOfferName(get().selectedFromMap, [ticketGroup], seatLimit),
+        ),
       });
       return;
     }
@@ -280,19 +367,64 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
   },
 
   selectSeatedOffers: (seatId, groups) => {
-    const totalNew = groups.reduce(
-      (sum, g) => sum + (g.quantity || 1),
-      0,
-    );
-    if (!get()._withingEventTicketLimit(totalNew)) {
-      const limit =
-        get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit;
+    const mixed = mixedMapSelectionError(get().selectedFromMap, groups);
+    if (mixed) {
+      set({ seatedError: mixed });
+      return;
+    }
+    const picks = groups.filter((group) => Number(group.quantity) > 0);
+    if (!picks.length) return;
+    if (picks.length !== 1) {
       set({
-        seatedError: {
-          title: "Max ticket limit reached",
-          message: `Adding these tickets would exceed the ticket limit of ${limit}. Please change your selection.`,
-          buttonText: "Close",
-        },
+        seatedError: invalidOfferQuantityError("1 per seat"),
+      });
+      return;
+    }
+    const eventLimit =
+      get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit;
+    const [group] = picks;
+    const limits = limitsFromSeatedOfferRow(group, eventLimit);
+    const qty = Number(group.quantity || 0);
+    if (!quantityIsAllowed(qty, limits)) {
+      set({
+        seatedError: invalidOfferQuantityError(
+          quantityRestrictionLabel(limits),
+        ),
+      });
+      return;
+    }
+    const offerLimit = exceededSelectionTicketLimit(
+      eventLimit,
+      get().selectedFromMap,
+      picks,
+      qty,
+    );
+    if (offerLimit != null) {
+      set({
+        seatedError: maxTicketLimitError(
+          offerLimit,
+          limitedOfferName(get().selectedFromMap, picks, offerLimit),
+        ),
+      });
+      return;
+    }
+    const alreadySelected = new Set(
+      get().selectedFromMap.map((selected) => String(selected.seatId)),
+    );
+    const rowSeatIds = Array.isArray(group.seatIds)
+      ? group.seatIds.map(String)
+      : [];
+    const clickedId = String(seatId);
+    const selectedSeatIds = adjacentSeatWindow(
+      get().data,
+      clickedId,
+      rowSeatIds,
+      alreadySelected,
+      qty,
+    );
+    if (!selectedSeatIds) {
+      set({
+        seatedError: adjacentSeatsUnavailableError(qty),
       });
       return;
     }
@@ -303,15 +435,20 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
             ...state.data,
             seats: {
               ...state.data.seats,
-              [String(seatId)]: {
-                ...state.data.seats?.[String(seatId)],
-                seatId: String(seatId),
-                cx: state.data.seats?.[String(seatId)]?.cx ?? 0,
-                cy: state.data.seats?.[String(seatId)]?.cy ?? 0,
-                w: state.data.seats?.[String(seatId)]?.w ?? 0,
-                h: state.data.seats?.[String(seatId)]?.h ?? 0,
-                selected: true,
-              },
+              ...Object.fromEntries(
+                selectedSeatIds.map((id) => [
+                  id,
+                  {
+                    ...state.data?.seats?.[id],
+                    seatId: id,
+                    cx: state.data?.seats?.[id]?.cx ?? 0,
+                    cy: state.data?.seats?.[id]?.cy ?? 0,
+                    w: state.data?.seats?.[id]?.w ?? 0,
+                    h: state.data?.seats?.[id]?.h ?? 0,
+                    selected: true,
+                  },
+                ]),
+              ),
             },
           }
         : state.data,
@@ -319,20 +456,23 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
 
     const organization = useFiltersStore.getState().event
       ?.organization as TrackingOrganization | undefined;
-    groups.forEach((group) => {
-      const selectedOffer = group.offer || group.package;
-      const selectedTicket = {
-        seatId,
-        seatNumber: get().data?.seats?.[String(seatId)]?.seatNumber,
-        ...group,
-        offer: selectedOffer as TicketGroup["offer"],
-        offerIds: selectedOffer?.id ? [selectedOffer.id] : group.offerIds,
-      };
-      get()._addToSeats(selectedTicket);
+    const selectedTickets = selectedSeatIds.map((selectedSeatId) => ({
+      ...group,
+      seatId: selectedSeatId,
+      seatNumber: get().data?.seats?.[selectedSeatId]?.seatNumber,
+      quantity: 1,
+      offer: group.offer,
+      offerIds: group.offer?.id ? [group.offer.id] : group.offerIds,
+    }));
+    set((state) => ({
+      selectedFromMap: [...state.selectedFromMap, ...selectedTickets],
+    }));
+    get()._calculateTotals();
+    selectedTickets.forEach((selectedTicket) => {
       trackSelectTicket({
         organization,
         ticket: selectedTicket,
-        quantity: group.quantity || 1,
+        quantity: selectedTicket.quantity || 1,
       });
     });
   },
