@@ -179,9 +179,14 @@ function itemsOf(cart: CartData) {
 function ledgerOf(cart: CartData, donation: number, was: number | null): LedgerRow[] {
   const { count, label } = itemsOf(cart);
   const rows: LedgerRow[] = [{ label: `${count} ${label}`, value: was != null ? formatCurrency(was) : "", strike: true }];
+  /* a plain ticket cart's total is all-in, so the tickets line is what is left once the fees and tax are taken out (shown as "Tickets: $18.00 × 2"); promo carts keep the struck line above */
+  if (was == null && !cart.flex_pack && !cart.access_pass_template && !cart.package && count > 0) {
+    const sub = Number(cart.total ?? 0) - Number(cart.serviceFee || 0) - Number(cart.processingFee || 0) - Number(cart.salesTax ?? cart.totalTax ?? 0);
+    if (sub > 0) rows[0] = { label: `Tickets: ${formatCurrency(sub / count)} × ${count}`, value: formatCurrency(sub) };
+  }
   if (Number(cart.serviceFee || 0) > 0) rows.push({ label: "Service fee", value: formatCurrency(cart.serviceFee) });
   if (Number(cart.processingFee || 0) > 0) rows.push({ label: "Processing fee", value: formatCurrency(cart.processingFee) });
-  if (Number(cart.salesTax || cart.totalTax || 0) > 0) rows.push({ label: "Tax", value: formatCurrency(cart.salesTax ?? cart.totalTax) });
+  rows.push({ label: "Tax", value: formatCurrency(Number(cart.salesTax ?? cart.totalTax ?? 0)) }); // always shown, even at $0.00
   if (donation > 0) rows.push({ label: "Donation", value: formatCurrency(donation) });
   /* a row with nothing to show (the items, before a promo has a price to strike) is left out */
   return rows.filter((r) => r.value);
@@ -732,6 +737,11 @@ function CheckoutPage() {
         real={{
           ledger,
           extras: donation,
+          /* guest checkout: shown to a buyer who is not logged in, asking who the tickets go to before the card form. /checkout?guest=1 forces it on for a logged-in
+             buyer, to preview it. It only draws the step: the login redirect and the cart load above still need an account until the API takes a guest cart (see GuestStep.tsx). */
+          guest: !isAuthenticated || searchParams.get("guest") === "1"
+            ? { team: org?.name, signInHref: `/login/?from=${encodeURIComponent(`/checkout/?${new URLSearchParams([...searchParams].filter(([k]) => k !== "guest")).toString()}`)}` }
+            : undefined,
           form: ({ apiRef, onComplete, onProgress }) =>
             clientSecret && stripe && elementsOptions && checkoutCart ? (
               <Elements key={`${clientSecret}-${dark ? "d" : "l"}`} stripe={stripe} options={elementsOptions}>

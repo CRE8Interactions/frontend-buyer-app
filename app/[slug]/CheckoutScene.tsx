@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { secPair } from "@/lib/secName";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import NumberFlow from "@number-flow/react";
 import { ArrowLeft, Lock } from "@phosphor-icons/react";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import Button from "@/components/atoms/Button";
 import { Alert, AlertContent, AlertDescription, AlertIndicator, AlertTitle } from "@/components/ui/alert";
 import { sectionImageIdentifiers } from "@/lib/seatView";
@@ -15,11 +16,42 @@ import SeatPeek from "./SeatPeek";
 import { useSeatStill } from "@/lib/seat-still";
 import StripeCard, { type CardApi } from "./StripeCard";
 import TearToPay from "./TearToPay";
+import GuestStep, { GuestSummary, Stepper, type GuestDetails } from "./GuestStep";
 
 /* The checkout as a scene: the view from the seat is the whole page. The real photo fills the screen, dimmed, grey and a little soft, as if it were locked; the seat is
    the headline over it; a solid payment card sits on top. Each card field that comes out right brings the view a step into focus and into colour, so filling the form
    is unlocking the view; tearing the stub takes it all the way, for a beat ("That's your view."), before the confirmation. An order with no seat photo (a flex pack)
    gets the team colour instead, and the rest is the same. The two-panel look is still in Checkout.tsx; CheckoutSwitch.tsx picks. */
+
+/** What the total is made of, small, under the total. Always open on a wide screen; on a phone it folds into the app's accordion ("Price breakdown"). */
+function Breakdown({ rows }: { rows: { label: string; value: string; strike?: boolean }[] }) {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 899px)");
+    const sync = () => setNarrow(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  const list = (
+    <dl style={{ rowGap: 6 }} className="grid text-[13px] leading-snug text-white/80">
+      {rows.map((r) => <div key={r.label} className="flex items-baseline justify-between gap-6"><dt className="text-white/65">{r.label}</dt><dd className={`tabular-nums ${r.strike ? "text-white/55 line-through" : ""}`}>{r.value}</dd></div>)}
+    </dl>
+  );
+  return (
+    <div style={{ maxWidth: narrow ? undefined : 340 }} className="mt-1 border-t border-dashed border-white/30 pt-3">
+      {narrow ? (
+        <Accordion type="single" collapsible className="[--hover-fill:transparent] [--open-fill:transparent]">
+          <AccordionItem value="breakdown" className="rounded-none">
+            {/* px-0 keeps the text on the column's left edge, like the lines above it */}
+            <AccordionTrigger className="min-h-0 px-0 py-1 text-[13px] font-normal text-white/70">Price breakdown</AccordionTrigger>
+            <AccordionContent className="px-0 pt-2 pb-1">{list}</AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      ) : list}
+    </div>
+  );
+}
 
 /** The countdown for this screen is a fuse: a line along the very top edge of the screen that drains with the hold (the way a story's progress bar does), and the time as plain
     text beside the Back button, with no pill around it. It is white on the team colour. In the last minute the fuse turns a light coral-red and breathes, and a small dot pulses by the
@@ -56,6 +88,9 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
   const [payError, setPayError] = useState<string | null>(null);
   const [fresh, setFresh] = useState(0);
   const [apple, setApple] = useState(true);
+  const [guest, setGuest] = useState<GuestDetails | null>(null);
+  const [guestDraft, setGuestDraft] = useState<GuestDetails | null>(null); // what they typed, kept so Edit reopens the form filled in
+  const needGuest = !!real?.guest && !guest;
   const [left, setLeft] = useState(() => {
     if (!holdSeconds) return null;
     if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") { const q = Number(new URLSearchParams(window.location.search).get("hold")); if (q > 0) return q; }
@@ -165,7 +200,8 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
           {left !== null && span !== null && <SceneClock left={left} span={span} low={low} expired={expired} />}
         </header>
 
-        <div className={`grid min-h-0 gap-4 transition-[opacity,transform] duration-500 md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] md:gap-10 ${gone}`}>
+        <style>{`/* tablets (768-899px): two columns are too tight for the seat block and the card, so it stacks like a phone until there is room */@media (min-width:768px) and (max-width:899px){.co-grid{grid-template-columns:minmax(0,1fr)!important;gap:1rem!important}.co-pay{align-self:stretch!important}}`}</style>
+        <div className={`co-grid grid min-h-0 gap-4 transition-[opacity,transform] duration-500 md:grid-cols-[minmax(0,1fr)_minmax(0,440px)] md:gap-10 ${gone}`}>
           {/* the order, top to bottom: who it is for, then the seat (the one headline), the map, and the total, which is a step quieter. Left-aligned on one edge, and
               its last line shares a bottom edge with the payment card. */}
           <motion.section aria-label="Your order" className="flex min-h-[34svh] flex-col justify-between gap-8 md:min-h-0" initial={still ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }}>
@@ -245,24 +281,32 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
               <div className="grid gap-2.5">
                 <p className="text-sm font-medium leading-none text-white/70">Total due</p>
                 <Money value={total} className="text-[clamp(40px,4.4vw,64px)] font-medium leading-none tracking-[-0.045em] tabular-nums" />
-                <p className="text-sm leading-snug text-white/70">{seatLines.length === 1 ? `${seatLines[0].note} · ` : seatLines.length > 1 ? `${seatCount} seats in ${blocks.length === 1 ? "one section" : `${blocks.length} sections`} · ` : ""}{real?.ledger?.length ? "what it is made of is below" : "taxes and fees included"}</p>
-                {real?.ledger?.length ? (
-                  <dl className="mt-1 flex max-w-[460px] flex-wrap gap-x-6 gap-y-1 border-t border-dashed border-white/30 pt-3 text-sm text-white/80">
-                    {real.ledger.map((r) => <div key={r.label} className="flex items-baseline gap-2"><dt className="text-white/65">{r.label}</dt><dd className={`tabular-nums ${r.strike ? "text-white/55 line-through" : ""}`}>{r.value}</dd></div>)}
-                  </dl>
-                ) : null}
+                <p style={{ marginTop: -14 }} className="text-sm leading-snug text-white/70">{seatLines.length === 1 ? `${seatLines[0].note} · ` : seatLines.length > 1 ? `${seatCount} seats in ${blocks.length === 1 ? "one section" : `${blocks.length} sections`} · ` : ""}taxes and fees included</p>
+                {real?.ledger?.length ? <Breakdown rows={real.ledger} /> : null}
               </div>
             </div>
           </motion.section>
 
           {/* the payment: one solid card over the view */}
-          <motion.section aria-label="Payment" className="flex flex-col rounded-[28px] bg-h-surface p-5 text-h-foreground shadow-[0_28px_70px_-24px_rgb(0_0_0/0.55)] md:self-end md:p-6" initial={still ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.12, ease: EASE }}>
-            <h1 className="pg-h1 !mb-5 !text-[clamp(26px,2.6vw,34px)]">Payment</h1>
-
+          <motion.section aria-label="Payment" className="co-pay flex flex-col rounded-[28px] bg-h-surface p-5 text-h-foreground shadow-[0_28px_70px_-24px_rgb(0_0_0/0.55)] md:self-end md:p-6" initial={still ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.12, ease: EASE }}>
             {expired && (
               <Alert variant="danger" className="mb-4"><AlertIndicator /><AlertContent><AlertTitle>Your seats were released</AlertTitle><AlertDescription>The hold ran out before payment. Nothing was charged. Pick your seats again to start a new hold.</AlertDescription>
                 <Button className="mt-2 w-max" onClick={() => (onExpired ?? onBack)()}>Pick seats again</Button></AlertContent></Alert>
             )}
+
+            <AnimatePresence mode="wait" initial={false}>
+              {needGuest ? (
+                <motion.div key="guest" initial={still ? false : { opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0, filter: "blur(0px)" }} exit={still ? { opacity: 0 } : { opacity: 0, x: -24, filter: "blur(4px)" }} transition={{ duration: 0.24, ease: EASE }}>
+                  <GuestStep
+                    team={real?.guest?.team} signInHref={real!.guest!.signInHref} initial={guestDraft}
+                    onSubmit={(d) => { setGuest(d); setGuestDraft(d); real?.guest?.onSubmit?.(d); }}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div key="pay" initial={still ? false : { opacity: 0, x: 24, filter: "blur(4px)" }} animate={{ opacity: 1, x: 0, filter: "blur(0px)" }} exit={{ opacity: 0 }} transition={{ duration: 0.28, ease: EASE }}>
+                  {real?.guest && <Stepper step={2} />}
+                  <h1 className="pg-h1 !mb-5 !text-[clamp(26px,2.6vw,34px)]">Payment</h1>
+                  {guest && <GuestSummary details={guest} onEdit={() => setGuest(null)} />}
 
             {/* the real form carries its own wallets (Apple Pay, Google Pay, Link) inside Stripe's element; the demo draws its own */}
             {!real && (
@@ -303,6 +347,9 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
               />
             </div>
             <p className="mt-4 text-pretty text-center text-xs leading-relaxed text-h-muted">By paying you agree to the Purchase Policy and Terms &amp; Conditions.{real || process.env.NEXT_PUBLIC_DEMO === "true" ? null : <><br /><span className="block opacity-80">Test mode, nothing is charged.</span><span className="block opacity-80 tabular-nums">4242 4242 4242 4242 pays · 4000 0000 0000 0002 declines</span></>}</p>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.section>
         </div>
       </div>

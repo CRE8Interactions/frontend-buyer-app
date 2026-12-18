@@ -118,6 +118,16 @@ const routes: Route[] = [
   { methods: ["post"], match: endsWith("/events/place-ga-tickets-into-cart"), handle: () => ({ data: demoCart() }) },
   { methods: ["post"], match: endsWith("/events/place-tickets-into-cart"), handle: () => ({ data: demoCart() }) },
   { methods: ["post"], match: endsWith("/tickets/checkAccessCode"), handle: () => ({ data: true }) },
+  // GET /cart/myCart — a fixed two-ticket cart (all-in total 42.78 = 2 x 18 + 5 service + 1.78 processing) so /checkout?cartId=demo renders
+  {
+    methods: ["get"],
+    match: endsWith("/cart/myCart"),
+    handle: async () => {
+      const base = (await snap(`event-${SEATED_CODE}.json`)) as { event?: unknown };
+      const tickets = [1, 2].map((n) => ({ id: n, generalAdmission: false, sectionName: "H", sectionNumber: "H", rowNumber: "P", seatNumber: String(n + 4), cost: 18 }));
+      return { data: { id: "demo-cart-0001", tickets, event: base.event ?? base, total: 42.78, serviceFee: 5, processingFee: 1.78, salesTax: 0, remainingTime: 900 } };
+    },
+  },
 
   // ---- Login (any code works) ----
   { methods: ["post"], match: endsWith("/registration/validate-email"), handle: () => ({ data: { verdict: "Valid" } }) },

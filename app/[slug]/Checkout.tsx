@@ -1,5 +1,6 @@
 "use client";
 
+import type { GuestDetails } from "./GuestStep";
 import Link from "next/link";
 import { secPair } from "@/lib/secName";
 import { useEffect, useRef, useState } from "react";
@@ -107,6 +108,8 @@ export type RealCheckout = {
   extras?: React.ReactNode;
   /** what the total is made of, under the total */
   ledger?: { label: string; value: string; strike?: boolean }[];
+  /** guest checkout: the Payment card starts with who the tickets go to (no account), and the card form follows. `onSubmit` gets the details when the buyer continues. */
+  guest?: { team?: string; signInHref: string; onSubmit?: (d: GuestDetails) => void };
 };
 
 export type CheckoutProps = {
