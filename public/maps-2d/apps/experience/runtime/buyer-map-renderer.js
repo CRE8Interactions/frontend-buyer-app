@@ -65,18 +65,27 @@ export function createBuyerMapRenderer({
         }
       });
     }
-    /* 2026-11-28 the key names only what is on the map right now: a mark nobody can see (no locked seats, nothing picked yet, no wheelchair space on sale) is left out */
-    const has = { available: false, locked: false, taken: false, wheelchair: false, exclusive: false };
+    /* Available, Unavailable and Selected stay in the key; Locked, Accessible and Exclusive appear only when such seats are on the map now */
+    const has = { locked: false, wheelchair: false, exclusive: false };
     for (const seat of session.map.seats) {
       const st = session.store.status(seat.id);
-      if (st === 'available') { has.available = true; if (seat.accessible || seat.da) has.wheelchair = true; if (seat.exclusive) has.exclusive = true; }
-      else if (st === 'locked') has.locked = true;
-      else has.taken = true;
-      if (has.available && has.locked && has.taken && has.wheelchair && has.exclusive) break;
+      if (st === 'locked') has.locked = true;
+      if (st === 'available') {
+        if (seat.accessible || seat.da) has.wheelchair = true;
+        if (seat.exclusive) has.exclusive = true;
+      }
+      if (has.locked && has.wheelchair && has.exclusive) break;
     }
-    const picked = [...session.store.cart.values()].some((line) => (line.seatIds || []).length);
     const items = disclosure.querySelector('.map-legend-items'),
-      markup = `${has.available ? (priced ? `<span class="legend-item legend-phone-only"><i class="tier" style="--tier:0.400" aria-hidden="true"></i>Available</span>${priced}` : `<span class="legend-item"><span class="legend-offers" aria-hidden="true">${dots}</span>Available</span>`) : ''}${picked ? '<span class="legend-item legend-selected"><i class="selected" aria-hidden="true"></i>Selected</span>' : ''}${has.locked ? '<span class="legend-item"><i class="locked" aria-hidden="true"></i>Locked</span>' : ''}${has.taken ? '<span class="legend-item"><i class="unavailable" aria-hidden="true"></i><span class="legend-long">Unavailable</span><span class="legend-short" aria-hidden="true">Taken</span></span>' : ''}${has.wheelchair ? '<span class="legend-item"><i class="wheelchair" aria-hidden="true"></i>Wheelchair</span>' : ''}${has.exclusive ? '<span class="legend-item"><i class="exclusive" aria-hidden="true"></i>Exclusive</span>' : ''}`;
+      availablePart = priced
+        ? `<span class="legend-item legend-phone-only"><i class="tier" style="--tier:0.400" aria-hidden="true"></i>Available</span>${priced}`
+        : `<span class="legend-item"><span class="legend-offers" aria-hidden="true">${dots}</span>Available</span>`,
+      statusItems = `${availablePart}<span class="legend-item legend-selected"><i class="selected" aria-hidden="true"></i>Selected</span><span class="legend-item"><i class="unavailable" aria-hidden="true"></i><span class="legend-long">Unavailable</span><span class="legend-short" aria-hidden="true">Taken</span></span>${has.locked ? '<span class="legend-item"><i class="locked" aria-hidden="true"></i>Locked</span>' : ''}`,
+      typeItems = `${has.exclusive ? '<span class="legend-item"><i class="exclusive" aria-hidden="true"></i>Exclusive</span>' : ''}${has.wheelchair ? '<span class="legend-item"><i class="wheelchair" aria-hidden="true"></i>Accessible</span>' : ''}`,
+      hasType = Boolean(typeItems),
+      statusBlock = `<div class="legend-section"><span class="legend-section-label">Seat status</span><div class="legend-section-items">${statusItems}</div></div>`,
+      typeBlock = hasType ? `<div class="legend-section"><span class="legend-section-label">Seat type</span><div class="legend-section-items">${typeItems}</div></div>` : '',
+      markup = `${statusBlock}${typeBlock}`;
     if (items.innerHTML !== markup) items.innerHTML = markup;
     const preview = disclosure.querySelector('.legend-preview');
     if (preview.innerHTML !== dots) preview.innerHTML = dots;

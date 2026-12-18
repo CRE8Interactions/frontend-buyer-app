@@ -53,4 +53,13 @@ describe("storefrontPackages", () => {
     ]);
     expect(passes[0]?.price).toBe("—");
   });
+
+  it("drops storefront packages that have no uuid", () => {
+    const passes = mapStorefrontPackages("icedogs", [
+      { uuid: "pkg-1", name: "Listed", price: 100 },
+      { name: "Invisible", price: 50 },
+    ]);
+    expect(passes).toHaveLength(1);
+    expect(passes[0]?.title).toBe("Listed");
+  });
 });

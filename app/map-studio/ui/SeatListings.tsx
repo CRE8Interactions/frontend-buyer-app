@@ -20,10 +20,20 @@ import { sectionImageIdentifiers } from "@/lib/seatView";
 import manifest from "@/lib/seat-view-manifest.json";
 const made = new Set<string>(manifest);
 import { money } from "@/lib/money";
+import {
+  clampQuantity,
+  DEFAULT_SEATED_TICKET_LIMIT,
+  limitsFromGaTier,
+  normalizeGlobalTicketLimit,
+  quantityIsAllowed,
+  quantityRestrictionLabel,
+  type QuantityLimits,
+} from "@/lib/ticketQuantityLimits";
+import useFiltersStore from "@/stores/filtersStore";
 import { floatHost } from "@/components/organisms/InteractiveSeatmap/FloatingCard";
 import { Loader } from "@/components/ui/loader";
 import { Skeleton } from "@/components/ui/skeleton";
-import { alsoSoldAs, gaTiersOf, offerTitle, seatNumberOf, seatOffers, seatRange, seatsAt, slideMax, type Listing, type ListingSort } from "./SeasonSeatmap";
+import { alsoSoldAs, gaTiersOf, listingStepperLimits, offerTitle, openSeatsTogetherInListing, seatNumberOf, seatOffers, seatRange, seatsAt, slideMax, type Listing, type ListingSort } from "./SeasonSeatmap";
 
 /* The listings: every place to sit that fits the filters, as a list to go with the map, for the people who buy from a list and not from a map. Each one shows the venue's own picture of the
    view from that section, where it is, what it costs and what kind of seat it is, with a badge when it is the best match, the cheapest or the closest to the action. Tapping one opens it:
@@ -175,12 +185,22 @@ function Tags({ l, extra = [], noOffers }: { l: Listing; extra?: string[]; /** t
 }
 
 /* 2026-12-04 the quantity control: a grey minus, the count, a grey plus (the same pair as the "How many tickets?" prompt), library buttons only */
-function Qty({ value, min, max, onChange, disabled }: { value: number; min: number; max: number; onChange?: (q: number) => void; disabled?: boolean }) {
+function Qty({ value, min, max, limits, onChange, disabled }: { value: number; min: number; max: number; limits?: QuantityLimits; onChange?: (q: number) => void; disabled?: boolean }) {
+  const step = limits?.valid ? limits.step : 1;
+  const bump = (dir: -1 | 1) => {
+    if (!onChange) return;
+    if (limits?.valid) {
+      const next = clampQuantity(value + dir * step, limits);
+      if (quantityIsAllowed(next, limits)) onChange(next);
+    } else onChange(Math.max(min, Math.min(max, value + dir)));
+  };
+  const atMin = limits?.valid ? value <= limits.min : value <= min;
+  const atMax = limits?.valid ? value >= limits.max : value >= max;
   return (
     <div role="group" aria-label="How many tickets" className="flex shrink-0 items-center gap-1.5">
-      <UiButton variant="secondary" iconOnly aria-label="One fewer ticket" disabled={disabled || value <= min} onClick={() => onChange?.(value - 1)}><Minus weight="bold" /></UiButton>
+      <UiButton variant="secondary" iconOnly aria-label="One fewer ticket" disabled={disabled || atMin} onClick={() => bump(-1)}><Minus weight="bold" /></UiButton>
       <span className="min-w-6 text-center text-[17px] font-semibold leading-tight tracking-[-0.015em] tabular-nums" aria-live="polite"><NumberFlow value={value} /></span>
-      <UiButton variant="secondary" iconOnly aria-label="One more ticket" disabled={disabled || value >= max} onClick={() => onChange?.(value + 1)}><Plus weight="bold" /></UiButton>
+      <UiButton variant="secondary" iconOnly aria-label="One more ticket" disabled={disabled || atMax} onClick={() => bump(1)}><Plus weight="bold" /></UiButton>
     </div>
   );
 }
@@ -472,25 +492,32 @@ function SeatOffers() {
 
 /* a listing opened: the picture first, then the place and its price, your exact seats (the row drawn seat by seat, tap or slide to choose which), how many, and why this one */
 function Detail({ l, listings, party, unit, venueSlug, start, onSlide, onQty, onToggle, maxQty = 8, reducedFrom, pool, onSeatMap }: { /** a phone: opens the map full screen at seat level, to see and choose the exact seats */ onSeatMap?: () => void; /** Any number of tickets: tap a seat of the row to pick it or take it out */ onToggle?: (id: string) => void; pool?: Listing[]; reducedFrom?: number | null; maxQty?: number; l: Listing; listings: Listing[]; party: number; unit: string; venueSlug?: string; start: number; onSlide: (n: number) => void; onQty?: (n: number) => void }) {
-  /* the picture follows the seats picked: the 3D still is the view from the middle one of them, so it changes as the seats slide along the row */
-  const picked = l.ga || l.any ? [] : l.ids.slice(start, start + Math.max(1, party));
-  const viewSeat = picked.length ? { row: l.row.replace(/^row\s+/i, ""), number: seatNumberOf(picked[Math.floor((picked.length - 1) / 2)]) } : undefined;
   const picks = useSeatmapStore((st) => st.selectedFromMap);
   const mineIds = new Set(picks.map((g) => String(g.seatId)));
   const minePicked = l.ids.filter((id) => mineIds.has(id));
-  const max = slideMax(l, party);
   /* 2026-11-29 how many can be had here right now: the seats of this listing that are still on sale and side by side around the ones shown (the live seat table,
      the same one the map draws). The listing's own count is from when it was built: a ticket type picked since, a price range or a sale can have taken seats
      out, and the stepper used to keep counting tickets with no seat behind them (the map could not pick them and left them amber). */
-  const live = useSeatmapStore((st) => st.seatLookupTable);
-  const together = (() => {
-    if (l.exact || l.ga) return l.ids.length;
-    const at = Math.min(Math.max(0, start), Math.max(0, l.ids.length - 1)), on = (k: number) => !!live[l.ids[k]] || mineIds.has(l.ids[k]);
-    if (!on(at)) return Math.max(1, Math.min(l.open, party));
-    let a = at, b = at; while (a > 0 && on(a - 1)) a--; while (b < l.ids.length - 1 && on(b + 1)) b++;
-    return b - a + 1;
-  })();
+  const eventLimit = useFiltersStore((s) => s.eventTicketLimit);
+  const eventCap =
+    normalizeGlobalTicketLimit(eventLimit) ??
+    normalizeGlobalTicketLimit(maxQty) ??
+    DEFAULT_SEATED_TICKET_LIMIT;
+  const together = openSeatsTogetherInListing(l, start);
+  const limits = useMemo(
+    () => listingStepperLimits(l, together, eventCap),
+    [l.key, together, eventCap],
+  );
   const held = l.ga ? Math.max(1, Math.min(party, l.ga.available)) : l.exact ? l.ids.length : Math.max(1, party);
+  const displayQty = limits.valid ? clampQuantity(held, limits) : held;
+  /* the picture follows the seats picked: the 3D still is the view from the middle one of them, so it changes as the seats slide along the row */
+  const picked = l.ga || l.any ? [] : l.ids.slice(start, start + Math.max(1, displayQty));
+  const viewSeat = picked.length ? { row: l.row.replace(/^row\s+/i, ""), number: seatNumberOf(picked[Math.floor((picked.length - 1) / 2)]) } : undefined;
+  const max = slideMax(l, displayQty);
+  useEffect(() => {
+    if (!onQty || !limits.valid || displayQty === held) return;
+    onQty(displayQty);
+  }, [displayQty, held, limits.valid, limits.min, limits.max, limits.step, onQty]); // eslint-disable-line react-hooks/exhaustive-deps -- shrink when the row or offer cap changes
   /* keep your seats in view when they move (the arrows, the map), never while you tap inside the strip */
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -546,11 +573,11 @@ function Detail({ l, listings, party, unit, venueSlug, start, onSlide, onQty, on
       <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 rounded-[26px] bg-[color-mix(in_oklab,var(--h-foreground)_6%,transparent)] [:root[data-nt=light]_&]:bg-white [:root[data-nt=light]_&]:shadow-[inset_0_0_0_1px_rgb(0_0_0/0.05)] p-4">
         <div className="flex items-center justify-between gap-3">
           <span className="grid min-w-0 gap-0.5">
-            <b className="text-[17px] font-semibold leading-tight tracking-[-0.015em] tabular-nums" aria-live="polite">{l.ga ? (held === 1 ? "1 ticket" : `${held} tickets`) : l.any ? (minePicked.length ? `Seats ${seatRange(minePicked.map((id) => Number(seatNumberOf(id))))}` : "Pick your seats") : l.parts ? `${held} seats` : `Seats ${seatsAt(l, party, start)}`}</b>
-            <small className="text-sm font-medium text-h-foreground/80">{l.ga ? `No assigned seat · ${l.ga.available <= 10 ? `only ${l.ga.available} left` : `${l.ga.available} left`}` : l.any ? (minePicked.length ? `${minePicked.length} picked · ${l.open} open in this row` : `Tap any seats in this row, together or apart · ${l.open} open`) : reducedFrom ? `No ${reducedFrom} together here · ${l.open} open in this row` : onQty && !l.exact && held >= Math.min(maxQty, 8) && l.open > held ? `Up to ${held} tickets per order · ${l.open} open in this row` : `${l.open} open in this row`}</small>
+            <b className="text-[17px] font-semibold leading-tight tracking-[-0.015em] tabular-nums" aria-live="polite">{l.ga ? (displayQty === 1 ? "1 ticket" : `${displayQty} tickets`) : l.any ? (minePicked.length ? `Seats ${seatRange(minePicked.map((id) => Number(seatNumberOf(id))))}` : "Pick your seats") : l.parts ? `${displayQty} seats` : `Seats ${seatsAt(l, displayQty, start)}`}</b>
+            <small className="text-sm font-medium text-h-foreground/80">{l.ga ? `No assigned seat · ${l.ga.available <= 10 ? `only ${l.ga.available} left` : `${l.ga.available} left`}` : l.any ? (minePicked.length ? `${minePicked.length} picked · ${l.open} open in this row` : `Tap any seats in this row, together or apart · ${l.open} open`) : reducedFrom ? `No ${reducedFrom} together here · ${l.open} open in this row` : limits.valid && (limits.min > 1 || limits.step > 1 || limits.max < together) ? `${quantityRestrictionLabel(limits)} · ${together} open in this row` : `${together} open in this row`}</small>
           </span>
-          {onQty && (l.ga || (!l.exact && !l.any)) && l.open > 1 ? (
-            <Qty value={held} min={1} max={Math.max(1, Math.min(together, maxQty))} onChange={onQty} />
+          {onQty && limits.valid && (l.ga || (!l.exact && !l.any)) && Math.min(l.ga ? l.ga.available : l.open, together) > 1 ? (
+            <Qty value={displayQty} min={limits.min} max={limits.max} limits={limits} onChange={(n) => onQty(clampQuantity(n, limits))} />
           ) : null}
         </div>
 
@@ -575,7 +602,7 @@ function Detail({ l, listings, party, unit, venueSlug, start, onSlide, onQty, on
               {/* the row seat by seat: the seats you hold are filled in the team colour with their numbers; tap any seat to start your seats there */}
               <div className="relative flex min-w-0 flex-1 justify-center-safe gap-1.5 overflow-x-auto px-5 py-1 [mask-image:linear-gradient(to_right,transparent,#000_20px,#000_calc(100%-20px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" ref={strip} role="group" aria-label={`Row ${l.row}, ${l.open} open seats`}>
                 {l.ids.map((id, i) => {
-                  const mine = i >= start && i < start + held;
+                  const mine = i >= start && i < start + displayQty;
                   return (
                     <button key={id} type="button" aria-label={`Seat ${seatNumberOf(id)}${mine ? ", yours" : ""}`} aria-pressed={mine} disabled={max === 0} onClick={() => onSlide(Math.min(i, max))}
                       className={`grid size-10 shrink-0 place-items-center rounded-full text-[14px] font-semibold tabular-nums outline-none transition-transform duration-150 [transition-timing-function:var(--e-out)] focus-visible:shadow-[0_0_0_2px_var(--h-focus)] active:scale-90 ${mine ? "bg-[var(--t,var(--green))] text-white" : "bg-h-foreground/12 text-h-foreground/65 [@media(hover:hover)]:hover:bg-h-foreground/20"}`}>{seatNumberOf(id)}</button>
@@ -625,9 +652,24 @@ function GaDetail({ l, party, unit, venueSlug, maxQty = 8, onQty, onTier }: { l:
   const heldKey = held ? String(held.offer?.id ?? held.offer?.name ?? "ga") : "";
   const tier = tiers.find((t) => t.key === heldKey) ?? tiers[0];
   const price = tier?.price ?? l.price;
+  const eventLimit = useFiltersStore((s) => s.eventTicketLimit);
+  const eventCap =
+    normalizeGlobalTicketLimit(eventLimit) ??
+    normalizeGlobalTicketLimit(maxQty) ??
+    DEFAULT_SEATED_TICKET_LIMIT;
   const left = tier?.available ?? l.ga?.available ?? 0;
-  const max = Math.max(1, Math.min(left, maxQty));
-  const qty = Math.max(1, Math.min(Number(held?.quantity) || party, max));
+  const limits = useMemo(() => {
+    const base = tier
+      ? limitsFromGaTier({ cartGroup: tier.group as Record<string, unknown> }, eventCap)
+      : { min: 1, max: eventCap, step: 1, valid: true };
+    if (!base.valid) return base;
+    let max = Math.min(base.max, left, eventCap);
+    max = Math.floor(max / base.step) * base.step;
+    return { ...base, max, valid: base.min <= max };
+  }, [tier, left, eventCap]);
+  const qty = limits.valid
+    ? clampQuantity(Number(held?.quantity) || party, limits)
+    : Math.max(1, Math.min(Number(held?.quantity) || party, left, maxQty));
   const few = left <= 10 ? `Only ${left} left` : null;
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 px-3 pb-3">
@@ -656,7 +698,7 @@ function GaDetail({ l, party, unit, venueSlug, maxQty = 8, onQty, onTier }: { l:
             <b className="text-[17px] font-semibold leading-tight tracking-[-0.015em]">How many tickets?</b>
             <small className="text-[13px] text-h-foreground/65">No assigned seat</small>
           </span>
-          <Qty value={qty} min={1} max={max} onChange={onQty} disabled={!onQty} />
+          <Qty value={qty} min={limits.min} max={limits.max} limits={limits} onChange={onQty ? (n) => onQty(clampQuantity(n, limits)) : undefined} disabled={!onQty} />
         </div>
 
         {/* the ticket types, as the seat page's own cards: the name in full ink (it is the choice), the price beside it, a round mark that fills in the team colour,

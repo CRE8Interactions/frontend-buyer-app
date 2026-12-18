@@ -16,9 +16,19 @@ const instance = axios.create({
   ...(DEMO ? { adapter: demoAdapter } : {}),
 });
 
+/** Strapi answers without a trailing slash with 308; normalize once for every request. */
+function withTrailingSlash(url: string): string {
+  const q = url.indexOf("?");
+  const path = q >= 0 ? url.slice(0, q) : url;
+  const qs = q >= 0 ? url.slice(q) : "";
+  if (!path || path.endsWith("/")) return url;
+  return `${path}/${qs}`;
+}
+
 instance.interceptors.request.use((config) => {
   const base = browserApiBase();
   if (base) config.baseURL = base;
+  if (config.url) config.url = withTrailingSlash(config.url);
   return config;
 });
 
@@ -204,7 +214,7 @@ export const getEvent = (id: string) =>
   instance.get(`/events/${id}?filters[status][$eq]=on_sale`);
 
 export const getEventByShortCode = (id: string, slug: string, code: string) =>
-  instance.get(`/events/${slug}/${id}?code=${code}`);
+  instance.get(`/events/${slug}/${id}/?code=${code}`);
 
 export const getSeatmapByShortCode = (id: string, slug: string) =>
   instance.get(`/events/seatmap/${slug}/${id}`);
@@ -291,7 +301,12 @@ export const confirmCode = (data: unknown) =>
   instance.post("/tickets/unlock", data);
 
 export const checkAccessCode = (data: unknown) =>
-  instance.post("/tickets/checkAccessCode", data);
+  instance.post("/tickets/checkAccessCode/", data);
+
+export const findOffersByAccessCode = (data: {
+  event?: { id?: string | number; uuid?: string } | null;
+  code: string;
+}) => instance.post("/tickets/find-offers-by-access-code", data);
 
 export const getOffers = (eventId: string) =>
   instance.get(`/events/offers?uuid=${eventId}`);
@@ -309,7 +324,7 @@ export const placePackageIntoCart = (data: unknown) =>
   instance.post(`/events/place-package-into-cart`, data);
 
 export const getTicketGroups = (data: unknown) =>
-  instance.post(`/ticket-group/get-ticket-groups`, data);
+  instance.post(`/ticket-group/get-ticket-groups/`, data);
 
 export const getCart = (cartId: string) =>
   instance.get(`/cart/myCart?cartId=${cartId}`);

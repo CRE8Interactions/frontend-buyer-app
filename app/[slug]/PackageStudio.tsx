@@ -202,6 +202,17 @@ export default function PackageStudio({
     };
   }, [packageId]);
 
+  useEffect(() => {
+    if (!pkg) return;
+    const cap = pkg.maxQuantity ?? null;
+    useFiltersStore.getState().setEventTicketLimit(cap);
+    useSeatmapStore.setState({ eventTicketLimit: cap });
+    return () => {
+      useFiltersStore.getState().setEventTicketLimit(null);
+      useSeatmapStore.setState({ eventTicketLimit: null });
+    };
+  }, [pkg?.id, pkg?.maxQuantity]);
+
   const unitPrice = Number(pkg?.pricingTiers?.[0]?.price) || 0;
   const fromPrice = unitPrice > 0 ? unitPrice : undefined;
   const events = sortByDate(pkg?.events || []);

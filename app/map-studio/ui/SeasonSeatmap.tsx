@@ -2,11 +2,50 @@
 
 import { snapOf } from "@/lib/demo/href";
 import { secName } from "@/lib/secName";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { takeSeasonPrefetch } from "./seasonPrefetch";
-import { getEventByShortCode, getSeatmapByShortCode, getTicketGroups } from "@/lib/api";
+import {
+  findOffersByAccessCode,
+  getEventByShortCode,
+  getResaleTickets,
+  getSeatmapByShortCode,
+} from "@/lib/api";
+import {
+  BASELINE_INVENTORY_FILTERS,
+  fetchTicketGroupInventory,
+  markTicketGroupInventoryLoaded,
+  ticketGroupInventoryKey,
+  lastTicketGroupInventoryKey,
+} from "@/lib/inventoryFetch";
+import { listingStillNeedsAccessCode } from "@/lib/offerAccessListing";
+import {
+  accessCodeEntry,
+  mergeAccessCodeEntries,
+} from "@/lib/offerCodeAccess";
+import {
+  finalizeUnlockedInventory,
+  unlockOfferInTicketGroups,
+  verifyOfferAccessCode,
+} from "@/lib/offerUnlock";
 import { isConnectedCatalogOffer, isOfferHidden, parseTicketGroupInventory } from "@/lib/offerCatalog";
+import { omitHiddenSectionGroups } from "@/lib/hiddenSections";
+import { withResaleInventory } from "@/lib/resaleInventory";
+import {
+  offerIdFromAccessToken,
+  parseTicketingSearchParams,
+  type TicketingFilters,
+} from "@/lib/ticketingQuery";
 import { createSeatLookupTables, createSectionLookupTable, type SeatmapBackground, type SeatmapMapping } from "@/lib/seatmapLookups";
+import {
+  clampQuantity,
+  DEFAULT_SEATED_TICKET_LIMIT,
+  limitsFromTicketGroup,
+  partyQuantityChoices,
+  quantityIsAllowed,
+  quantityRestrictionRangeLabel,
+  normalizeGlobalTicketLimit,
+  type QuantityLimits,
+} from "@/lib/ticketQuantityLimits";
 import useFiltersStore, { type TicketGroup } from "@/stores/filtersStore";
 import useSeatmapStore from "@/stores/seatmapStore";
 
@@ -33,7 +72,10 @@ let cache: Loaded | null = null;
 export const apiSeatmap = () => cache?.map ?? null;
 /* the ticket limit the seats were last installed with, and the codes entered so far, so a code can open more seats and put the tables back up the same way */
 let lastMax = 8;
-const codes = new Set<string>();
+let accessCodeTokens: string[] = [];
+let baselineGroups: TicketGroup[] = [];
+/** listing rows may use a quantity-filtered snapshot while the map keeps baseline seats */
+let listingLookup: Record<string, TicketGroup> | null = null;
 /* the offer the buyer picked (its id): a seat sold as several offers is shown as that one, at its price */
 let pickedOffers: (string | number)[] = [];
 /* the map's seat tables and section fills as the API gave them, so a filter can narrow what the map shows and a cleared filter can put it all back */
@@ -79,6 +121,123 @@ export function installSeats(i: {
 /** The full seat tables the map was installed with (every seat, whatever a filter hides), for a map that is not the SVG one. */
 export function seatTables() { return base ? { lookup: base.lookup, sections: base.sections } : null; }
 
+const activeLookup = () => listingLookup ?? base?.lookup ?? {};
+
+export function getAccessCodeTokens() {
+  return [...accessCodeTokens];
+}
+
+/** Restore access-code tokens from the address bar before the first inventory fetch. */
+export function hydrateTicketingFromSearch(search: URLSearchParams) {
+  const { accessCodeTokens: fromUrl } = parseTicketingSearchParams(search);
+  if (fromUrl.length) {
+    accessCodeTokens = mergeAccessCodeEntries(accessCodeTokens, fromUrl);
+  }
+}
+
+export function offerNamesForIds(ids: Array<string | number>) {
+  if (!cache || !ids.length) return [];
+  const nameById = new Map<string, string>();
+  for (const g of cache.groups) {
+    const id = g.offer?.id;
+    const name = g.offer?.name?.trim();
+    if (id != null && name) nameById.set(String(id), name);
+  }
+  const names: string[] = [];
+  for (const id of ids) {
+    const name = nameById.get(String(id));
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+/** Offer names from `?offers=` ids, or from `?access_code=` tokens (`offerId:code`) when no offer id is in the URL. */
+export function offerNamesFromSearchParams(search: URLSearchParams) {
+  const parsed = parseTicketingSearchParams(search);
+  const ids = parsed.offerIds.length
+    ? parsed.offerIds
+    : parsed.accessCodeTokens.map(offerIdFromAccessToken).filter(Boolean);
+  return offerNamesForIds(ids);
+}
+
+function visibleGroups(groups: TicketGroup[], sections: NonNullable<SeatmapMapping["sections"]>) {
+  return omitHiddenSectionGroups(groups, sections);
+}
+
+function unlockedZoneNames() {
+  return offersOf().filter((o) => !o.locked).map((o) => o.name);
+}
+
+function applyLoadedInventory(
+  map: Record<string, unknown>,
+  groups: TicketGroup[],
+  event: Record<string, unknown>,
+  maxSeats: number,
+) {
+  const sections = (((map.mapping ?? {}) as SeatmapMapping).sections ?? {}) as NonNullable<SeatmapMapping["sections"]>;
+  const visible = visibleGroups(groups, sections);
+  const seats = createSeatLookupTables(visible, pickedOffers);
+  baselineGroups = groups;
+  listingLookup = seats.lookupTable;
+  installSeats({
+    map,
+    lookup: seats.lookupTable,
+    offers: seats.offersLookupTable,
+    sectionLookup: createSectionLookupTable(visible),
+    event,
+    maxSeats,
+  });
+}
+
+/** Rebuild seat lookups from cache without resetting the venue mapping (avoids a flash of every open seat). */
+function syncSeatTablesFromGroups() {
+  if (!cache || !base) return;
+  const visible = visibleGroups(cache.groups, base.sections);
+  const seats = createSeatLookupTables(visible, pickedOffers);
+  baselineGroups = cache.groups;
+  listingLookup = seats.lookupTable;
+  base = { lookup: seats.lookupTable, offers: seats.offersLookupTable, sections: base.sections };
+  const st = useSeatmapStore.getState();
+  st.setSeatLookupTable(seats.lookupTable);
+  st.setSeatOffersLookupTable(seats.offersLookupTable);
+}
+
+/** Refetch listing inventory for offer/access filters; map paint stays on baseline. Party size is applied on the client (`listingsFor`, `applyAvailability`), not via API quantity. */
+export async function refreshListingInventory(
+  event: Record<string, unknown>,
+  filters: TicketingFilters,
+) {
+  if (!cache || !process.env.NEXT_PUBLIC_API) return;
+  const tokens = filters.accessCodeTokens ?? accessCodeTokens;
+  const merged = {
+    ...filters,
+    quantity: 0,
+    offerIds: [],
+    accessCodeTokens: tokens,
+  };
+  if (ticketGroupInventoryKey(event, merged) === lastTicketGroupInventoryKey) {
+    return;
+  }
+  const res = await fetchTicketGroupInventory(event, {
+    ...filters,
+    quantity: 0,
+    offerIds: [],
+    accessCodeTokens: tokens,
+  }).catch(() => null);
+  const inv = parseTicketGroupInventory(res?.data);
+  const next = finalizeUnlockedInventory(
+    withGaDemo(veteranDemo(worstCase(inv.groups)), cache.map),
+    tokens,
+  );
+  if (next.length > 0) {
+    cache = { ...cache, groups: next };
+    baselineGroups = next;
+    applyLoadedInventory(cache.map, next, cache.event, lastMax);
+    return;
+  }
+  reinstall();
+}
+
 /** The price levels the map is coloured by: each real price with the seats still open at it, from the seat table the map was installed with. */
 export function levelsOf(lookup: Record<string, TicketGroup>) {
   const by = new Map<number, number>();
@@ -97,11 +256,13 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled, saved: 
 
   useEffect(() => {
     if (!enabled || !event) return;
+    if (typeof window !== "undefined") {
+      hydrateTicketingFromSearch(new URLSearchParams(window.location.search));
+    }
     let live = true;
     const apply = (c: Loaded) => {
       lastMax = maxSeats;
-      const seats = createSeatLookupTables(c.groups, pickedOffers);
-      installSeats({ map: c.map, lookup: seats.lookupTable, offers: seats.offersLookupTable, sectionLookup: createSectionLookupTable(c.groups), event: c.event, maxSeats });
+      applyLoadedInventory(c.map, c.groups, c.event, maxSeats);
     };
     if (cache && cache.key === key) {
       apply(cache); /* the state above already started from the cache */
@@ -121,14 +282,41 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled, saved: 
         const wrap = <T,>(p: Promise<T> | undefined, again: () => Promise<{ data: unknown }>) => (p ? p.then((data) => ({ data: data as unknown })).catch(again) : again());
         const evP = saved ? read("event.json") : wrap(pre?.ev, () => getEventByShortCode(event.code, event.slug, ""));
         const mapP = saved ? read("seatmap.json") : wrap(pre?.map, () => getSeatmapByShortCode(event.code, event.slug));
-        const askGroups = async () => { const e = ((await evP).data as { event?: unknown })?.event; return getTicketGroups({ event: e, quantity: 0, offerIds: [], priceRange: [0, 500], accessCodes: [], accessible: false, sort: "price", returnLocked: true }); };
-        const grP = saved ? read("groups.json") : wrap(pre?.groups, askGroups);
+        const askGroups = async () => {
+          const e = ((await evP).data as { event?: unknown })?.event;
+          return fetchTicketGroupInventory(e, {
+            ...BASELINE_INVENTORY_FILTERS,
+            accessCodeTokens,
+          });
+        };
+        /* access-code links need a coded inventory request; prefetch never sends codes */
+        const preGroups =
+          pre?.groups && accessCodeTokens.length === 0 ? pre.groups : undefined;
+        const grP = saved ? read("groups.json") : wrap(preGroups, askGroups);
         const [mapRes, evRes, gr] = await Promise.all([mapP, evP, grP]) as [{ data: unknown }, { data: { event?: unknown } }, { data: { ticketGroups?: unknown[] } }];
         const map = ((mapRes.data as { data?: Record<string, unknown> })?.data ?? mapRes.data) as Record<string, unknown>;
         const ev = (evRes.data?.event ?? null) as Record<string, unknown> | null;
         if (!map?.mapping || !ev) throw new Error("no map");
-        const inv = parseTicketGroupInventory(gr.data);
-        const list = withGaDemo(veteranDemo(worstCase(inv.groups)), map);
+        if (!saved && process.env.NEXT_PUBLIC_API) {
+          markTicketGroupInventoryLoaded(ev, {
+            ...BASELINE_INVENTORY_FILTERS,
+            accessCodeTokens,
+          });
+        }
+        let inv = parseTicketGroupInventory(gr.data);
+        const evForResale = (evRes.data?.event ?? null) as { id?: string | number; uuid?: string } | null;
+        if (!saved && evForResale) {
+          inv = {
+            ...inv,
+            groups: await withResaleInventory(evForResale, inv.groups, (id) =>
+              getResaleTickets(id),
+            ),
+          };
+        }
+        const list = finalizeUnlockedInventory(
+          withGaDemo(veteranDemo(worstCase(inv.groups)), map),
+          accessCodeTokens,
+        );
         if (!live) return;
         setInventoryScheduled(inv.scheduled);
         setScheduledAt(inv.scheduledTime);
@@ -153,7 +341,27 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled, saved: 
     return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([price, seats]) => ({ price, seats }));
   }, [groups]);
 
-  return { phase, groups, levels, inventoryScheduled, scheduledAt, inventorySoldOut };
+  const refreshInventory = useCallback(
+    async (filters: TicketingFilters) => {
+      if (!cache?.event) return;
+      await refreshListingInventory(cache.event, {
+        ...filters,
+        accessCodeTokens: filters.accessCodeTokens ?? accessCodeTokens,
+      });
+    },
+    [key, phase],
+  );
+
+  return {
+    phase,
+    groups,
+    levels,
+    inventoryScheduled,
+    scheduledAt,
+    inventorySoldOut,
+    refreshInventory,
+    eventRecord: cache?.event ?? null,
+  };
 }
 
 /** A run of seats side by side in one row, all at one price and all still open. */
@@ -223,6 +431,108 @@ export function nextTo(a: string, b: string): boolean {
   const x = seatNumberOf(a), y = seatNumberOf(b);
   return !/^\d+$/.test(x) || !/^\d+$/.test(y) || Math.abs(Number(x) - Number(y)) === 1;
 }
+function eventQuantityCap(fallback: number) {
+  return (
+    normalizeGlobalTicketLimit(useFiltersStore.getState().eventTicketLimit) ??
+    fallback
+  );
+}
+
+/** Can this contiguous run be bought as `n` tickets under the offer and event limits? */
+function runQuantityAllowed(
+  run: Run,
+  n: number,
+  globalMax?: number | null,
+): boolean {
+  const g = activeLookup()[run.ids[0]];
+  if (!g) return false;
+  return quantityIsAllowed(
+    n,
+    limitsFromTicketGroup(g as TicketGroup, globalMax),
+  );
+}
+
+/** Open seats side by side around `start` in this listing (live lookup + the buyer's picks). */
+export function openSeatsTogetherInListing(l: Listing, start: number): number {
+  if (l.exact || l.ga) return l.ids.length;
+  const st = useSeatmapStore.getState();
+  const live = st.seatLookupTable;
+  const mineIds = new Set(st.selectedFromMap.map((g) => String(g.seatId)));
+  const at = Math.min(Math.max(0, start), Math.max(0, l.ids.length - 1));
+  const on = (k: number) => !!live[l.ids[k]] || mineIds.has(l.ids[k]);
+  if (!on(at)) return Math.max(1, l.open);
+  let a = at;
+  let b = at;
+  while (a > 0 && on(a - 1)) a--;
+  while (b < l.ids.length - 1 && on(b + 1)) b++;
+  return b - a + 1;
+}
+
+/** Min, max, and step for the opened listing's quantity stepper (offer limits ∩ contiguous row ∩ event cap). */
+export function listingStepperLimits(
+  l: Listing,
+  together: number,
+  globalMax?: number | null,
+): QuantityLimits {
+  const eventCap = eventQuantityCap(
+    normalizeGlobalTicketLimit(globalMax) ?? DEFAULT_SEATED_TICKET_LIMIT,
+  );
+  const g = l.ga ? null : activeLookup()[l.ids[0]];
+  if (!g) {
+    const rowCap = Math.max(1, Math.floor(together));
+    const max = Math.min(rowCap, eventCap);
+    return { min: 1, max, step: 1, valid: max >= 1 };
+  }
+  const limits = limitsFromTicketGroup(g as TicketGroup, eventCap);
+  const cap = Math.max(0, Math.floor(together));
+  let max = Math.min(limits.max, eventCap, cap);
+  max = Math.floor(max / limits.step) * limits.step;
+  const valid = limits.valid && limits.min <= max;
+  return { min: limits.min, max, step: limits.step, valid };
+}
+
+export function clampListingDetailQty(
+  l: Listing,
+  start: number,
+  q: number,
+  globalMax?: number | null,
+): number {
+  const together = openSeatsTogetherInListing(l, start);
+  const limits = listingStepperLimits(l, together, globalMax);
+  if (!limits.valid) return Math.max(1, Math.min(q, together));
+  return clampQuantity(q, limits);
+}
+
+/**
+ * Why a party size is unavailable when nothing in listingsFor: per-order cap,
+ * offer min/max/step, or null when inventory has no block that long ("None together").
+ */
+export function seatedPartySizeBlockReason(
+  n: number,
+  range: PriceRange,
+  f: SeatFilter,
+  eventLimit: number,
+): string | null {
+  const cap = eventQuantityCap(eventLimit);
+  if (n > cap) {
+    return quantityRestrictionRangeLabel({
+      min: cap,
+      max: cap,
+      step: 1,
+      valid: true,
+    });
+  }
+  const globalMax = useFiltersStore.getState().eventTicketLimit ?? eventLimit;
+  const runs = runsOf(n, f).filter((r) => inRange(r.price, range));
+  if (!runs.length) return null;
+  if (runs.some((r) => runQuantityAllowed(r, n, globalMax))) return null;
+  const g = activeLookup()[runs[0].ids[0]];
+  if (!g) return null;
+  return quantityRestrictionRangeLabel(
+    limitsFromTicketGroup(g as TicketGroup, globalMax),
+  );
+}
+
 function runsOf(n: number, f: SeatFilter = NO_FILTER): Run[] {
   const st = useSeatmapStore.getState();
   if (!base) return [];
@@ -232,8 +542,18 @@ function runsOf(n: number, f: SeatFilter = NO_FILTER): Run[] {
     let price = -1;
     const flush = () => { if (run.length >= n) out.push({ ids: run, price, rowId: String(row.rowId), sectionId: row.sectionId }); run = []; price = -1; };
     for (const id of row.seats ?? []) {
-      const g = base.lookup[id];
-      if (g && g.GA === false && !isLocked(g) && seatOk(g, f) && g.price != null) {
+      const g = activeLookup()[id];
+      if (
+        g &&
+        g.GA === false &&
+        !isLocked(g) &&
+        !listingStillNeedsAccessCode(
+          { cartGroup: g, offerName: g.offer?.name?.trim() },
+          unlockedZoneNames(),
+        ) &&
+        seatOk(g, f) &&
+        g.price != null
+      ) {
         if (run.length && (g.price !== price || !nextTo(run[run.length - 1], String(id)))) flush();
         price = g.price;
         run.push(id);
@@ -268,7 +588,10 @@ function fit(n: number, range: PriceRange, f: SeatFilter = NO_FILTER) {
   const secBy = new Map<number, Set<string>>();
   const allowed = new Set<string>();
   const live = new Set<string>();
-  for (const r of runsOf(Math.max(1, n), f)) {
+  const nn = Math.max(1, n);
+  const globalMax = useFiltersStore.getState().eventTicketLimit;
+  for (const r of runsOf(nn, f)) {
+    if (!runQuantityAllowed(r, nn, globalMax)) continue;
     byLevel.set(r.price, (byLevel.get(r.price) ?? 0) + r.ids.length);
     if (r.sectionId) { const set = secBy.get(r.price) ?? new Set<string>(); set.add(r.sectionId); secBy.set(r.price, set); }
     if (inRange(r.price, range)) { r.ids.forEach((id) => allowed.add(id)); if (r.sectionId) live.add(r.sectionId); }
@@ -442,19 +765,35 @@ const numsOf = (ids: string[]) => ids.map((id) => Number(useSeatmapStore.getStat
 export const slideMax = (l: Listing, n: number) => (l.exact ? 0 : Math.max(0, l.ids.length - Math.max(1, n)));
 export const seatsAt = (l: Listing, n: number, start: number) => seatRange(numsOf(l.ids.slice(start, start + Math.max(1, n))));
 
+export type ListingsForOpts = { respectOfferLimits?: boolean };
+
 /** Every row with `n` seats side by side (at the price, when one is chosen), in the order asked: the best match (price and closeness together), cheapest, dearest or closest to the middle. */
-export function listingsFor(n: number, range: PriceRange, sort: ListingSort, f: SeatFilter = NO_FILTER): Listing[] {
+export function listingsFor(
+  n: number,
+  range: PriceRange,
+  sort: ListingSort,
+  f: SeatFilter = NO_FILTER,
+  opts?: ListingsForOpts,
+): Listing[] {
   if (!base) return [];
   const nn = Math.max(1, n);
-  const out: Listing[] = runsOf(nn, f).filter((r) => inRange(r.price, range)).map((r) => {
-    const g = base!.lookup[r.ids[0]];
+  const globalMax = useFiltersStore.getState().eventTicketLimit;
+  const respectOffers = opts?.respectOfferLimits !== false;
+  const out: Listing[] = runsOf(nn, f)
+    .filter(
+      (r) =>
+        inRange(r.price, range) &&
+        (!respectOffers || runQuantityAllowed(r, nn, globalMax)),
+    )
+    .map((r) => {
+    const g = activeLookup()[r.ids[0]];
     /* the seats you would get: the ones pickListing takes (see bestStart) */
     const start = bestStart(r.ids, nn);
     const mid = r.ids.slice(start, start + nn);
     return { key: `${r.rowId}-${r.price}-${r.ids[0]}`, ids: r.ids, price: r.price, sectionId: r.sectionId, offerName: g?.offer?.name?.trim() && !g.offer.isDefaultOffer ? offerTitle(g.offer.name.trim()) : undefined, section: String(g?.sectionName || g?.sectionNumber || "?"), row: String(g?.rowName || g?.rowNumber || "?"), seats: seatRange(numsOf(mid)), kinds: g ? kindsOf(g) : [], open: r.ids.length, dist: distOf(mid), score: 0, stub: start === 1 || r.ids.length - nn - start === 1 };
   });
   /* general-admission areas with room for the group join the list (a GA area has no seats, so it sits halfway for closeness) */
-  const ga = gaListingsFor(nn, range, f);
+  const ga = gaListingsFor(nn, range, f, opts);
   if (ga.length) { const ds = out.map((l) => l.dist); const mid = ds.length ? (Math.min(...ds) + Math.max(...ds)) / 2 : 0; ga.forEach((l) => { l.dist = mid; }); out.push(...ga); }
   /* the best match: cheaper and closer are both better, each measured against the range this list covers */
   const lo = (k: "price" | "dist") => Math.min(...out.map((l) => l[k])), hi = (k: "price" | "dist") => Math.max(...out.map((l) => l[k]));
@@ -717,6 +1056,44 @@ function worstCase(list: TicketGroup[]): TicketGroup[] {
 export function lockedIn(sectionId: string, names: string[]): boolean {
   return !!cache?.groups.some((g) => String(g.sectionId) === sectionId && isLocked(g) && names.includes(g.offer?.name?.trim() ?? ""));
 }
+/** Keep chip picks when a code unlocks; add newly opened ticket types without dropping the rest. */
+export function mergeOfferSelection(selected: string[], opened: string[]) {
+  const next = [...selected];
+  for (const name of opened) {
+    const trimmed = name?.trim();
+    if (trimmed && !next.includes(trimmed)) next.push(trimmed);
+  }
+  if (next.length) return next;
+  return opened.map((n) => n?.trim()).filter((n): n is string => Boolean(n));
+}
+
+export function offerIdsForNames(names: string[]) {
+  if (!cache || !names.length) return [];
+  return names
+    .map((name) => {
+      const group = cache!.groups.find(
+        (g) => g.offer?.name?.trim() === name && g.offer?.id != null,
+      );
+      return group?.offer?.id;
+    })
+    .filter((x): x is string | number => x != null);
+}
+
+/** When ticket types are picked in the offer row, party sizes limited to their min/max/multiple rules; otherwise null (show 1…maxSeats). */
+export function allowedPartySizes(f: SeatFilter, maxSeats: number): number[] | null {
+  const names = f.offers?.filter(Boolean);
+  if (!names?.length || !cache) return null;
+  const groups = cache.groups.filter((g) => {
+    if (g.price == null || isLocked(g)) return false;
+    if (isOfferHidden(g.offer) || isConnectedCatalogOffer(g.offer)) return false;
+    const n = g.offer?.name?.trim();
+    return Boolean(n && names.includes(n));
+  });
+  if (!groups.length) return null;
+  const choices = partyQuantityChoices(maxSeats, groups, maxSeats);
+  return choices.length ? choices : null;
+}
+
 export function offersOf(): OfferInfo[] {
   if (!cache) return [];
   const by = new Map<string, OfferInfo & { seats: Set<string>; ga: number }>();
@@ -741,33 +1118,147 @@ export function chooseOffer(names: string[]) {
   const ids = [...new Set(names.map((n) => cache!.groups.find((g) => g.offer?.name?.trim() === n)?.offer?.id).filter((x): x is string | number => x != null))];
   if (ids.join("|") === pickedOffers.join("|")) return;
   pickedOffers = ids;
-  reinstall();
+  if (base) syncSeatTablesFromGroups();
+  else reinstall();
+}
+
+/** Pick ticket type(s) and paint the map for the current party, price and filters in one step (no full mapping reset). */
+export function applyOfferOnMap(names: string[], n: number, range: PriceRange, f: SeatFilter) {
+  if (!cache) return;
+  const ids = [...new Set(names.map((name) => cache!.groups.find((g) => g.offer?.name?.trim() === name)?.offer?.id).filter((x): x is string | number => x != null))];
+  pickedOffers = ids;
+  if (base) syncSeatTablesFromGroups();
+  else reinstall();
+  const offers = names.length ? names : f.offers;
+  applyAvailability(n, range, { ...f, offers: offers ?? [] });
 }
 
 function reinstall() {
   if (!cache) return;
-  const seats = createSeatLookupTables(cache.groups, pickedOffers);
-  installSeats({ map: cache.map, lookup: seats.lookupTable, offers: seats.offersLookupTable, sectionLookup: createSectionLookupTable(cache.groups), event: cache.event, maxSeats: lastMax });
+  applyLoadedInventory(cache.map, cache.groups, cache.event, lastMax);
 }
 
 /**
  * A code typed by the buyer: the offers it opens become ordinary seats (on the list, on the map). Returns the names of the offers it opened (none: a wrong code).
  */
-export async function unlockCode(raw: string): Promise<string[]> {
+/** Pushes cached inventory through `reinstall` (map seat tables and paint). */
+export function applyInventoryToMap() {
+  reinstall();
+}
+
+export async function unlockCode(raw: string, opts?: { deferMapApply?: boolean }): Promise<string[]> {
   const code = raw.trim();
   if (!code || !cache) return [];
   const before = new Set(offersOf().filter((o) => !o.locked).map((o) => o.name));
-  /* the API sends each offer's code with its seats and has no unlock call yet, so the code is checked here against the offers' own codes (any case) */
-  const hit = (g: TicketGroup) => !!g.offer?.accessCode && String(g.offer.accessCode).toLowerCase() === code.toLowerCase();
-  if (!cache.groups.some(hit)) return [];
-  codes.add(code);
-  const groups = cache.groups.map((g) => (hit(g) ? { ...g, offer: { ...g.offer!, unlocked: true } } : g));
-  cache = { ...cache, groups };
-  reinstall();
-  const opened = offersOf().filter((o) => !o.locked && !before.has(o.name)).map((o) => o.name);
-  /* a code can open a general-admission area too (its offer is not one of the seat offers above) */
-  const gaOpened = [...new Set(cache.groups.filter((g) => g.GA === true && hit(g)).map((g) => g.offer?.name?.trim() ?? "Standard"))];
+  const event = cache.event as { id?: string | number; uuid?: string };
+  /* one verify per offer: inventory has a row per section/price, not per offer */
+  const lockedOffers = new Map<string | number, TicketGroup>();
+  for (const g of cache.groups) {
+    const id = g.offer?.id;
+    if (id == null || !g.offer?.accessCode?.trim()) continue;
+    if (!lockedOffers.has(id)) lockedOffers.set(id, g);
+  }
+
+  const openedNames = new Set<string>();
+  const newTokens: string[] = [];
+
+  for (const group of lockedOffers.values()) {
+    const name = group.offer?.name?.trim();
+    const ok = await verifyOfferAccessCode({
+      offer: group.offer,
+      code,
+      expected: group.offer?.accessCode ?? undefined,
+    });
+    if (ok && group.offer?.id != null && name) {
+      openedNames.add(name);
+      newTokens.push(accessCodeEntry(group.offer.id, code));
+    }
+  }
+
+  if (!openedNames.size && process.env.NEXT_PUBLIC_API) {
+    try {
+      const res = await findOffersByAccessCode({ event, code });
+      const body = res?.data as
+        | { offers?: Array<{ id?: string | number; name?: string }> }
+        | undefined;
+      for (const offer of body?.offers ?? []) {
+        if (offer.id == null || !offer.name?.trim()) continue;
+        openedNames.add(offer.name.trim());
+        newTokens.push(accessCodeEntry(offer.id, code));
+      }
+    } catch {
+      /* local inventory only */
+    }
+  }
+
+  if (!newTokens.length) return [];
+  accessCodeTokens = mergeAccessCodeEntries(accessCodeTokens, newTokens);
+
+  if (process.env.NEXT_PUBLIC_API && !process.env.NEXT_PUBLIC_DEMO) {
+    const fetchFilters = {
+      ...BASELINE_INVENTORY_FILTERS,
+      accessCodeTokens,
+    };
+    let list = cache.groups;
+    if (
+      ticketGroupInventoryKey(event, fetchFilters) !== lastTicketGroupInventoryKey
+    ) {
+      const res = await fetchTicketGroupInventory(event, fetchFilters).catch(
+        () => null,
+      );
+      if (res?.data) {
+        let inv = parseTicketGroupInventory(res.data);
+        inv = {
+          ...inv,
+          groups: await withResaleInventory(event, inv.groups, (id) =>
+            getResaleTickets(id),
+          ),
+        };
+        if (inv.groups.length) {
+          list = withGaDemo(veteranDemo(worstCase(inv.groups)), cache.map);
+        }
+      }
+    }
+    list = finalizeUnlockedInventory(list, accessCodeTokens, openedNames);
+    cache = { ...cache, groups: list };
+    if (!opts?.deferMapApply) applyLoadedInventory(cache.map, list, cache.event, lastMax);
+  } else {
+    const list = finalizeUnlockedInventory(
+      cache.groups,
+      accessCodeTokens,
+      openedNames,
+    );
+    cache = { ...cache, groups: list };
+    if (!opts?.deferMapApply) reinstall();
+  }
+
+  const openedFromCatalog = offersOf()
+    .filter((o) => !o.locked && !before.has(o.name))
+    .map((o) => o.name);
+  const opened = openedFromCatalog.length
+    ? openedFromCatalog
+    : [...openedNames];
+  const gaOpened = [
+    ...new Set(
+      cache.groups
+        .filter((g) => g.GA === true && openedNames.has(g.offer?.name?.trim() ?? ""))
+        .map((g) => g.offer?.name?.trim() ?? "Standard"),
+    ),
+  ];
   return [...opened, ...gaOpened.filter((n) => !opened.includes(n))];
+}
+
+/** Unlock every distinct code (URL deep link or repeated prompts) and paint the map once. */
+export async function unlockAccessCodes(codes: string[]): Promise<string[]> {
+  const unique = [...new Set(codes.map((c) => c.trim()).filter(Boolean))];
+  if (!unique.length || !cache) return [];
+  const opened: string[] = [];
+  for (const code of unique) {
+    const names = await unlockCode(code, { deferMapApply: true });
+    opened.push(...names);
+  }
+  applyInventoryToMap();
+  return [...new Set(opened)];
 }
 
 /* ---- General admission (2026-11-28) ----
@@ -802,11 +1293,45 @@ const gaListing = (a: GaArea): Listing => ({ key: `ga-${a.sectionId}`, ids: [], 
 /** the tiers of a GA area that can be bought now (open, with tickets left), cheapest first */
 export const gaTiersOf = (sectionId: string | null | undefined) => (gaAreaOf(sectionId)?.tiers ?? []).filter((t) => !t.locked && t.available > 0);
 /** the GA areas with room for `n` (open ones only: one behind a code waits for its code, a sold-out one is not listed), within the price and the filters */
-export function gaListingsFor(n: number, range: PriceRange, f: SeatFilter = NO_FILTER): Listing[] {
+export function gaListingsFor(
+  n: number,
+  range: PriceRange,
+  f: SeatFilter = NO_FILTER,
+  opts?: ListingsForOpts,
+): Listing[] {
   if (f.accessible) return [];
-  return gaAreas().filter((a) => !a.locked && a.available >= Math.max(1, n) && inRange(a.price, range)
-    && (!pickedOffers.length || a.tiers.some((t) => t.group.offer?.id != null && pickedOffers.includes(t.group.offer.id)))
-    && (!f.kinds.length || f.kinds.some((k) => k === "standard" || a.tiers.some((t) => k === `${OFFER}${t.name}`)))).map(gaListing);
+  const globalMax = useFiltersStore.getState().eventTicketLimit;
+  const nn = Math.max(1, n);
+  const respectOffers = opts?.respectOfferLimits !== false;
+  return gaAreas()
+    .filter(
+      (a) =>
+        !a.locked &&
+        inRange(a.price, range) &&
+        (!pickedOffers.length ||
+          a.tiers.some(
+            (t) =>
+              t.group.offer?.id != null &&
+              pickedOffers.includes(t.group.offer.id),
+          )) &&
+        (!f.kinds.length ||
+          f.kinds.some(
+            (k) =>
+              k === "standard" ||
+              a.tiers.some((t) => k === `${OFFER}${t.name}`),
+          )) &&
+        a.tiers.some(
+          (t) =>
+            !t.locked &&
+            t.available >= nn &&
+            (!respectOffers ||
+              quantityIsAllowed(
+                nn,
+                limitsFromTicketGroup(t.group as TicketGroup, globalMax),
+              )),
+        ),
+    )
+    .map(gaListing);
 }
 /* the filter the map shows now (applyAvailability), so the map player's GA areas follow the ticket types picked over the map like the reserved seats do */
 let mapFilter: SeatFilter = NO_FILTER;
@@ -857,4 +1382,31 @@ function withGaDemo(list: TicketGroup[], map: Record<string, unknown>): TicketGr
   if (club) demo.push({ GA: true, sectionId: club.sid, sectionName: club.name, price: 40, availableCount: 12, quantity: 12, ticketGroupUUID: `ga-demo-${club.sid}-premium`,
     offer: { id: "ga-demo-premium", name: "Club Premium · Drink Included", accessCode: null, unlocked: false, isDefaultOffer: false } });
   return [...list, ...demo];
+}
+
+/** Vitest: seed in-memory inventory for offer URL / unlock helpers (no network). */
+export function seedSeasonInventoryForTests(
+  groups: TicketGroup[],
+  event: Record<string, unknown> = { id: 1 },
+) {
+  cache = {
+    key: "vitest",
+    map: { mapping: { sections: {}, rows: {}, seats: {} } },
+    groups,
+    event,
+  };
+  accessCodeTokens = [];
+  pickedOffers = [];
+  base = null;
+  listingLookup = null;
+  baselineGroups = groups;
+}
+
+export function resetSeasonInventoryForTests() {
+  cache = null;
+  accessCodeTokens = [];
+  pickedOffers = [];
+  base = null;
+  listingLookup = null;
+  baselineGroups = [];
 }

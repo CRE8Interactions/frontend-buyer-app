@@ -1,5 +1,6 @@
 import { getAllVenues, getEvents, getOrganizationStorefront, getOrganizationsOnSale, getVenues } from "@/lib/api";
 import { isHeroSlideEligible } from "@/lib/heroFeatured";
+import { withGaInventorySoldOut } from "@/lib/eventSoldOut";
 import { mapStorefrontEventAvailability } from "@/lib/storefrontEventStatus";
 import { eventPurchasePath, formatEventWhen, imageUrl } from "@/lib/helpers";
 import type { Status } from "./data";
@@ -89,7 +90,8 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
     .filter((e) => (seen.has(e.uuid) ? false : (seen.add(e.uuid), true)) && new Date(e.start).getTime() > Date.now() - 864e5)
     .filter((e) => !GONE.test(`${e.name} ${e.organization?.name ?? ""} ${e.venue?.name ?? ""}`))
     .sort((x, y) => +new Date(x.start) - +new Date(y.start));
-  const events: Ev[] = raw.map((e) => {
+  const availabilityChecked = await withGaInventorySoldOut(raw);
+  const events: Ev[] = availabilityChecked.map((e) => {
     const tz = e.venue?.timezone;
     const addr = e.venue?.address?.[0];
     const city = [addr?.city, addr?.state].filter(Boolean).map((s, n) => (n === 0 ? String(s).replace(/\b\w/g, (c) => c.toUpperCase()) : String(s).toUpperCase())).join(", ");

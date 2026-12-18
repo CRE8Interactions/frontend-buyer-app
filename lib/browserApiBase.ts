@@ -33,8 +33,3 @@ export function browserApiBase(pageOrigin?: string): string {
   if (!shouldServeApiProxy(origin)) return direct;
   return defaultProxyPath();
 }
-
-/** Expression embedded in seasonPrefetch inline scripts (must match browserApiBase). */
-export function seasonPrefetchApiBaseExpression(apiJson: string, proxyJson: string): string {
-  return `(function(){var A=${apiJson},P=${proxyJson};if(P)return P;if(/\\.vercel\\.app$/i.test(location.hostname))return "/api/proxy";try{if(/^https?:\\/\\//i.test(A)){var o=new URL(A).origin;if(o!==location.origin)return "/api/proxy";}}catch(e){}return A;})()`;
-}

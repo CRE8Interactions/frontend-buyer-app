@@ -1,6 +1,9 @@
 "use client";
 
 import { recordDemoOrder } from "@/lib/walletDemo";
+import { checkoutHoldError } from "@/lib/mapSelection";
+import { liveCheckoutEnabled, placeGaEventCart, placeSeatedEventCart } from "@/lib/eventCart";
+import { verifyOfferAccessCode } from "@/lib/offerUnlock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import NumberFlow from "@number-flow/react";
@@ -106,6 +109,8 @@ export type GaTier = {
   id: string; name: string; /** a line from the offer itself, when it has one; nothing is made up when it does not */ sub?: string; price: number;
   /** live: on sale now; locked: on sale, needs an access code; scheduled: not on sale yet (`opens` says when); soldout: nothing left (`note` can say why) */
   state: "live" | "locked" | "scheduled" | "soldout"; code?: string; opens?: string; note?: string;
+  /** live inventory row for cart API */
+  group?: TicketGroup;
 };
 export type GaContent = { about: string; providerLabel: string; trust: { title: string; text: string }[] };
 
@@ -126,6 +131,7 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
   const [sheet, setSheet] = useState(false);
   const [root, setRoot] = useState<HTMLElement | null>(null); // the team-themed area: dialogs open inside it, so they wear the team colour too
   const [footerOn, setFooterOn] = useState(false); // the floating provider pill steps aside while the site footer is on screen
+  const [checkingOut, setCheckingOut] = useState(false);
   useEffect(() => {
     // the footer may mount after this page, so it is looked up on every check (a scroll listener, not an observer on a node that may not exist yet)
     const check = () => {
@@ -198,9 +204,40 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
   const toTickets = () => document.getElementById("tickets")?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
 
   /* the picks as general-admission groups: the seat store, groupSeats and the checkout all read this shape */
-  const groups = picked.map(({ t, q }) => ({ id: t.id, GA: true, quantity: q, price: t.price, sectionName: t.name, sectionNumber: t.id, ...(t.id === "standard" ? {} : { offer: { id: t.id, name: t.name } }) }) as unknown as TicketGroup);
+  const groups = picked.map(({ t, q }) => {
+    const base = t.group ?? ({
+      id: t.id,
+      GA: true,
+      price: t.price,
+      sectionName: t.name,
+      sectionNumber: t.id,
+      offer: t.id === "standard" ? undefined : { id: t.id, name: t.name },
+    } as TicketGroup);
+    return { ...base, quantity: q };
+  });
   const lines = groups.map((g) => ({ key: String(g.id), title: String(g.sectionName), note: `${plural(g.quantity ?? 0, "ticket")} × ${price(g.price ?? 0)} · No assigned seat`, amount: (g.price ?? 0) * (g.quantity ?? 0) }));
-  const go = () => { const st = useSeatmapStore.getState(); st.setSelectedFromMap(groups); st._calculateTotals(); setScreen("checkout"); };
+  const go = async () => {
+    const st = useSeatmapStore.getState();
+    st.setSelectedFromMap(groups);
+    st._calculateTotals();
+    if (liveCheckoutEnabled() && groups[0]) {
+      if (checkingOut) return;
+      setCheckingOut(true);
+      try {
+        const { cartId } =
+          groups.length === 1
+            ? await placeGaEventCart(info.uuid, groups[0])
+            : await placeSeatedEventCart(info.uuid, groups);
+        window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
+      } catch (err) {
+        st.setSeatedError(checkoutHoldError(err));
+      } finally {
+        setCheckingOut(false);
+      }
+      return;
+    }
+    setScreen("checkout");
+  };
   const again = () => { useSeatmapStore.getState().resetMapSelection(); setQty({}); setScreen("tickets"); };
 
   if (screen === "done") {
@@ -513,7 +550,14 @@ function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLE
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [bad, setBad] = useState(false);
+  const codeField = useRef<HTMLInputElement>(null);
   const mode = tier?.state === "locked" ? "code" : "waitlist";
+  const open = Boolean(tier && tier.state !== "scheduled");
+  const focusCodeField = () => window.setTimeout(() => codeField.current?.focus({ preventScroll: true }), 0);
+  useEffect(() => {
+    if (!open || mode !== "code" || sent) return;
+    focusCodeField();
+  }, [open, mode, sent, tier?.id]);
   const close = () => { onClose(); setSent(false); setCode(""); setBad(false); };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -525,10 +569,9 @@ function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLE
     }
     setSent(true); onNotified(tier.id);
   };
-  const open = Boolean(tier && tier.state !== "scheduled");
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
-      <DialogContent className="sm:max-w-[440px]" portalContainer={root}>
+      <DialogContent className="sm:max-w-[440px]" portalContainer={root} onOpenAutoFocus={(e) => { if (mode === "code" && !sent) { e.preventDefault(); focusCodeField(); } }}>
         {tier && tier.state !== "scheduled" ? (
           <>
             <DialogHeader align="stack">
@@ -545,7 +588,7 @@ function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLE
                   {mode === "code" ? (
                     <Field>
                       <FieldLabel htmlFor="ga-code">Access code</FieldLabel>
-                      <Input id="ga-code" value={code} onChange={(e) => { setCode(e.target.value); setBad(false); }} placeholder="Enter your code" aria-invalid={bad || undefined} autoComplete="off" />
+                      <Input ref={codeField} id="ga-code" value={code} onChange={(e) => { setCode(e.target.value); setBad(false); }} placeholder="Enter your code" aria-invalid={bad || undefined} autoComplete="off" />
                       {bad ? <p role="alert" className="m-0 text-[13px] text-destructive">That code didn&rsquo;t work. Check it and try again.</p> : null}
                     </Field>
                   ) : (

@@ -55,6 +55,7 @@ export type TicketGroup = {
   accessible?: boolean;
   resale?: boolean;
   ticketGroupUUID?: string;
+  listing?: { id?: string | number; quantity?: number | null } | null;
   offer?: {
     id?: string | number;
     name?: string;

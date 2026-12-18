@@ -8,8 +8,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
-import { ArrowCounterClockwise, CaretDown, Crosshair, Minus, Plus } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowsClockwise, CaretDown, Crosshair, Lock, Minus, Plus, Star, Wheelchair } from "@phosphor-icons/react";
+import type { SeatmapSeat } from "@/lib/seatmapLookups";
 import Button from "@/components/atoms/Button";
 import { Loader } from "@/components/ui/loader";
 import {
@@ -43,6 +45,78 @@ function calculateScalePercentage(scale: number, originalScale: number) {
 
 /** Flat map: the sections are a faint tint under the seats and the seats are always drawn, so nothing swaps as you zoom (the swap was the hitch). One switch, in case the old look is wanted back. */
 const FLAT_MAP = true;
+
+const LOCKED_SEAT_COLOR = "#353945";
+const ACCESSIBLE_SEAT_COLOR = "#F4BC16";
+const RESALE_SEAT_COLOR = "#E06C35";
+const EXCLUSIVE_SEAT_COLOR = "#9757D7";
+
+function seatIsAccessible(seat: SeatmapSeat | undefined, group: TicketGroup | undefined) {
+  const accessibleType =
+    seat?.accessibleType ||
+    seat?.accessiblityType ||
+    seat?.accessibilityType ||
+    (group?.accessibleType as string | undefined) ||
+    (group?.accessiblityType as string | undefined) ||
+    (group?.accessibilityType as string | undefined);
+  return Boolean(accessibleType) || Boolean(seat?.accessible || group?.accessible);
+}
+
+function seatLegendPresence(
+  seatLookup: Record<string, TicketGroup>,
+  seats: Record<string, SeatmapSeat> | undefined,
+) {
+  const flags = {
+    locked: false,
+    accessible: false,
+    exclusive: false,
+    resale: false,
+    accessibleResale: false,
+  };
+  for (const [seatId, group] of Object.entries(seatLookup)) {
+    if (group.GA === false && group.offer?.accessCode && !group.offer?.unlocked) flags.locked = true;
+    const seat = seats?.[seatId];
+    const accessible = seatIsAccessible(seat, group);
+    if (accessible) flags.accessible = true;
+    if (group.resale) {
+      flags.resale = true;
+      if (accessible) flags.accessibleResale = true;
+    }
+    if ((group.offer as { inventoryType?: string } | undefined)?.inventoryType === "exclusive") {
+      flags.exclusive = true;
+    }
+  }
+  return flags;
+}
+
+function LegendSectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-h-muted">
+      {children}
+    </p>
+  );
+}
+
+function LegendSwatch({
+  color,
+  children,
+}: {
+  color: string;
+  children?: ReactNode;
+}) {
+  if (!children) {
+    return <i className="size-2.5 shrink-0 rounded-full" style={{ background: color }} />;
+  }
+  return (
+    <span
+      className="relative grid size-2.5 shrink-0 place-items-center rounded-full"
+      style={{ background: color }}
+      aria-hidden
+    >
+      {children}
+    </span>
+  );
+}
 
 /** Legacy zoom-level % below which cover-venue seats stay hidden without a section focus. */
 const SEAT_HIDE_MAX_PERCENT = 22;
@@ -90,7 +164,11 @@ function runViewportAnimation(
 
 type Props = {
   className?: string;
-  onUnlockOffer?: (offer: TicketGroup["offer"]) => void;
+  onUnlockOffer?: (offer: TicketGroup["offer"], code?: string) => void | Promise<string[]>;
+  /** after the seat unlock card shows success, apply inventory on the map */
+  onUnlockOfferApplied?: (names: string[]) => void;
+  /** parent may dismiss the pinned seat unlock card before the map reload overlay (after verify API) */
+  dismissUnlockTipRef?: React.MutableRefObject<(() => void) | null>;
   /**
    * `auto` (default): rebuild seat/section lookups from event ticket groups.
    * `external`: parent already populated seatmapStore lookups (e.g. packages).
@@ -137,6 +215,8 @@ const SHOW_MINIMAP = false;
 export default function InteractiveSeatmap({
   className = "",
   onUnlockOffer,
+  onUnlockOfferApplied,
+  dismissUnlockTipRef,
   lookupsMode = "auto",
   inset,
   accent,
@@ -157,6 +237,9 @@ export default function InteractiveSeatmap({
   seatPictures,
 }: Props) {
   const inT = inset?.top ?? 0, inR = inset?.right ?? 0, inB = inset?.bottom ?? 0, inL = inset?.left ?? 0;
+  /* seat key swatches match SeatLayer (org primary for open seats; green + check for picked) */
+  const seatAvailableColor = accent ?? "var(--t, var(--green, #97dd62))";
+  const seatSelectedColor = selectedColor ?? (accent ? "#0B1220" : "var(--t, var(--green, #97dd62))");
   const fi = focusInset ?? inset;
   const fiT = fi?.top ?? 0, fiR = fi?.right ?? 0, fiB = fi?.bottom ?? 0, fiL = fi?.left ?? 0;
   const lastSize = useRef({ w: 0, h: 0 });
@@ -177,6 +260,16 @@ export default function InteractiveSeatmap({
     (s) => s.setSeatOffersLookupTable,
   );
   const setSectionLookupTable = useSeatmapStore((s) => s.setSectionLookupTable);
+  const seatLookupTable = useSeatmapStore((s) => s.seatLookupTable);
+  const legendPresence = useMemo(
+    () => seatLegendPresence(seatLookupTable, data?.seats),
+    [seatLookupTable, data?.seats],
+  );
+  const legendHasTypes =
+    legendPresence.accessible ||
+    legendPresence.exclusive ||
+    legendPresence.resale ||
+    legendPresence.accessibleResale;
 
   /* section covers (blue blocks over each section, click to zoom to its seats) are on for the named venues, and for any map on the season-style page (the one that passes an
      inset) whose own data marks its sections zoomable. Without covers a seat-level map draws every seat as its own tiny, hoverable shape: unreadable and slow. */
@@ -421,6 +514,15 @@ export default function InteractiveSeatmap({
       return t;
     });
   }, []);
+  const unlockFromSeatTip = useCallback<NonNullable<Props["onUnlockOffer"]>>(
+    (offer, code) => onUnlockOffer?.(offer, code),
+    [onUnlockOffer],
+  );
+  useEffect(() => {
+    if (!dismissUnlockTipRef) return;
+    dismissUnlockTipRef.current = () => setTooltip(null);
+    return () => { dismissUnlockTipRef.current = null; };
+  }, [dismissUnlockTipRef]);
   useEffect(() => {
     if (!tooltip?.pinned) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); setTooltip(null); } };
@@ -1285,15 +1387,79 @@ export default function InteractiveSeatmap({
         {glassChrome ? (
           <details className="group absolute left-4 z-10 rounded-[20px] glass glass-float [--glass-fill-float:color-mix(in_oklab,var(--h-overlay)_94%,transparent)] [:root[data-nt=light]_&]:[--glass-fill-float:rgb(255_255_255/0.94)] text-h-foreground max-md:left-3" style={{ bottom: polish && size.width < 1000 ? inB : 16 }}>
             <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-[20px] px-3 py-2 text-sm font-medium outline-none transition-colors hover:bg-h-default focus-visible:ring-2 focus-visible:ring-h-focus group-open:hover:bg-transparent [&::-webkit-details-marker]:hidden">
-              <span className="flex"><i className="size-2.5 rounded-full bg-[#3E8BF7]" /><i className="-ml-1 size-2.5 rounded-full bg-[#C6CBD6]" /></span>Seat key
+              <span className="flex"><i className="size-2.5 rounded-full" style={{ background: seatAvailableColor }} /><i className="-ml-1 size-2.5 rounded-full bg-[#C6CBD6]" /></span>Seat key
               <CaretDown weight="bold" className="ml-auto size-3 text-h-muted transition-transform duration-150 group-open:rotate-180" aria-hidden />
             </summary>
-            <ul className="grid gap-2 border-t border-h-separator px-3 pb-3 pt-2 text-sm text-h-muted">
-              <li className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-[#3E8BF7]" />Available</li>
-              <li className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-[#C6CBD6]" />Taken or sold out</li>
-              <li className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-[#7F8697]" />Sold-out section</li>
-              <li className="flex items-center gap-2"><i className="size-2.5 rounded-full bg-[var(--t,var(--green,#97dd62))]" />Yours</li>
-            </ul>
+            <div className="flex flex-col gap-3 border-t border-h-separator px-3 pb-3 pt-2 text-sm text-h-muted">
+              <div className="flex flex-col gap-1.5">
+                <LegendSectionLabel>Seat status</LegendSectionLabel>
+                <ul className="grid gap-2">
+                  <li className="flex items-center gap-2">
+                    <LegendSwatch color={seatAvailableColor} />
+                    Available
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <LegendSwatch color="#C6CBD6" />
+                    Unavailable
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <LegendSwatch color={seatSelectedColor}>
+                      <svg viewBox="0 0 24 24" className="size-[7px]" aria-hidden>
+                        <path fillRule="evenodd" clipRule="evenodd" d="M20.7071 6.29289C21.0976 6.68342 21.0976 7.31658 20.7071 7.70711L12.1213 16.2929C10.9497 17.4645 9.05025 17.4645 7.87868 16.2929L4.29289 12.7071C3.90237 12.3166 3.90237 11.6834 4.29289 11.2929C4.68342 10.9024 5.31658 10.9024 5.70711 11.2929L9.29289 14.8787C9.68342 15.2692 10.3166 15.2692 10.7071 14.8787L19.2929 6.29289C19.6834 5.90237 20.3166 5.90237 20.7071 6.29289Z" fill="#FCFCFD" />
+                      </svg>
+                    </LegendSwatch>
+                    Selected
+                  </li>
+                  {legendPresence.locked ? (
+                    <li className="flex items-center gap-2">
+                      <LegendSwatch color={LOCKED_SEAT_COLOR}>
+                        <Lock weight="bold" className="size-[7px] text-[#FCFCFD]" aria-hidden />
+                      </LegendSwatch>
+                      Locked
+                    </li>
+                  ) : null}
+                </ul>
+              </div>
+              {legendHasTypes ? (
+                <div className="flex flex-col gap-1.5">
+                  <LegendSectionLabel>Seat type</LegendSectionLabel>
+                  <ul className="grid gap-2">
+                    {legendPresence.exclusive ? (
+                      <li className="flex items-center gap-2">
+                        <LegendSwatch color={EXCLUSIVE_SEAT_COLOR}>
+                          <Star weight="bold" className="size-[7px] text-[#FCFCFD]" aria-hidden />
+                        </LegendSwatch>
+                        Exclusive
+                      </li>
+                    ) : null}
+                    {legendPresence.accessible ? (
+                      <li className="flex items-center gap-2">
+                        <LegendSwatch color={ACCESSIBLE_SEAT_COLOR}>
+                          <Wheelchair weight="bold" className="size-[7px] text-[#FCFCFD]" aria-hidden />
+                        </LegendSwatch>
+                        Accessible
+                      </li>
+                    ) : null}
+                    {legendPresence.resale ? (
+                      <li className="flex items-center gap-2">
+                        <LegendSwatch color={RESALE_SEAT_COLOR}>
+                          <ArrowsClockwise weight="bold" className="size-[7px] text-[#FCFCFD]" aria-hidden />
+                        </LegendSwatch>
+                        Verified resale
+                      </li>
+                    ) : null}
+                    {legendPresence.accessibleResale ? (
+                      <li className="flex items-center gap-2">
+                        <LegendSwatch color={ACCESSIBLE_SEAT_COLOR}>
+                          <ArrowsClockwise weight="bold" className="size-[7px] text-[#FCFCFD]" aria-hidden />
+                        </LegendSwatch>
+                        Accessible resale
+                      </li>
+                    ) : null}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
           </details>
         ) : null}
 
@@ -1381,7 +1547,8 @@ export default function InteractiveSeatmap({
         target={tooltip}
         onClose={() => setTooltip(null)}
         onPick={onSeatPick}
-        onUnlock={onUnlockOffer}
+        onUnlock={unlockFromSeatTip}
+        onUnlockApplied={onUnlockOfferApplied}
         glass={glassChrome}
         pictures={seatPictures}
         hoverGroup={hoverGroup}

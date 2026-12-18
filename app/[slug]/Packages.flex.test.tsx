@@ -40,4 +40,16 @@ describe("FlexCards", () => {
     expect(html).toContain(formatCurrency(80.68));
     expect(html).toContain(`${money(20.17)} each`);
   });
+
+  it("omits pack links when the org has no flex packs", () => {
+    const html = renderToStaticMarkup(<FlexCards flex={[]} />);
+    expect(html).not.toContain('href="/team/flex-pack/');
+    expect(html).not.toContain(" each");
+  });
+
+  it("links each pack to its storefront flex URL", () => {
+    const html = renderToStaticMarkup(<FlexCards flex={flex} />);
+    expect(html).toContain('href="/team/flex-pack/a"');
+    expect(html).toContain("Silver Package");
+  });
 });

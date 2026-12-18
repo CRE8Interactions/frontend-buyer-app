@@ -308,7 +308,7 @@ export async function eventPageMetadata(
   code = "0",
 ): Promise<Metadata> {
   const data = await apiGet<{ event?: EventSeo }>(
-    `/events/${encodeURIComponent(slug)}/${encodeURIComponent(shortcode)}?code=${encodeURIComponent(code)}`,
+    `/events/${encodeURIComponent(slug)}/${encodeURIComponent(shortcode)}/?code=${encodeURIComponent(code)}`,
   );
   const event = data?.event;
   const og = event?.name

@@ -123,6 +123,7 @@ export function groupsToGaTiers(
         state,
         code: coded ? String(g.offer?.accessCode ?? "").trim() || undefined : undefined,
         note: `Up to ${limit} per order`,
+        group: g,
       } satisfies GaTier;
     })
     .sort((a, b) => a.price - b.price);
