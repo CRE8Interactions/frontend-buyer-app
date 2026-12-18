@@ -28,6 +28,7 @@ vi.mock("@/lib/venue-photos", () => ({
 
 const eventPayload = {
   event: {
+    id: 1044,
     uuid: "evt-1",
     name: "Home vs Away",
     start: "2026-11-01T19:00:00-04:00",
@@ -106,6 +107,7 @@ describe("loadEvent (tickets page)", () => {
   it("maps open and locked offer counts for a seated event", async () => {
     const { loadEvent } = await import("./event");
     const info = await loadEvent("icedogs", "abc12", "0");
+    expect(info?.id).toBe(1044);
     expect(info?.name).toBe("Home vs Away");
     expect(info?.limit).toBe(8);
     expect(info?.prices).toEqual([25, 30]);

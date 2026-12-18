@@ -31,6 +31,23 @@ import {
   removePromoCode,
   resolveFundraisingCampaign,
 } from "@/lib/api";
+import { checkoutAccentColor } from "@/lib/checkoutBranding";
+import { resolveCheckoutBranding } from "@/lib/fetchCheckoutBranding";
+import type { CachedBranding } from "@/lib/orgBrandingCache";
+import { buildProcessOrderRequest } from "@/lib/checkoutProcessOrder";
+import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
+import {
+  checkoutStartOverLabel,
+  checkoutStartOverPath,
+} from "@/lib/checkoutStartOver";
+import { checkoutMarketingOrganization } from "@/lib/marketingOptIn";
+import MarketingOptIn from "@/components/molecules/MarketingOptIn";
+import PromoCodeForm from "@/components/molecules/PromoCodeForm";
+import {
+  promoSummaryLabel,
+  showCheckoutPromoCode,
+} from "@/lib/checkoutPromo";
+import { promoCodeRedeemDisplayMessage } from "@/lib/fieldValidation";
 import {
   buildFundraisingPayload,
   buildPaymentIntentRequest,
@@ -59,6 +76,15 @@ import {
   trackCheckoutStarted,
   type TrackingOrganization,
 } from "@/lib/tracking";
+import {
+  clearCheckoutSessionMarkers,
+  clearCheckoutWarm,
+  consumeCheckoutTrackOnce,
+  isCheckoutSessionLoaded,
+  markCheckoutSessionLoaded,
+  readCheckoutWarm,
+  type CheckoutWarmSnapshot,
+} from "@/lib/warmLiveCheckout";
 
 type CartData = {
   id: string | number;
@@ -133,6 +159,41 @@ function isComplimentaryWebsiteCart(cart: CartData | null) {
   });
 }
 
+const checkoutHydrateInFlight = new Set<string>();
+
+function checkoutMetaPixelId(
+  cartData: CartData,
+  eventData: CartData["event"] | null | undefined,
+) {
+  if (cartData?.flex_pack) {
+    return (
+      cartData.flex_pack.organization as { meta_pixel_id?: string } | undefined
+    )?.meta_pixel_id;
+  }
+  if (cartData?.access_pass_template) {
+    return cartData.access_pass_template.organization?.meta_pixel_id;
+  }
+  return (eventData?.organization as { meta_pixel_id?: string } | undefined)
+    ?.meta_pixel_id;
+}
+
+function fireCheckoutTrackOnce(
+  cartId: string | number,
+  cartData: CartData,
+  eventData: CartData["event"] | null | undefined,
+) {
+  if (!consumeCheckoutTrackOnce(cartId)) return;
+  const organization = (cartData?.event?.organization ||
+    cartData?.package?.organization ||
+    cartData?.flex_pack?.organization ||
+    cartData?.access_pass_template?.organization ||
+    eventData?.organization) as TrackingOrganization | undefined;
+  const pixelId = checkoutMetaPixelId(cartData, eventData);
+  if (pixelId) injectMetaPixel(pixelId);
+  trackBeginCheckout({ organization, cart: cartData });
+  trackCheckoutStarted(cartData.id);
+}
+
 /* Stripe's iframe cannot read CSS variables, so the form is themed with hex values: the site's light or dark surface, and the team's colour for the accents. */
 const stripeAppearance = (dark: boolean, color: string) => ({
   theme: dark ? ("night" as const) : ("stripe" as const),
@@ -200,6 +261,9 @@ function CheckoutPaymentForm({
   onComplete,
   onProgress,
   onSummary,
+  showMarketingOptIn = false,
+  organizationName,
+  optInMessage,
 }: {
   intentId: string;
   cart: CartData;
@@ -211,23 +275,60 @@ function CheckoutPaymentForm({
   onComplete: (done: boolean) => void;
   onProgress: (n: number) => void;
   onSummary: (s: { total: number; rows: LedgerRow[] }) => void;
+  showMarketingOptIn?: boolean;
+  organizationName?: string | null;
+  optInMessage?: string | null;
 }) {
+  const dark = useSiteDark();
   const stripe = useStripe();
   const elements = useElements();
-  const [promoCode, setPromoCode] = useState("");
   const [isDiscountApplied, setIsDiscountApplied] = useState(false);
   const [discountedPrice, setDiscountedPrice] = useState<number | null>(null);
   const [originalTotal, setOriginalTotal] = useState<number | null>(null);
   const [promoDetails, setPromoDetails] = useState<Record<string, unknown> | null>(null);
-  const [codeError, setCodeError] = useState("");
-  const [submittingPromo, setSubmittingPromo] = useState(false);
   const [removingPromo, setRemovingPromo] = useState(false);
+  const [marketingEmailOptIn, setMarketingEmailOptIn] = useState(false);
   const hasTrackedPaymentInfoRef = useRef(false);
 
   const displayTotal = isDiscountApplied
     ? Number(discountedPrice ?? cart.total ?? 0) + Number(donationChargeTotal || 0)
     : chargeTotalOf(cart, donationChargeTotal);
-  const rows = ledgerOf(cart, donationChargeTotal, isDiscountApplied ? originalTotal : null);
+  const promoPricing = promoDetails?.promoPricingDetails as
+    | {
+        code?: string;
+        name?: string;
+        amountDiscounted?: number;
+        originalPrice?: number;
+        discountedPrice?: number;
+      }
+    | undefined;
+  const promoDiscountAmount = isDiscountApplied
+    ? Number(promoPricing?.amountDiscounted) ||
+      Math.max(
+        0,
+        Number(promoPricing?.originalPrice || originalTotal || 0) -
+          Number(promoPricing?.discountedPrice || discountedPrice || 0),
+      )
+    : 0;
+  const promoDiscountLabel =
+    String(promoPricing?.name || "").trim() ||
+    promoPricing?.code ||
+    "Promo";
+  const baseRows = ledgerOf(
+    cart,
+    donationChargeTotal,
+    isDiscountApplied ? originalTotal : null,
+  );
+  const rows =
+    promoDiscountAmount > 0
+      ? [
+          ...baseRows,
+          {
+            label: promoSummaryLabel(promoDiscountLabel),
+            value: `-${formatCurrency(promoDiscountAmount)}`,
+          },
+        ]
+      : baseRows;
   const rowsKey = rows.map((r) => `${r.label}|${r.value}`).join(";");
   useEffect(() => {
     onSummary({ total: displayTotal, rows });
@@ -235,22 +336,20 @@ function CheckoutPaymentForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [displayTotal, rowsKey, onSummary]);
 
-  const submitPromo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!promoCode.trim()) return;
-    setSubmittingPromo(true);
-    setCodeError("");
+  const redeemPromo = async (code: string) => {
     try {
-      const res = await redeemPromoCode({ code: promoCode.trim(), paymentIntentId: intentId, cart });
+      const res = await redeemPromoCode({
+        code: code.trim(),
+        paymentIntentId: intentId,
+        cart,
+      });
       setIsDiscountApplied(true);
       setDiscountedPrice(res.data?.promoPricingDetails?.discountedPrice);
       setOriginalTotal(res.data?.promoPricingDetails?.originalPrice);
       setPromoDetails(res.data);
+      return null;
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message || "Promo code could not be applied.";
-      setCodeError(`${msg}${/[.!?]$/.test(msg.trim()) ? " " : ". "}Please try again.`);
-    } finally {
-      setSubmittingPromo(false);
+      return { rejectedMessage: promoCodeRedeemDisplayMessage(err) };
     }
   };
 
@@ -262,7 +361,6 @@ function CheckoutPaymentForm({
       setDiscountedPrice(null);
       setOriginalTotal(null);
       setPromoDetails(null);
-      setPromoCode("");
     } catch {
       /* ignore */
     } finally {
@@ -277,7 +375,13 @@ function CheckoutPaymentForm({
     if (isRefreshingIntent) return { ok: false, message: "Updating your total. Try again in a moment." };
     if (!stripe || !elements) return { ok: false, message: "The payment form is not ready yet. Try again in a moment." };
     try {
-      await processOrder({ cart, paymentIntentId: intentId });
+      await processOrder(
+        buildProcessOrderRequest(
+          cart,
+          intentId,
+          showMarketingOptIn ? marketingEmailOptIn : undefined,
+        ),
+      );
       const { error } = await stripe.confirmPayment({ elements, confirmParams: { return_url: window.location.href }, redirect: "if_required" });
       if (error) return { ok: false, message: error.message || "Card declined" };
       sessionStorage.setItem("order", JSON.stringify({ id: cart.id }));
@@ -289,7 +393,7 @@ function CheckoutPaymentForm({
       }
       return { ok: false, message: "Unable to complete purchase. Please try again." };
     }
-  }, [cart, donationRequirementMet, elements, intentId, isRefreshingIntent, onExpired, stripe]);
+  }, [cart, donationRequirementMet, elements, intentId, isRefreshingIntent, marketingEmailOptIn, onExpired, showMarketingOptIn, stripe]);
 
   useEffect(() => {
     apiRef.current = { touch: () => { void elements?.submit(); }, submit };
@@ -315,24 +419,56 @@ function CheckoutPaymentForm({
         options={{ wallets: { applePay: "auto", googlePay: "auto" } }}
       />
 
-      {!cart.flex_pack && !cart.access_pass_template ? (
+      {showCheckoutPromoCode(cart) ? (
         <div className="grid gap-2">
           {isDiscountApplied ? (
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-h-surface-secondary py-3 pl-4 pr-3">
-              <span className="grid"><b className="text-sm font-semibold">{(promoDetails?.promoPricingDetails as { code?: string } | undefined)?.code || "Promo"}</b><small className="text-sm text-h-muted">Promo code applied</small></span>
-              <LibButton variant="secondary" size="sm" disabled={removingPromo} pending={removingPromo} onClick={handleRemovePromo}>Remove</LibButton>
+              <span className="grid">
+                <b className="text-sm font-semibold">
+                  {(promoDetails?.promoPricingDetails as { code?: string } | undefined)
+                    ?.code || "Promo"}
+                </b>
+                <small className="text-sm text-h-muted">Promo code applied</small>
+              </span>
+              <LibButton
+                variant="secondary"
+                size="sm"
+                disabled={removingPromo}
+                pending={removingPromo}
+                onClick={handleRemovePromo}
+              >
+                Remove
+              </LibButton>
             </div>
           ) : (
-            <form onSubmit={submitPromo} className="flex items-end gap-2">
-              <div className="min-w-0 flex-1">
-                <Label htmlFor="promo">Promo code</Label>
-                <Input id="promo" size="lg" className="mt-1.5 w-full" value={promoCode} onChange={(e) => setPromoCode(e.target.value)} placeholder="Enter code" autoCapitalize="characters" autoCorrect="off" enterKeyHint="done" isInvalid={!!codeError} />
-              </div>
-              <LibButton type="submit" variant="secondary" size="lg" disabled={!promoCode.trim() || submittingPromo} pending={submittingPromo}>Apply</LibButton>
-            </form>
+            <div className="grid gap-2">
+              <p
+                className={
+                  dark
+                    ? "text-[12px] font-semibold uppercase tracking-[0.1em] text-h-muted"
+                    : "text-[12px] font-semibold uppercase tracking-[0.1em] text-[#8a93a3]"
+                }
+              >
+                Promo code
+              </p>
+              <PromoCodeForm
+                onRedeem={redeemPromo}
+                variant={dark ? "dark" : "light"}
+              />
+            </div>
           )}
-          {codeError ? <p role="alert" className="text-sm text-h-danger">{codeError}</p> : null}
         </div>
+      ) : null}
+
+      {showMarketingOptIn ? (
+        <MarketingOptIn
+          className="pt-2"
+          checked={marketingEmailOptIn}
+          onChange={setMarketingEmailOptIn}
+          organizationName={organizationName}
+          optInMessage={optInMessage}
+          disabled={isRefreshingIntent}
+        />
       ) : null}
     </div>
   );
@@ -362,10 +498,13 @@ function CheckoutPage() {
   const [isRefreshingIntent, setIsRefreshingIntent] = useState(false);
   const [expiredOpen, setExpiredOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [dropCartPending, setDropCartPending] = useState(false);
+  const [leavingCheckout, setLeavingCheckout] = useState(false);
   /* what the payment form says the total is (it changes when a promo applies) and what it is made of */
   const [summary, setSummary] = useState<{ total: number; rows: LedgerRow[] } | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [sessionBranding, setSessionBranding] =
+    useState<CachedBranding | null>(null);
 
   const cartRef = useRef<CartData | null>(null);
   const eventRef = useRef<CartData["event"]>(null);
@@ -377,31 +516,77 @@ function CheckoutPage() {
     hideIntercomLauncher();
   }, []);
 
-  const handleCartExpired = useCallback(() => {
-    setExpiredOpen(true);
-    const cartId = getStoredCart()?.cartId ?? cart?.id;
-    if (cartId) dropUserCart({ cartId }).catch(() => undefined);
-    clearStoredCart();
-  }, [cart?.id]);
+  const dropCartFlightRef = useRef<Promise<void> | null>(null);
 
-  const cancelOrder = useCallback(async () => {
-    if (cancelling) return;
-    setCancelling(true);
+  const dropCheckoutCartBestEffort = useCallback(async () => {
     const eventUUID = (eventRef.current as { uuid?: string } | null)?.uuid;
     const cartId = cartRef.current?.id ?? getStoredCart()?.cartId;
     try {
       await dropUserCart({ eventUUID, cartId });
     } catch {
-      /* release best-effort — still leave checkout */
+      /* release best-effort */
     }
     clearStoredCart();
-    setLeaveOpen(false);
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      router.back();
-    } else {
-      router.push("/");
+    clearCheckoutWarm();
+    clearCheckoutSessionMarkers(cartId);
+  }, []);
+
+  const ensureCheckoutCartDropped = useCallback(() => {
+    if (!dropCartFlightRef.current) {
+      dropCartFlightRef.current = dropCheckoutCartBestEffort().finally(() => {
+        dropCartFlightRef.current = null;
+      });
     }
-  }, [cancelling, router]);
+    return dropCartFlightRef.current;
+  }, [dropCheckoutCartBestEffort]);
+
+  const handleCartExpired = useCallback(() => {
+    setExpiredOpen(true);
+  }, []);
+
+  const cancelOrder = useCallback(async () => {
+    if (dropCartPending || leavingCheckout) return;
+    setDropCartPending(true);
+    try {
+      await ensureCheckoutCartDropped();
+    } finally {
+      setLeaveOpen(false);
+      setDropCartPending(false);
+      setLeavingCheckout(true);
+      if (typeof window !== "undefined" && window.history.length > 1) {
+        router.back();
+      } else {
+        router.push(checkoutStartOverPath(cartRef.current));
+      }
+    }
+  }, [dropCartPending, ensureCheckoutCartDropped, leavingCheckout, router]);
+
+  const handleStartOver = useCallback(async () => {
+    if (dropCartPending || leavingCheckout) return;
+    setDropCartPending(true);
+    try {
+      await ensureCheckoutCartDropped();
+    } finally {
+      setDropCartPending(false);
+      setExpiredOpen(false);
+      setLeavingCheckout(true);
+      router.push(checkoutStartOverPath(cartRef.current ?? cart));
+    }
+  }, [
+    cart,
+    dropCartPending,
+    ensureCheckoutCartDropped,
+    leavingCheckout,
+    router,
+  ]);
+
+  const handleLeaveOpenChange = useCallback(
+    (open: boolean) => {
+      if ((dropCartPending || leavingCheckout) && !open) return;
+      setLeaveOpen(open);
+    },
+    [dropCartPending, leavingCheckout],
+  );
 
   const buildStripe = async (connectedAccountID: string | null) => {
     const key = process.env.NEXT_PUBLIC_STRIPE_KEY;
@@ -444,7 +629,6 @@ function CheckoutPage() {
 
     let cancelled = false;
     const run = async () => {
-      setLoading(true);
       setLoadError("");
       let cartId = cartIdFromQuery;
       if (!cartId) {
@@ -456,7 +640,88 @@ function CheckoutPage() {
         return;
       }
 
+      const idKey = String(cartId);
+
+      const applyWarmToState = (warm: CheckoutWarmSnapshot) => {
+        const cartData = warm.cart as CartData;
+        setCart(cartData);
+        cartRef.current = cartData;
+        const itemCount = countCartItems(cartData);
+        if (itemCount > 0) {
+          setStoredCart(cartData.id || cartId, itemCount);
+        } else {
+          clearStoredCart();
+        }
+        const eventData = (warm.event ?? null) as CartData["event"];
+        setEvent(eventData ?? null);
+        eventRef.current = eventData ?? null;
+        setFundraisingCampaign(warm.fundraisingCampaign);
+        setFundraisingSelection(warm.fundraisingSelection);
+        setClientSecret(warm.clientSecret);
+        setIntentId(warm.intentId);
+        paymentContextRef.current = {
+          connectedAccountId: warm.paymentConnectedAccountId,
+        };
+        setStripeAccountContext(warm.stripeAccountContext);
+        return { cartData, eventData };
+      };
+
+      const finishWarmHydration = async (
+        warm: CheckoutWarmSnapshot,
+        withTrack: boolean,
+      ) => {
+        const { cartData, eventData } = applyWarmToState(warm);
+        void resolveCheckoutBranding(cartData).then((branding) => {
+          if (!cancelled) setSessionBranding(branding);
+        });
+        if (withTrack) {
+          fireCheckoutTrackOnce(cartId, cartData, eventData);
+        }
+        await buildStripe(warm.stripeAccountContext);
+        markCheckoutSessionLoaded(cartId);
+      };
+
+      if (isCheckoutSessionLoaded(cartId)) {
+        const warmRemount = readCheckoutWarm(cartId);
+        if (warmRemount) {
+          if (!cancelled) setLoading(true);
+          try {
+            await finishWarmHydration(warmRemount, false);
+          } finally {
+            if (!cancelled) setLoading(false);
+          }
+          return;
+        }
+        clearCheckoutSessionMarkers(cartId);
+      }
+
+      if (checkoutHydrateInFlight.has(idKey)) return;
+      checkoutHydrateInFlight.add(idKey);
+
+      if (!cancelled) setLoading(true);
+
       try {
+        const warm = readCheckoutWarm(cartId);
+        if (warm) {
+          const cartData = warm.cart as CartData;
+
+          if (isComplimentaryWebsiteCart(cartData)) {
+            clearCheckoutWarm();
+            const processRes = await processFreeOrder({ cartId: cartData.id });
+            sessionStorage.setItem(
+              "order",
+              JSON.stringify({ id: processRes.data?.id }),
+            );
+            router.replace(
+              `/checkout/checkout-success/?intentId=${encodeURIComponent(processRes.data?.paymentIntentId)}`,
+            );
+            return;
+          }
+
+          await finishWarmHydration(warm, true);
+          return;
+        }
+
         const res = await getCart(cartId);
         if (cancelled) return;
         const cartData = res.data as CartData | null;
@@ -498,21 +763,11 @@ function CheckoutPage() {
         setEvent(eventData ?? null);
         eventRef.current = eventData ?? null;
 
-        const organization = (cartData?.event?.organization ||
-          cartData?.package?.organization ||
-          cartData?.flex_pack?.organization ||
-          cartData?.access_pass_template?.organization ||
-          eventData?.organization) as TrackingOrganization | undefined;
-        const pixelId = cartData?.flex_pack
-          ? (cartData.flex_pack.organization as { meta_pixel_id?: string } | undefined)
-              ?.meta_pixel_id
-          : cartData?.access_pass_template
-            ? cartData.access_pass_template.organization?.meta_pixel_id
-            : (eventData?.organization as { meta_pixel_id?: string } | undefined)
-                ?.meta_pixel_id;
-        if (pixelId) injectMetaPixel(pixelId);
-        trackBeginCheckout({ organization, cart: cartData });
-        trackCheckoutStarted(cartData.id);
+        void resolveCheckoutBranding(cartData).then((branding) => {
+          if (!cancelled) setSessionBranding(branding);
+        });
+
+        fireCheckoutTrackOnce(cartId, cartData, eventData);
 
         const isProd =
           process.env.NEXT_PUBLIC_CLIENT_ENV === "production" ||
@@ -568,6 +823,7 @@ function CheckoutPage() {
           eventData ?? null,
           buildFundraisingPayload(resolvedCampaign as never, initial),
         );
+        markCheckoutSessionLoaded(cartId);
       } catch (err: unknown) {
         if (cancelled) return;
         if (isCartGoneResponse(err)) {
@@ -579,6 +835,7 @@ function CheckoutPage() {
           setLoadError("Unable to load checkout. Please try again.");
         }
       } finally {
+        checkoutHydrateInFlight.delete(idKey);
         if (!cancelled) setLoading(false);
       }
     };
@@ -655,9 +912,25 @@ function CheckoutPage() {
     cart?.package?.organization ||
     cart?.flex_pack?.organization ||
     cart?.access_pass_template?.organization) as { name?: string; image?: Parameters<typeof imageUrl>[0]; branding?: { primaryColor?: string; logo?: Parameters<typeof imageUrl>[0] } } | undefined;
-  const color = brandColor(org?.branding?.primaryColor);
+  const marketingOrg = checkoutMarketingOrganization(cart, event);
+  const color = brandColor(
+    checkoutAccentColor(
+      [
+        org,
+        cart?.event?.organization,
+        event?.organization,
+        cart?.package?.organization,
+        cart?.flex_pack?.organization,
+        cart?.access_pass_template?.organization,
+      ],
+      sessionBranding,
+    ),
+  );
+  const holdSeconds = cart ? CHECKOUT_HOLD_SECONDS : undefined;
   const dark = useSiteDark();
-  const logo = imageUrl(org?.branding?.logo ?? org?.image, "/blocktickets-logo.svg");
+  const logo =
+    sessionBranding?.logoSrc ||
+    imageUrl(org?.branding?.logo ?? org?.image, "/blocktickets-logo.svg");
 
   const elementsOptions = useMemo(
     () =>
@@ -721,11 +994,19 @@ function CheckoutPage() {
   return (
     <CheckoutStates
       state={loading ? "loading" : loadError ? "error" : "ready"}
-      dark={dark} color={color} errorText={loadError} cancelling={cancelling} onCancel={cancelOrder}
-      expiredOpen={expiredOpen} onStartOver={() => router.push("/")} leaveOpen={leaveOpen} onLeaveOpenChange={setLeaveOpen}
+      dark={dark} color={color} errorText={loadError} dropCartPending={dropCartPending} leavingCheckout={leavingCheckout} onCancel={cancelOrder}
+      expiredOpen={expiredOpen}
+      expiredActionLabel={checkoutStartOverLabel(cart)}
+      onStartOver={handleStartOver}
+      leaveOpen={leaveOpen}
+      onLeaveOpenChange={handleLeaveOpenChange}
     >
       <CheckoutView
-        onBack={() => setLeaveOpen(true)} onExpired={handleCartExpired}
+        onBack={() => {
+          if (!dropCartPending && !leavingCheckout) setLeaveOpen(true);
+        }}
+        onExpired={handleCartExpired}
+        holdSeconds={holdSeconds}
         productTitle={eventTitle} productNote={[org?.name?.trim(), when].filter(Boolean).join(" · ")} logo={logo}
         lines={lines} total={total}
         onPaid={() => router.push(`/checkout/checkout-success/?intentId=${encodeURIComponent(intentId)}`)}
@@ -739,6 +1020,9 @@ function CheckoutPage() {
                   intentId={intentId} cart={checkoutCart} donationChargeTotal={donationPricing.totalCharge}
                   donationRequirementMet={donationRequirementMet} isRefreshingIntent={isRefreshingIntent} onExpired={handleCartExpired}
                   apiRef={apiRef} onComplete={onComplete} onProgress={onProgress} onSummary={setSummary}
+                  showMarketingOptIn={isAuthenticated}
+                  organizationName={marketingOrg?.name}
+                  optInMessage={marketingOrg?.opt_in_message}
                 />
               </Elements>
             ) : (

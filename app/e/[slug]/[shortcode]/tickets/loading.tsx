@@ -1,4 +1,10 @@
-/* While the game is on its way: a plain dark frame, the same colour the seat page opens in, with no stage, no logo and no message, so nothing has to be taken away when the page arrives. */
+import { Loader } from "@/components/ui/loader";
+
+/* Client navigations to tickets (e.g. leaving checkout after a hold ends) show this until the seat page is ready. */
 export default function Loading() {
-  return <div aria-hidden style={{ minHeight: "100dvh", background: "#0b0d12" }} />;
+  return (
+    <div className="grid min-h-[100dvh] place-items-center bg-white [:root[data-nt=dark]_&]:bg-h-surface">
+      <Loader state="working" label="Loading tickets" />
+    </div>
+  );
 }

@@ -18,22 +18,27 @@ import type { GaTier } from "@/app/map-studio/ui/GaStudio";
 type Attraction = { name?: string; primary?: boolean; order?: number; artwork?: ApiImage };
 type ApiAddress = { address_1?: string | null; city?: string | null; state?: string | null; zipcode?: string | null };
 type ApiEvent = {
+  id?: string | number;
   uuid: string; name: string; start: string; doorsOpen?: string; end?: string; soldOut?: boolean; summary?: string | null;
   slug?: string; shortCode?: string; image?: ApiImage; attractions?: Attraction[];
   includeFees?: boolean; globalTicketLimit?: number; ticketLimit?: boolean; allAges?: boolean; is18andUp?: boolean; is21andUp?: boolean; ageMinimum?: number | null;
   scheduled?: boolean | null; scheduledTime?: string | null; generalOnsale?: string | null; status?: string | null;
-  organization?: { name?: string; slug?: string; image?: ApiImage; branding?: { primaryColor?: string; logo?: ApiImage } };
+  organizationUUID?: string;
+  organization?: { uuid?: string; name?: string; slug?: string; image?: ApiImage; branding?: { primaryColor?: string; logo?: ApiImage } };
   seatmap?: { ga_only?: boolean };
   venue?: { name?: string; slug?: string; timezone?: string; image?: ApiImage | ApiImage[]; capacity?: number; address?: ApiAddress[] };
 };
 
 export type EventInfo = {
-  slug: string; code: string; uuid: string; name: string; sport: string; verb: string;
+  slug: string; code: string;
+  /** Strapi primary key — required by place-tickets-into-cart (same as main PremiumTicketing). */
+  id?: string | number;
+  uuid: string; name: string; sport: string; verb: string;
   home: { name: string; art?: string }; away: { name: string; art?: string; mono: string; color?: string };
   startISO: string; doorsISO?: string; endISO?: string;
   day: string; date: string; time: string; doors?: string; tz: string;
   venue: { name: string; slug: string; address: string; line: string; maps: string; photo?: string; capacity?: number };
-  org: { name: string; logo: string; color: string; /** the organisation's storefront address, when the API gives one */ slug?: string };
+  org: { name: string; logo: string; color: string; /** the organisation's storefront address, when the API gives one */ slug?: string; uuid?: string };
   /** every price an open (not code-locked) offer sells at, lowest first; empty when the API did not say */
   prices: number[]; lockedOffers: number;
   fees: boolean; limit: number; age: string; soldOut: boolean; summary?: string;
@@ -157,14 +162,20 @@ export async function loadEvent(slug: string, code: string, access: string): Pro
   const sport = categoryFor(ev.name, `${orgName} ${venueName}`);
 
   return {
-    slug, code, uuid: ev.uuid, name: ev.name, sport, verb: VERB[sport] ?? "Starts",
+    slug, code, id: ev.id, uuid: ev.uuid, name: ev.name, sport, verb: VERB[sport] ?? "Starts",
     home: { name: homeName, art: homeArt || undefined },
     away: { name: awayName, art: awayArt || undefined, mono: initials(awayName), color: awayColor },
     startISO: ev.start, doorsISO: ev.doorsOpen, endISO: ev.end,
     day: formatEventWhen(ev.start, tz, "dddd"), date: formatEventWhen(ev.start, tz, "MMM D"), time: formatEventWhen(ev.start, tz, "h:mm A"),
     doors: ev.doorsOpen ? formatEventWhen(ev.doorsOpen, tz, "h:mm A") : undefined, tz: tz ?? "",
     venue: { name: venueName, slug: ev.venue?.slug || venueName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), address: [street, city, [state, a?.zipcode].filter(Boolean).join(" ")].filter(Boolean).join(", "), line: [venueName, [city, state].filter(Boolean).join(", ")].filter(Boolean).join(", "), maps: `${venueName} ${street} ${city} ${state}`.trim(), photo: photo || undefined, capacity: ev.venue?.capacity },
-    org: { name: orgName, logo: imageUrl(ev.organization?.branding?.logo ?? ev.organization?.image, "/blocktickets-logo.svg"), color: orgColor, slug: ev.organization?.slug || undefined },
+    org: {
+      name: orgName,
+      logo: imageUrl(ev.organization?.branding?.logo ?? ev.organization?.image, "/blocktickets-logo.svg"),
+      color: orgColor,
+      slug: ev.organization?.slug || undefined,
+      uuid: ev.organization?.uuid || ev.organizationUUID || undefined,
+    },
     prices, lockedOffers: catalogOffers.filter((o) => o.isLocked).length,
     fees: ev.includeFees !== false,
     limit:

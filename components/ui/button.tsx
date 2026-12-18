@@ -116,7 +116,7 @@ function Button({
       data-pending={pending ? "true" : undefined}
       aria-busy={pending || undefined}
       className={cn(buttonVariants({ variant, size, fullWidth }), className)}
-      disabled={disabled}
+      disabled={disabled || pending}
       {...props}
       {...rippleHandlers<HTMLButtonElement>({ onPointerDown, onKeyDown })}
     >
