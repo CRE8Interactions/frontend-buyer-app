@@ -4,6 +4,11 @@ import { memo, useCallback, useMemo, useRef } from "react";
 import type { SeatmapRow, SeatmapSeat } from "@/lib/seatmapLookups";
 import useSeatmapStore from "@/stores/seatmapStore";
 import type { SeatmapTooltipTarget } from "./SeatmapTooltip";
+import {
+  hoverShade,
+  isHoverShadeableFill,
+  seatMapIsDark,
+} from "@/lib/seatMapHover";
 
 /* All the seats on screen as one layer of plain shapes. A seat used to be a component of its own with five store subscriptions and four handlers, which is fine for a few hundred seats and slow
    for a few thousand; here a seat is one <rect> (and a small icon when it has a state) built in a single pass, and the pointer is handled once for the whole layer by looking at which seat it is
@@ -12,6 +17,32 @@ import type { SeatmapTooltipTarget } from "./SeatmapTooltip";
 
 const TOOLTIP_DELAY = 60;
 const SEAT_SCALE = 0.95;
+const HOVER_RING_OPACITY = 0.25;
+
+function clearSeatHover(el: Element) {
+  el.removeAttribute("data-hov");
+  const base = el.getAttribute("data-base-fill");
+  if (base) el.setAttribute("fill", base);
+  el.removeAttribute("stroke");
+  el.removeAttribute("stroke-opacity");
+  el.removeAttribute("stroke-width");
+  el.removeAttribute("vector-effect");
+}
+
+function applySeatHover(el: Element, darkMap: boolean) {
+  const base = el.getAttribute("data-base-fill");
+  if (!base || !isHoverShadeableFill(base)) return;
+  el.setAttribute("data-hov", "true");
+  el.setAttribute("fill", hoverShade(base, darkMap));
+  const w = Number(el.getAttribute("width")) || 0;
+  el.setAttribute("stroke", base);
+  el.setAttribute("stroke-opacity", String(HOVER_RING_OPACITY));
+  el.setAttribute(
+    "stroke-width",
+    String(Math.max(1, Math.min(4, w * 0.12))),
+  );
+  el.setAttribute("vector-effect", "non-scaling-stroke");
+}
 
 const accessibleColor = (t?: string) => (t === "DA" ? "#2DEDB4" : "#F4BC16");
 
@@ -59,11 +90,17 @@ function SeatLayer({ rows, seats, window: win, focusedSectionId, unavailableFill
   const lit = useRef<Element[]>([]);
   /* the seats a pick here would take light up together (set on the shapes directly: a hover must not redraw thousands of seats) */
   const light = useCallback((sid: string | null) => {
-    for (const el of lit.current) el.removeAttribute("data-hov");
+    for (const el of lit.current) clearSeatHover(el);
     lit.current = [];
     const ids = sid && hoverGroup ? hoverGroup(sid) : null;
     if (!ids || !layer.current) return;
-    for (const id of ids) { const el = layer.current.querySelector(`rect[id="${CSS.escape(id)}"]`); if (el) { el.setAttribute("data-hov", "true"); lit.current.push(el); } }
+    const dark = seatMapIsDark();
+    for (const id of ids) {
+      const el = layer.current.querySelector(`rect[id="${CSS.escape(id)}"]`);
+      if (!el) continue;
+      applySeatHover(el, dark);
+      lit.current.push(el);
+    }
   }, [hoverGroup]);
 
   const shapes = useMemo(() => {
@@ -93,7 +130,7 @@ function SeatLayer({ rows, seats, window: win, focusedSectionId, unavailableFill
         bySec.set(secKey, list);
         list.push(
           <g key={sid}>
-            <rect data-sid={g ? sid : undefined} data-active={g && tipSeatId === sid ? "true" : undefined} id={sid} x={x} y={y} rx={radius} ry={radius} width={w} height={h} fill={color} />
+            <rect data-sid={g ? sid : undefined} data-base-fill={g && isHoverShadeableFill(color) ? color : undefined} data-active={g && tipSeatId === sid ? "true" : undefined} id={sid} x={x} y={y} rx={radius} ry={radius} width={w} height={h} fill={color} />
             {icon ? <use href={`#${icon}`} x={x + w * 0.2} y={y + h * 0.2} width={w * 0.6} height={h * 0.6} pointerEvents="none" fill="white" /> : null}
           </g>,
         );
@@ -179,7 +216,6 @@ function SeatLayer({ rows, seats, window: win, focusedSectionId, unavailableFill
 
   return (
     <g ref={layer} data-seat-layer="true" onClick={onClick} onMouseOver={onOver} onMouseMove={onMove} onMouseOut={onOut}>
-      <style>{"[data-seat-layer] rect[data-hov]{fill:#16A34A;fill-opacity:.65}"}</style>
       {shapes}
     </g>
   );
