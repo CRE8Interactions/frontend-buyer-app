@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL, VENUES } from "./data";
-import { loadBrowse } from "./live";
+import { loadBrowse, type BrowseData } from "./live";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -29,10 +29,10 @@ vi.mock("./live", () => ({
 
 import BrowseStudio from "./BrowseStudio";
 
-const browseReady = {
+const browseReady: BrowseData = {
   events: ALL,
   orgs: VENUES,
-  featured: [] as const,
+  featured: [],
 };
 
 describe("BrowseStudio", () => {

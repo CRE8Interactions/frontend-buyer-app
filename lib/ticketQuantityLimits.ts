@@ -558,8 +558,9 @@ export function limitsFromTicketGroup(
 
 /** Seated offers remain visible on the map even when they require a group. */
 export function offerAllowedOnSeatedMap(
-  _source?: QuantityRestrictionSource | null,
+  source?: QuantityRestrictionSource | null,
 ) {
+  void source;
   return true;
 }
 
@@ -594,9 +595,11 @@ export function limitsFromSeatedOfferRow(
 
 /** Whether a seated map tooltip should list this offer row. */
 export function shouldShowSeatedMapOfferRow(
-  _group?: QuantityCapGroup & RawTicketGroup,
-  _globalMax?: number | null,
+  group?: QuantityCapGroup & RawTicketGroup,
+  globalMax?: number | null,
 ): boolean {
+  void group;
+  void globalMax;
   return true;
 }
 
@@ -621,13 +624,11 @@ export function hasSeatedMapSelectableOffers(
  */
 export function seatedOfferRowRestrictionLabel(
   source: QuantityRestrictionSource | null | undefined,
-  _limits?: QuantityLimits,
+  limits?: QuantityLimits,
 ): string | null {
+  void limits;
   const exactLimit = exactQuantityLimit(source);
   if (exactLimit != null && exactLimit > 1) return `Exact of ${exactLimit}`;
-  // A multiple is its own floor, and it rounds any configured minimum up to the
-  // quantity the stepper will actually jump to.
-  const step = positiveInteger(source?.multipleOf ?? source?.incrementsOf, 1);
   const configuredMin = positiveInteger(source?.minQuantity, 1);
   return configuredMin > 1 ? `Minimum of ${configuredMin}` : null;
 }

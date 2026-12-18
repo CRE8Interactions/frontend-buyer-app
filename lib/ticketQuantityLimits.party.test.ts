@@ -234,7 +234,7 @@ describe("custom limits exact amount", () => {
 });
 
 describe("custom limits none", () => {
-  const offer = { name: "Standard admission" };
+  const offer = {};
   const groups = [{ offer }];
 
   it("falls back to 1 through the seated default when no min, max, or multiple-of is set", () => {
@@ -440,7 +440,7 @@ describe("custom limits with minimum, maximum, and multiple-of", () => {
 });
 
 describe("default seated ticket limit", () => {
-  const unconstrainedOffer = { name: "Standard admission" };
+  const unconstrainedOffer = {};
   const groups = [{ offer: unconstrainedOffer }];
 
   it("lists 1 through 50 when the offer and event set no max quantity", () => {
