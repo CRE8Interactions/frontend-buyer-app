@@ -1,5 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  demoLiveCheckoutCart,
+  demoPaymentIntentPayload,
+} from "@/lib/demo/fixtures";
+
+vi.mock("@/lib/api", () => ({
+  getCart: vi.fn(),
+  getPaymentIntent: vi.fn(),
+  resolveFundraisingCampaign: vi.fn(),
+}));
+
+vi.mock("@/lib/cart", () => ({
+  countCartItems: vi.fn(),
+  setStoredCart: vi.fn(),
+}));
+
+import {
+  getCart,
+  getPaymentIntent,
+  resolveFundraisingCampaign,
+} from "@/lib/api";
+import { countCartItems, setStoredCart } from "@/lib/cart";
+import {
   CHECKOUT_WARM_STORAGE_KEY,
   clearCheckoutSessionMarkers,
   clearCheckoutWarm,
@@ -7,8 +29,15 @@ import {
   isCheckoutSessionLoaded,
   markCheckoutSessionLoaded,
   readCheckoutWarm,
+  warmLiveCheckout,
   type CheckoutWarmSnapshot,
 } from "./warmLiveCheckout";
+
+const mockedGetCart = vi.mocked(getCart);
+const mockedGetPaymentIntent = vi.mocked(getPaymentIntent);
+const mockedResolveCampaign = vi.mocked(resolveFundraisingCampaign);
+const mockedCountCartItems = vi.mocked(countCartItems);
+const mockedSetStoredCart = vi.mocked(setStoredCart);
 
 function mockSessionStorage() {
   const store = new Map<string, string>();
@@ -98,5 +127,54 @@ describe("checkout session markers", () => {
   it("fires checkout track only once per cart", () => {
     expect(consumeCheckoutTrackOnce("cart-1")).toBe(true);
     expect(consumeCheckoutTrackOnce("cart-1")).toBe(false);
+  });
+});
+
+describe("warmLiveCheckout", () => {
+  beforeEach(() => {
+    mockSessionStorage();
+    vi.clearAllMocks();
+    mockedCountCartItems.mockReturnValue(1);
+    mockedGetCart.mockResolvedValue({
+      data: demoLiveCheckoutCart(),
+    } as never);
+    mockedGetPaymentIntent.mockResolvedValue({
+      data: demoPaymentIntentPayload(),
+    } as never);
+    mockedResolveCampaign.mockRejectedValue(new Error("skip"));
+  });
+
+  afterEach(() => {
+    clearCheckoutWarm();
+    vi.unstubAllGlobals();
+  });
+
+  it("loads cart and payment intent then stores a warm snapshot for checkout", async () => {
+    const snapshot = await warmLiveCheckout("demo-cart-0001");
+
+    expect(mockedGetCart).toHaveBeenCalledWith("demo-cart-0001");
+    expect(mockedGetPaymentIntent).toHaveBeenCalled();
+    expect(mockedSetStoredCart).toHaveBeenCalledWith("demo-cart-0001", 1);
+    expect(snapshot.intentId).toBe("pi_demo_0001");
+    expect(snapshot.clientSecret).toBe("cs_test_demo_secret");
+    expect(readCheckoutWarm("demo-cart-0001")?.cartId).toBe("demo-cart-0001");
+  });
+
+  it("rejects when getCart returns no cart id", async () => {
+    mockedGetCart.mockResolvedValue({ data: { event: {} } } as never);
+
+    await expect(warmLiveCheckout("demo-cart-0001")).rejects.toThrow(
+      "cart_missing",
+    );
+  });
+
+  it("rejects event carts that omit event data", async () => {
+    mockedGetCart.mockResolvedValue({
+      data: demoLiveCheckoutCart({ event: null, tickets: [{ sectionId: "1" }] }),
+    } as never);
+
+    await expect(warmLiveCheckout("demo-cart-0001")).rejects.toThrow(
+      "event_missing",
+    );
   });
 });

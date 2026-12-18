@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import axios from "axios";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoCart, demoTicketGroups } from "@/lib/demo/fixtures";
 
 vi.mock("@/lib/api", () => ({
@@ -14,6 +15,7 @@ import { placeGATicketsIntoCart, placeTicketsIntoCart } from "@/lib/api";
 import { setStoredCart } from "@/lib/cart";
 import {
   checkoutEventId,
+  liveCheckoutEnabled,
   placeGaEventCart,
   placeSeatedEventCart,
 } from "@/lib/eventCart";
@@ -61,6 +63,54 @@ describe("placeSeatedEventCart", () => {
       ticketGroups: [expect.objectContaining({ ...seatedPick, quantity: 1 })],
     });
     expect(mockedSetStoredCart).toHaveBeenCalledWith("demo-cart-0001", 1);
+  });
+
+  it("surfaces checkout hold errors when the cart cannot be created", async () => {
+    mockedPlaceSeated.mockResolvedValue({ data: {} } as never);
+
+    await expect(
+      placeSeatedEventCart({ id: 1044 }, [seatedPick]),
+    ).rejects.toMatchObject({
+      title: "Selected tickets not available",
+      message: "Tickets are no longer available. Please change your selection.",
+    });
+  });
+
+  it("rethrows axios cancel errors without mapping them to hold errors", async () => {
+    const cancelErr = new axios.CanceledError("aborted");
+    mockedPlaceSeated.mockRejectedValue(cancelErr);
+
+    await expect(
+      placeSeatedEventCart({ id: 1044 }, [seatedPick]),
+    ).rejects.toBe(cancelErr);
+  });
+});
+
+describe("liveCheckoutEnabled", () => {
+  const savedApi = process.env.NEXT_PUBLIC_API;
+  const savedDemo = process.env.NEXT_PUBLIC_DEMO;
+
+  afterEach(() => {
+    process.env.NEXT_PUBLIC_API = savedApi;
+    process.env.NEXT_PUBLIC_DEMO = savedDemo;
+  });
+
+  it("is false in demo mode even when an API base URL is set", () => {
+    process.env.NEXT_PUBLIC_API = "https://api.example";
+    process.env.NEXT_PUBLIC_DEMO = "true";
+    expect(liveCheckoutEnabled()).toBe(false);
+  });
+
+  it("is true when an API base URL is set and demo mode is off", () => {
+    process.env.NEXT_PUBLIC_API = "https://api.example";
+    process.env.NEXT_PUBLIC_DEMO = "false";
+    expect(liveCheckoutEnabled()).toBe(true);
+  });
+
+  it("is false when the API base URL is missing", () => {
+    process.env.NEXT_PUBLIC_API = "";
+    process.env.NEXT_PUBLIC_DEMO = "false";
+    expect(liveCheckoutEnabled()).toBe(false);
   });
 });
 
