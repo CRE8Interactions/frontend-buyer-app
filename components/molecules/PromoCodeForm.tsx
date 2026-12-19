@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Button as LibButton } from "@/components/ui/button";
-import RedemptionCodeField from "@/components/molecules/RedemptionCodeField";
+import RedemptionCodeField, {
+  redemptionFieldErrorMessage,
+} from "@/components/molecules/RedemptionCodeField";
 import {
   formString,
   normalizeRedemptionCode,
@@ -51,48 +53,66 @@ export default function PromoCodeForm({
     }
   };
 
+  const visibleError = fieldError
+    ? redemptionFieldErrorMessage(
+        fieldError,
+        "Promo code",
+        rejectedMessage,
+        null,
+      )
+    : null;
+
   return (
     <form
       noValidate
-      className="flex items-start gap-2.5"
+      className="grid gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         void submit(formString(new FormData(e.currentTarget), "promo") || code);
       }}
     >
-      <RedemptionCodeField
-        id="promo"
-        name="promo"
-        label="Promo code"
-        hideLabel
-        variant={variant}
-        value={code}
-        placeholder="Enter promo code"
-        error={fieldError}
-        rejectedMessage={rejectedMessage}
-        className="min-w-0 flex-1"
-        inputStyle="checkout"
-        onChange={(value) => {
-          setCode(value);
-          setFieldError(null);
-          setRejectedMessage("");
-        }}
-        onBlur={(value) =>
-          setFieldError((current) =>
-            redemptionCodeBlurFieldError(current, value),
-          )
-        }
-      />
-      <LibButton
-        type="submit"
-        variant="secondary"
-        size="lg"
-        className="mt-0 h-12 shrink-0 rounded-[10px] px-6"
-        disabled={!normalizeRedemptionCode(code)}
-        pending={submitting}
-      >
-        Apply
-      </LibButton>
+      <div className="flex items-end gap-2">
+        <RedemptionCodeField
+          id="promo"
+          name="promo"
+          label="Promo code"
+          hideLabel
+          suppressError
+          variant={variant}
+          value={code}
+          placeholder="Enter code"
+          enterKeyHint="done"
+          error={fieldError}
+          rejectedMessage={rejectedMessage}
+          className="min-w-0 flex-1"
+          inputStyle="checkout"
+          onChange={(value) => {
+            setCode(value);
+            setFieldError(null);
+            setRejectedMessage("");
+          }}
+          onBlur={(value) =>
+            setFieldError((current) =>
+              redemptionCodeBlurFieldError(current, value),
+            )
+          }
+        />
+        <LibButton
+          type="submit"
+          variant="secondary"
+          size="lg"
+          className="shrink-0"
+          disabled={!normalizeRedemptionCode(code)}
+          pending={submitting}
+        >
+          Apply
+        </LibButton>
+      </div>
+      {visibleError ? (
+        <p role="alert" className="text-sm text-h-danger">
+          {visibleError}
+        </p>
+      ) : null}
     </form>
   );
 }

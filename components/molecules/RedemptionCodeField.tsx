@@ -14,7 +14,7 @@ import {
   type RedemptionCodeFieldError,
 } from "@/lib/fieldValidation";
 
-function redemptionErrorMessage(
+export function redemptionFieldErrorMessage(
   error: RedemptionCodeFieldError,
   label: string | undefined,
   rejectedMessage: string | undefined,
@@ -49,8 +49,10 @@ export default function RedemptionCodeField({
   hideLabel = false,
   className = "",
   inputClassName = "",
-  /** Checkout promo: library Input (edge, focus ring, invalid) with legacy 10px radius. */
+  /** Checkout promo: shadcn Input with default field sizing and invalid state. */
   inputStyle = "default",
+  /** Caller renders error (checkout: full width under input + Apply). */
+  suppressError = false,
   ...rest
 }: {
   id?: string;
@@ -70,6 +72,7 @@ export default function RedemptionCodeField({
   className?: string;
   inputClassName?: string;
   inputStyle?: "default" | "checkout";
+  suppressError?: boolean;
 } & Omit<
   InputHTMLAttributes<HTMLInputElement>,
   "id" | "name" | "value" | "onChange" | "onBlur" | "onInput"
@@ -79,7 +82,7 @@ export default function RedemptionCodeField({
   const invalid = fieldShowsError(Boolean(error), errorMessage);
   const sync = (next: string) => onChange(next);
   const visibleError = error
-    ? redemptionErrorMessage(error, label, rejectedMessage, errorMessage)
+    ? redemptionFieldErrorMessage(error, label, rejectedMessage, errorMessage)
     : errorMessage?.trim() || null;
 
   const sharedHandlers = {
@@ -120,11 +123,7 @@ export default function RedemptionCodeField({
           value={value}
           disabled={disabled}
           placeholder={placeholder}
-          className={cn(
-            showLabel && "mt-2",
-            "rounded-[10px] px-[18px] text-[15px]",
-            inputClassName,
-          )}
+          className={cn(showLabel && "mt-2", "w-full", inputClassName)}
           {...rest}
           {...sharedHandlers}
         />
@@ -146,7 +145,7 @@ export default function RedemptionCodeField({
           {...sharedHandlers}
         />
       )}
-      {visibleError ? (
+      {visibleError && !suppressError ? (
         <p className={fieldErrorTextClass(variant)} role="alert">
           {visibleError}
         </p>

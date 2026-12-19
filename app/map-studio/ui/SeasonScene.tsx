@@ -1730,13 +1730,13 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
           </div>
         )}
       </motion.div>
-      {/* until the seats and listings have come, the place they will fill shows the orb (no grey blocks standing in for content that is not there yet) */}
-      {listed && (phase !== "ready" && phase !== "error" || urlUnlockPending) ? (
+      {/* until the seats and listings have come — or inventory is refreshing — the side panel shows the orb */}
+      {listed && ((phase !== "ready" && phase !== "error") || urlUnlockPending || inventoryReloading) ? (
         sheet
-          ? <div aria-hidden className="fixed inset-x-0 bottom-0 z-30 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><Loader size="md" label="Loading listings" caption={false} /></div>
-          : <section aria-hidden className="relative z-10 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><Loader size="md" label="Loading listings" caption={false} /></section>
+          ? <div aria-hidden className="fixed inset-x-0 bottom-0 z-40 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><Loader size="md" label={inventoryReloading ? "Reloading inventory" : "Loading listings"} caption={false} /></div>
+          : <section aria-hidden className="relative z-20 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><Loader size="md" label={inventoryReloading ? "Reloading inventory" : "Loading listings"} caption={false} /></section>
       ) : null}
-      {listed && ready && !urlUnlockPending ? (
+      {listed && ready && !urlUnlockPending && !inventoryReloading ? (
             <MapVenue.Provider value={playerVenue && !["api", "pending"].includes(playerVenue) ? playerVenue : apiPlanKey()}>
               <ListingsPanel
                 listings={shownListings} allListings={listings} party={detail ? detailQty : party} selectedKey={selectedKey} hoverSection={hoverSec} onHoverSection={setHoverSec} viewed={viewed} sort={sort} onSort={setSort} onPick={(l) => { openDetail(l); if (sheet) setDeck("peek"); }}
