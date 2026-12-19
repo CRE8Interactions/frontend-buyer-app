@@ -6,6 +6,7 @@ import { Loader } from "@/components/ui/loader";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { checkoutDialogAccentStyle } from "@/lib/checkoutBranding";
 import ThemeFrame from "../[slug]/ThemeFrame";
 import { onColor } from "../[slug]/teams";
 
@@ -16,52 +17,89 @@ import { onColor } from "../[slug]/teams";
 /** a hex colour from the team's branding, or the Blocktickets blue when it has none */
 export const brandColor = (hex?: string) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#1f419c");
 
-export default function CheckoutStates({ state, dark, color, errorText, cancelling, onCancel, expiredOpen, onStartOver, leaveOpen, onLeaveOpenChange, children }: {
+export default function CheckoutStates({ state, dark, color, errorText, dropCartPending, leavingCheckout, onCancel, expiredOpen, expiredActionLabel = "Start over", onStartOver, leaveOpen, onLeaveOpenChange, children }: {
   state: "loading" | "error" | "ready";
   dark: boolean;
   color?: string;
   errorText?: string;
-  cancelling: boolean;
+  /** drop-user-cart in flight: stay on checkout with the leave dialog open */
+  dropCartPending: boolean;
+  /** cart dropped: full-page loader before route change finishes */
+  leavingCheckout: boolean;
   onCancel: () => void;
   expiredOpen: boolean;
-  onStartOver: () => void;
+  expiredActionLabel?: string;
+  onStartOver: () => void | Promise<void>;
   leaveOpen: boolean;
   onLeaveOpenChange: (open: boolean) => void;
   /** the scene, once the cart and the payment are ready */
   children?: React.ReactNode;
 }) {
   const c = brandColor(color);
+  const onT = onColor(c);
+  const dialogAccent = checkoutDialogAccentStyle(c, onT);
+  const fullPageLoader = leavingCheckout || state === "loading";
   return (
-    <ThemeFrame color={c} onColor={onColor(c)} gate="none">
-      {state === "loading" ? (
-        <div className="grid min-h-[70svh] place-items-center"><Loader state="connecting" label="Securing your tickets" /></div>
-      ) : expiredOpen ? null : state === "error" ? (
+    <ThemeFrame color={c} onColor={onColor(c)} gate="none" nav={!fullPageLoader} footer={!fullPageLoader}>
+      {leavingCheckout ? (
+        <div className="grid min-h-[100svh] place-items-center bg-white [:root[data-nt=dark]_&]:bg-h-surface">
+          <Loader state="working" label="Loading tickets" />
+        </div>
+      ) : state === "loading" ? (
+        <div className="grid min-h-[100svh] place-items-center bg-white [:root[data-nt=dark]_&]:bg-h-surface">
+          <Loader state="connecting" label="Securing your tickets" />
+        </div>
+      ) : state === "error" ? (
         <div className="n-wrap pg-page">
           <Card variant="secondary" className="mx-auto max-w-lg p-6">
             <Empty>
               <EmptyHeader><EmptyTitle>Checkout unavailable</EmptyTitle><EmptyDescription>{errorText}</EmptyDescription></EmptyHeader>
               <div className="flex flex-wrap justify-center gap-2">
-                <LibButton variant="secondary" disabled={cancelling} pending={cancelling} onClick={onCancel}>Cancel order</LibButton>
+                <LibButton variant="secondary" disabled={dropCartPending || leavingCheckout} pending={dropCartPending} onClick={onCancel}>Cancel order</LibButton>
                 <Button href="/">Back home</Button>
               </div>
             </Empty>
           </Card>
         </div>
-      ) : children}
+      ) : (
+        <>
+          {children}
+          {expiredOpen ? (
+            <div
+              className="fixed inset-0 z-40 bg-black/35"
+              aria-hidden
+            />
+          ) : null}
+        </>
+      )}
 
-      <AlertDialog open={expiredOpen} onOpenChange={(o) => { if (!o) onStartOver(); }}>
-        <AlertDialogContent size="sm">
+      <AlertDialog open={expiredOpen && !leavingCheckout}>
+        <AlertDialogContent size="sm" style={dialogAccent}>
           <AlertDialogHeader><AlertDialogTitle>Cart expired</AlertDialogTitle><AlertDialogDescription>Your reserved tickets were released. Please select tickets again.</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter><Button onClick={onStartOver}>Start over</Button></AlertDialogFooter>
+          <AlertDialogFooter>
+            <Button
+              pending={dropCartPending}
+              disabled={dropCartPending || leavingCheckout}
+              onClick={() => void onStartOver()}
+            >
+              {expiredActionLabel}
+            </Button>
+          </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={leaveOpen} onOpenChange={onLeaveOpenChange}>
-        <AlertDialogContent size="sm">
+      <AlertDialog
+        open={leaveOpen}
+        onOpenChange={(open) => {
+          if ((dropCartPending || leavingCheckout) && !open) return;
+          onLeaveOpenChange(open);
+        }}
+      >
+        <AlertDialogContent size="sm" style={dialogAccent}>
           <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>If you leave this page, you&apos;ll lose your chance to purchase these tickets.</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter>
-            <LibButton variant="secondary" disabled={cancelling} pending={cancelling} onClick={onCancel}>Cancel order</LibButton>
-            <Button disabled={cancelling} onClick={() => onLeaveOpenChange(false)}>Continue with checkout</Button>
+            <LibButton variant="secondary" disabled={dropCartPending || leavingCheckout} pending={dropCartPending} onClick={onCancel}>Cancel order</LibButton>
+            <Button disabled={dropCartPending || leavingCheckout} onClick={() => onLeaveOpenChange(false)}>Continue with checkout</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

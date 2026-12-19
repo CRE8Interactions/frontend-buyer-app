@@ -1,11 +1,17 @@
 "use client";
 
+import axios from "axios";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { recordDemoOrder } from "@/lib/walletDemo";
 import { checkoutHoldError } from "@/lib/mapSelection";
+import { cacheBrandingFromEventInfo } from "@/lib/cacheBrandingFromEventInfo";
+import { useAuth } from "@/lib/auth";
 import { liveCheckoutEnabled, placeSeatedEventCart } from "@/lib/eventCart";
+import { rememberCheckoutEventRoute } from "@/lib/orgBrandingCache";
+import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
+import { warmLiveCheckout } from "@/lib/warmLiveCheckout";
 import useSeatmapStore from "@/stores/seatmapStore";
 import dynamic from "next/dynamic";
 import { MapVenue, apiPlanKey } from "./SectionLocator";
@@ -27,7 +33,6 @@ import { playerMapIndexPromise } from "./seasonPrefetch";
    There is no game page (stage, countdown, ticket card) in front of it any more; the page is rendered on the server, so there is no loader in front of it. */
 
 const ORIGIN = { x: 0, y: 0 };
-const HOLD_SECONDS = 600;
 /* the most tickets an order can hold comes from the event's own limit, set in admin (event.ts: ticketLimit and globalTicketLimit, else DEFAULT_SEATED_TICKET_LIMIT); there is no cap of our own */
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -40,8 +45,10 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   const [screen, setScreen] = useState<"seats" | "checkout" | "done">("seats");
   const [paidWith, setPaidWith] = useState<string | undefined>(); // how it was paid, for the receipt
   const [checkingOut, setCheckingOut] = useState(false);
-  const setSeatedError = useSeatmapStore((s) => s.setSeatedError);
+  const checkoutBusyRef = useRef(false);
   const router = useRouter();
+  const { ready: authReady, isAuthenticated } = useAuth();
+  const setSeatedError = useSeatmapStore((s) => s.setSeatedError);
   /* back goes to the page the buyer came from (browse, a team's events), else the team page; stable, because the scene re-sets up its page lock whenever this changes */
   const leave = useCallback(() => { if (document.referrer.startsWith(window.location.origin) && window.history.length > 1) router.back(); else router.push(`/${team.slug}/`); }, [router, team.slug]);
   const max = Math.max(1, info.limit);
@@ -87,24 +94,39 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   /* legacy: get-ticket-groups clears soldout when resale listings exist — trust inventory only */
   const ticketSoldOut = svg.phase === "ready" ? svg.inventorySoldOut : false;
 
+  useEffect(() => {
+    cacheBrandingFromEventInfo(info);
+  }, [info]);
+
+  const checkoutEvent = useMemo(() => {
+    const record = svg.eventRecord as { id?: string | number; uuid?: string } | null;
+    return { id: info.id ?? record?.id, uuid: info.uuid ?? record?.uuid };
+  }, [info.id, info.uuid, svg.eventRecord]);
+
   const continueToCheckout = useCallback(async () => {
     if (!seats.length) return;
     if (liveCheckoutEnabled()) {
-      if (checkingOut) return;
+      if (checkoutBusyRef.current || checkingOut) return;
+      checkoutBusyRef.current = true;
       setCheckingOut(true);
       try {
-        const { cartId } = await placeSeatedEventCart(info.uuid, seats);
-        window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
+        const { cartId } = await placeSeatedEventCart(checkoutEvent, seats);
+        rememberCheckoutEventRoute(info.slug, info.code);
+        if (authReady && isAuthenticated) {
+          await warmLiveCheckout(cartId);
+        }
+        router.push(`/checkout/?cartId=${encodeURIComponent(String(cartId))}`);
       } catch (err) {
+        if (axios.isCancel(err)) return;
         const hold = checkoutHoldError(err);
         setSeatedError(hold);
-      } finally {
+        checkoutBusyRef.current = false;
         setCheckingOut(false);
       }
       return;
     }
     setScreen("checkout");
-  }, [checkingOut, info.uuid, seats, setSeatedError]);
+  }, [authReady, checkingOut, checkoutEvent, info.code, info.slug, isAuthenticated, router, seats, setSeatedError]);
 
   const checkoutOnPay = useCallback(() => {
     void continueToCheckout();
@@ -119,7 +141,7 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
       items={groupSeats(seats).map((g) => ({ key: g.key, title: `Sec ${g.section} · Row ${g.row} · ${g.count === 1 ? "Seat" : "Seats"} ${g.seats}`, note: plural(g.count, "seat"), seat: { section: g.section, row: g.row, seats: g.seats, count: g.count } }))} />;
   }
   if (screen === "checkout") {
-    return <MapVenue.Provider value={playerVenue && !["api", "pending"].includes(playerVenue) ? playerVenue : apiPlanKey()}><CheckoutView onBack={() => setScreen("seats")} onExpired={() => { resetSelection(); setScreen("seats"); }} holdSeconds={HOLD_SECONDS} productTitle={info.name} productNote={`${info.date} · ${info.venue.name}`} logo={team.logo}
+    return <MapVenue.Provider value={playerVenue && !["api", "pending"].includes(playerVenue) ? playerVenue : apiPlanKey()}><CheckoutView onBack={() => setScreen("seats")} onExpired={() => { resetSelection(); setScreen("seats"); }} holdSeconds={CHECKOUT_HOLD_SECONDS} productTitle={info.name} productNote={`${info.date} · ${info.venue.name}`} logo={team.logo}
       intro="Complete your purchase to lock in your seats." total={total} onPaid={(p) => { recordDemoOrder({ title: info.name, day: info.day, date: `${info.day}, ${info.date}`, time: info.time, doors: info.doors ?? info.time, venue: info.venue.name, city: info.venue.line, row: groupSeats(seats).map((g) => g.ga ? "No assigned seat" : `Sec ${g.section} · Row ${g.row}`).join(", "), seats: groupSeats(seats).flatMap((g) => g.ga ? Array(g.count).fill("GA") : String(g.seats).split(/,\s*/)), total: `$${Number(total).toFixed(2)}`, art: info.away.art || info.home.art }); setPaidWith(p?.method); setScreen("done"); }}
       lines={groupSeats(seats).map((g) => ({ key: g.key, seat: { section: g.section, row: g.row, seats: g.seats, count: g.count, venueSlug: info.venue.slug }, title: g.ga ? `${g.section} · No assigned seat` : `Sec ${g.section} · Row ${g.row}`, note: `${plural(g.count, g.ga ? "ticket" : "seat")} × ${money(g.price)}${g.offer ? ` · ${g.offer}` : ""}`, amount: g.price * g.count }))} /></MapVenue.Provider>;
   }
@@ -131,6 +153,8 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
           <SeasonScene key="scene" team={team} games={[]} n={1} phase={phase} levels={levels} maxSeats={max} origin={ORIGIN} venueName={info.venue.name} venueSlug={info.venue.slug}
             ticketScheduled={ticketScheduled} ticketScheduledAt={ticketScheduledAt} ticketSoldOut={ticketSoldOut}
             onBack={leave} onPay={checkoutOnPay}
+            payLabel={liveCheckoutEnabled() ? "Checkout" : "Continue"}
+            payPending={checkingOut}
             refreshInventory={svg.refreshInventory}
             eventRecord={svg.eventRecord}
             {...(player.on ? { mapSlot: player.mapSlot, findSeats: player.findSeats, onParty: player.onParty, onRange: player.onRange } : {})} playerVenue={playerVenue} playerApi={playerApi} onPlayerFailed={() => setPlayerFailed(true)}

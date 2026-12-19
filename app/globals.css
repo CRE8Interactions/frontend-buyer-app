@@ -1681,7 +1681,6 @@ button, a, [role="button"], summary, label { touch-action: manipulation; }
 
 /* the seats of the map (SeatLayer): bare shapes, one rule for all of them */
 [data-seat-layer] rect[data-sid] { cursor: pointer; }
-@media (hover: hover) { [data-seat-layer] rect[data-sid]:hover, [data-seat-layer] rect[data-sid][data-active="true"] { filter: brightness(0.8); } }
 
 /* a team's accent text on dark: the ticket sheet is a portal, so it gets the lighter contrast-safe tone here instead of from the team frame */
 :root[data-nt="dark"] [data-team-vars]{--t-ui:oklch(from var(--t) max(l,.72) c h)}

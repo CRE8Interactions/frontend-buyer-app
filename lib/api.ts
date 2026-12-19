@@ -1,4 +1,8 @@
-import axios, { type AxiosRequestConfig, type AxiosResponse } from "axios";
+import axios, {
+  type AxiosRequestConfig,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from "axios";
 import moment from "moment";
 import { getToken, isLoggedIn } from "@/lib/auth";
 import { browserApiBase } from "@/lib/browserApiBase";
@@ -46,6 +50,56 @@ instance.interceptors.request.use(
     return config;
   },
   (error) => Promise.reject(error),
+);
+
+type AbortTaggedConfig = InternalAxiosRequestConfig & {
+  __abortKey?: string;
+  __abortController?: AbortController;
+};
+
+/** Per method+URL: a newer call aborts the previous (parallel different URLs still run). */
+const pendingByKey = new Map<string, AbortController>();
+
+function abortRequestKey(config: AxiosRequestConfig): string {
+  const method = (config.method || "get").toLowerCase();
+  return `${method}:${config.url || ""}`;
+}
+
+function releaseAbortSlot(config: AxiosRequestConfig) {
+  const tagged = config as AbortTaggedConfig;
+  const key = tagged.__abortKey;
+  const ctrl = tagged.__abortController;
+  if (key && ctrl && pendingByKey.get(key) === ctrl) {
+    pendingByKey.delete(key);
+  }
+}
+
+instance.interceptors.request.use((config) => {
+  if (typeof window === "undefined") return config;
+
+  const key = abortRequestKey(config);
+  pendingByKey.get(key)?.abort();
+
+  const controller = new AbortController();
+  pendingByKey.set(key, controller);
+
+  const tagged = config as AbortTaggedConfig;
+  tagged.__abortKey = key;
+  tagged.__abortController = controller;
+  config.signal = controller.signal;
+
+  return config;
+});
+
+instance.interceptors.response.use(
+  (response) => {
+    releaseAbortSlot(response.config);
+    return response;
+  },
+  (error) => {
+    if (error.config) releaseAbortSlot(error.config);
+    return Promise.reject(error);
+  },
 );
 
 export const verifyUser = (data: unknown) => instance.post("/verifies", data);

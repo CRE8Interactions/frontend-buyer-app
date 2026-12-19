@@ -23,7 +23,7 @@ export const DEMO_USER = {
   email: "fan@blocktickets.xyz",
   firstName: "Demo",
   lastName: "Fan",
-  phoneNumber: "+15555550123",
+  phoneNumber: "+14155552671",
   dob: "01/01/1995",
   role: { name: "Authenticated" },
 };
@@ -240,6 +240,90 @@ export function demoTicketGroups() {
 /** Cart stub returned when adding GA tickets to cart. */
 export function demoCart() {
   return { cartId: "demo-cart-0001", sessionId: "demo-session-0001", freeOffer: false };
+}
+
+/** Org uuid used with demo carts and ticket-page branding seeds. */
+export const DEMO_CHECKOUT_ORG_UUID = "001ba6b5-0595-4133-8ec9-1fa29df4154c";
+
+/**
+ * Cart payload from getCart after place-tickets-into-cart — enough for warmLiveCheckout.
+ */
+export function demoLiveCheckoutCart(
+  overrides: Record<string, unknown> = {},
+) {
+  const ev = DEMO_EVENTS[0];
+  return {
+    id: "demo-cart-0001",
+    tickets: [{ sectionId: "108", rowId: "m3", seatId: "s1" }],
+    event: {
+      uuid: ev.uuid,
+      name: ev.name,
+      slug: ev.slug,
+      shortCode: ev.shortcode,
+      start: ev.start,
+      organization: {
+        uuid: DEMO_CHECKOUT_ORG_UUID,
+        slug: ev.organization.slug,
+        name: ev.organization.name,
+      },
+    },
+    ...overrides,
+  };
+}
+
+/** Stripe payment-intent shape returned during checkout warm-up. */
+export function demoPaymentIntentPayload() {
+  return {
+    id: "pi_demo_0001",
+    client_secret: "cs_test_demo_secret",
+  };
+}
+
+/**
+ * Ticket page EventInfo-shaped stub for checkout-path unit tests (branding seed, cart ids).
+ */
+export function demoTicketPageEventInfo(
+  overrides: Record<string, unknown> = {},
+) {
+  const ev = DEMO_EVENTS[0];
+  return {
+    slug: ev.slug,
+    code: ev.shortcode,
+    id: ev.id,
+    uuid: ev.uuid,
+    name: ev.name,
+    sport: "Hockey",
+    verb: "Puck drop",
+    home: { name: ev.organization.name, art: "/clients/icedogs.svg" },
+    away: { name: "Erie Otters", mono: "EO" },
+    startISO: ev.start,
+    day: "Sat",
+    date: "Aug 15",
+    time: "7:00 PM",
+    tz: "America/Toronto",
+    venue: {
+      name: ev.venue.name,
+      slug: "meridian-centre",
+      address: "",
+      line: "",
+      maps: "",
+    },
+    org: {
+      name: ev.organization.name,
+      slug: ev.organization.slug,
+      uuid: DEMO_CHECKOUT_ORG_UUID,
+      color: "#c8102e",
+      logo: "/clients/icedogs.svg",
+    },
+    prices: [25],
+    lockedOffers: 0,
+    fees: true,
+    limit: 8,
+    age: "All ages",
+    soldOut: false,
+    gaOnly: Boolean(ev.seatmap?.ga_only),
+    ...overrides,
+  };
 }
 
 /** Browse / discovery API shapes — same catalog helpers as the demo axios adapter. */

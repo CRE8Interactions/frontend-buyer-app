@@ -1,8 +1,14 @@
 "use client";
 
 import { recordDemoOrder } from "@/lib/walletDemo";
+import { cacheBrandingFromEventInfo } from "@/lib/cacheBrandingFromEventInfo";
 import { checkoutHoldError } from "@/lib/mapSelection";
+import { rememberCheckoutEventRoute } from "@/lib/orgBrandingCache";
+import { useAuth } from "@/lib/auth";
 import { liveCheckoutEnabled, placeGaEventCart, placeSeatedEventCart } from "@/lib/eventCart";
+import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
+import { warmLiveCheckout } from "@/lib/warmLiveCheckout";
+import { useRouter } from "next/navigation";
 import { verifyOfferAccessCode } from "@/lib/offerUnlock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -114,7 +120,6 @@ export type GaTier = {
 };
 export type GaContent = { about: string; providerLabel: string; trust: { title: string; text: string }[] };
 
-const HOLD_SECONDS = 600;
 const CARD = "ga-glass overflow-hidden";
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const price = (n: number) => (n === 0 ? "Free" : money(n));
@@ -132,6 +137,8 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
   const [root, setRoot] = useState<HTMLElement | null>(null); // the team-themed area: dialogs open inside it, so they wear the team colour too
   const [footerOn, setFooterOn] = useState(false); // the floating provider pill steps aside while the site footer is on screen
   const [checkingOut, setCheckingOut] = useState(false);
+  const router = useRouter();
+  const { ready: authReady, isAuthenticated } = useAuth();
   useEffect(() => {
     // the footer may mount after this page, so it is looked up on every check (a scroll listener, not an observer on a node that may not exist yet)
     const check = () => {
@@ -141,6 +148,10 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
     const ro = new ResizeObserver(check); ro.observe(document.body); // the page grows as it loads (images, the footer), which moves the footer without a scroll
     return () => { window.removeEventListener("scroll", check); window.removeEventListener("resize", check); ro.disconnect(); };
   }, []);
+  useEffect(() => {
+    cacheBrandingFromEventInfo(info);
+  }, [info]);
+
   const total = useSeatmapStore((s) => s.totalPrice);
   const max = Math.max(1, info.limit);
 
@@ -224,14 +235,18 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
       if (checkingOut) return;
       setCheckingOut(true);
       try {
+        const checkoutEvent = { id: info.id, uuid: info.uuid };
         const { cartId } =
           groups.length === 1
-            ? await placeGaEventCart(info.uuid, groups[0])
-            : await placeSeatedEventCart(info.uuid, groups);
-        window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
+            ? await placeGaEventCart(checkoutEvent, groups[0])
+            : await placeSeatedEventCart(checkoutEvent, groups);
+        rememberCheckoutEventRoute(info.slug, info.code);
+        if (authReady && isAuthenticated) {
+          await warmLiveCheckout(cartId);
+        }
+        router.push(`/checkout/?cartId=${encodeURIComponent(String(cartId))}`);
       } catch (err) {
         st.setSeatedError(checkoutHoldError(err));
-      } finally {
         setCheckingOut(false);
       }
       return;
@@ -248,7 +263,7 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
       items={lines.map((l) => ({ key: l.key, title: l.title, note: l.note.split(" × ")[0] }))} />;
   }
   if (screen === "checkout") {
-    return <CheckoutView onBack={() => setScreen("tickets")} onExpired={again} holdSeconds={HOLD_SECONDS} productTitle={info.name} productNote={`${info.date} · ${info.venue.name}`} logo={team.logo}
+    return <CheckoutView onBack={() => setScreen("tickets")} onExpired={again} holdSeconds={CHECKOUT_HOLD_SECONDS} productTitle={info.name} productNote={`${info.date} · ${info.venue.name}`} logo={team.logo}
       intro="Complete your purchase to hold your place." total={total} lines={lines} onPaid={(p) => { recordDemoOrder({ title: info.name, day: info.day, date: `${info.day}, ${info.date}`, time: info.time, doors: info.doors ?? info.time, venue: info.venue.name, city: info.venue.line, row: lines.map((l) => l.title).join(", "), seats: picked.flatMap(({ q }) => Array(q).fill("GA")), total: price(lines.reduce((n, l) => n + l.amount, 0)), art: info.away.art || info.home.art }); setPaidWith(p?.method); setScreen("done"); }} />;
   }
 
@@ -412,7 +427,7 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
                 <button type="button" onClick={() => setSheet(true)} aria-haspopup="dialog" className="ga-peek flex items-center gap-2 rounded-full px-2 py-1.5 font-medium"><TicketIcon weight="bold" className="size-4" aria-hidden /><span className="tabular-nums">{plural(count, "ticket")}</span><CaretUp weight="bold" className="size-3.5 text-h-muted" aria-hidden /></button>
               </ActionBar.Prefix>
               <ActionBar.Separator />
-              <ActionBar.Content><Button variant="primary" size="md" onClick={go}>Checkout · <NumberFlow value={sum} format={{ style: "currency", currency: "USD" }} /></Button></ActionBar.Content>
+              <ActionBar.Content><Button variant="primary" size="md" pending={checkingOut} disabled={checkingOut} onClick={go}>Checkout · <NumberFlow value={sum} format={{ style: "currency", currency: "USD" }} /></Button></ActionBar.Content>
             </>
           )}
         </ActionBar>
@@ -422,7 +437,7 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
         <DrawerContent portalContainer={root} className="max-[959px]:pb-[calc(24px+env(safe-area-inset-bottom,0px))] [overscroll-behavior:contain]">
           <DrawerTitle className="sr-only">Your order</DrawerTitle>
           <DrawerDescription className="sr-only">The tickets you picked and your total</DrawerDescription>
-          <div className="overflow-y-auto [overscroll-behavior:contain]"><OrderPanel limit={max} picked={picked} count={count} sum={sum} fees={info.fees} onGo={() => { setSheet(false); go(); }} /></div>
+          <div className="overflow-y-auto [overscroll-behavior:contain]"><OrderPanel limit={max} picked={picked} count={count} sum={sum} fees={info.fees} checkoutPending={checkingOut} onGo={() => { setSheet(false); go(); }} /></div>
         </DrawerContent>
       </Drawer>
 
@@ -487,7 +502,7 @@ function Qty({ q, max, name, onChange }: { q: number; max: number; name: string;
 
 /* the order, with no box around it: it sits on the page as type. The total is the big number, the count beside it, and a meter of slim bars under them fills in the team colour
    toward the order limit, one bar per ticket. Then a line for each type, the one button and the fee note. */
-function OrderPanel({ limit, picked, count, sum, fees, onGo }: { limit: number; picked: { t: GaTier; q: number }[]; count: number; sum: number; fees: boolean; onGo: () => void }) {
+function OrderPanel({ limit, picked, count, sum, fees, checkoutPending, onGo }: { limit: number; picked: { t: GaTier; q: number }[]; count: number; sum: number; fees: boolean; checkoutPending?: boolean; onGo: () => void }) {
   const still = useReducedMotion() ?? false;
   const spring = still ? { duration: 0 } : { type: "spring" as const, stiffness: 420, damping: 34 };
   return (
@@ -521,7 +536,7 @@ function OrderPanel({ limit, picked, count, sum, fees, onGo }: { limit: number; 
         </AnimatePresence>
       </ul>
       <div className="grid gap-2.5">
-        <Button variant="primary" size="lg" fullWidth disabled={count === 0} onClick={onGo}>{count === 0 ? "Add a ticket to continue" : "Checkout"}</Button>
+        <Button variant="primary" size="lg" fullWidth pending={checkoutPending} disabled={count === 0 || checkoutPending} onClick={onGo}>{count === 0 ? "Add a ticket to continue" : "Checkout"}</Button>
         <p className="m-0 text-center text-[14px] text-h-muted">{fees ? "Taxes and fees included" : "Fees shown at checkout"}</p>
       </div>
     </div>

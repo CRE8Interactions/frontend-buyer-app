@@ -76,9 +76,21 @@ type Cmd = {
   /** the kinds of seat shown (standard, resale, accessible, named offers); none chosen is the usual map. The accessible toggle is a shortcut for one of them. */
   kinds: SeatKind[]; setKinds: (v: SeatKind[]) => void; kindOptions: SeatKindInfo[];
   note: string; find: () => void; onPay: () => void;
+  payLabel: string;
+  payPending: boolean;
   /** the single-event page: the dock holds the ticket count (a stepper) and a button that finds the best seats together for it */
   stepper?: boolean;
 };
+
+function PayCtaButton({ label, pending, size = "md", variant = "primary", className, disabled, onClick }: {
+  label: string; pending: boolean; size?: "md" | "lg"; variant?: "primary" | "secondary"; className?: string; disabled?: boolean; onClick: () => void;
+}) {
+  return (
+    <Button size={size} variant={variant} className={className} disabled={disabled || pending} pending={pending} onClick={onClick}>
+      {label}{pending ? null : <ArrowRight weight="bold" aria-hidden />}
+    </Button>
+  );
+}
 
 /** small labels over the values, in one row: Sec, Row, Seat(s) */
 function Place({ section, row, seats, count }: { section: string; row: string; seats: string; count: number }) {
@@ -225,7 +237,7 @@ const VC_CSS = `
 .vc[data-flat] .vc-box i:not(:nth-child(6)){opacity:0}
 @media(prefers-reduced-motion:reduce){.vc-box{transition:none}}
 `;
-function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay }: { g: Group; total: number; soft?: boolean; pill?: boolean; /** the pick's own page is open above: it already names and shows the place, so the bar is only the total and the way on */ compact?: boolean; onShow?: () => void; onDrop: () => void; onPay: () => void }) {
+function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay, payLabel, payPending }: { g: Group; total: number; soft?: boolean; pill?: boolean; /** the pick's own page is open above: it already names and shows the place, so the bar is only the total and the way on */ compact?: boolean; onShow?: () => void; onDrop: () => void; onPay: () => void; payLabel: string; payPending: boolean }) {
   const included = useFiltersStore((st) => priceIncludes(st.event as Parameters<typeof priceIncludes>[0]));
   /* the pill over a full-width map carries no plan of its own (the 3D view has one, bottom left). In its place sits one round button that takes the buyer between the map and the view from the seats: it names where it goes ("3D" on the map, "2D" in the view). A custom control: a capsule with a small colourless cube (the text colour, see-through faces) held at a tilt beside the word "3D" (it turns once under the pointer; an endless turn flashed over the map); in the view the cube lies flat as a square beside "2D". CSS only (VC_CSS), transforms and opacity, still under reduced motion. */
   const [seeing, setSeeing] = useState(seatViewIsOpen), [three, setThree] = useState(mapHas3D());
@@ -242,7 +254,7 @@ function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay }: {
   );
   const show = "rounded-[18px] text-left outline-none transition-[background-color,scale] duration-150 [transition-timing-function:var(--e-out)] focus-visible:shadow-[0_0_0_2px_var(--h-focus)] active:scale-[0.985] [@media(hover:hover)]:hover:bg-h-foreground/[0.05]";
   const clear = <Button variant="ghost" size="md" className="shrink-0" aria-label="Clear your pick" onClick={onDrop}>Clear</Button>;
-  const go = <Button size="md" variant={soft ? "secondary" : "primary"} className="min-w-[8.5rem] shrink-0" onClick={onPay}>Continue<ArrowRight weight="bold" aria-hidden /></Button>;
+  const go = <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="min-w-[8.5rem] shrink-0" onClick={onPay} />;
   if (pill) return (
     <div data-pill className="flex items-center gap-2">
       {flip ? (
@@ -272,7 +284,7 @@ function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay }: {
         <Money value={total} className="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums" />
       </span>
       <Button variant="secondary" size="md" className="shrink-0" aria-label="Clear your pick" onClick={onDrop}>Clear</Button>
-      <Button size="md" variant={soft ? "secondary" : "primary"} className="shrink-0" onClick={onPay}>Continue<ArrowRight weight="bold" aria-hidden /></Button>
+      <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="shrink-0" onClick={onPay} />
     </div>
   );
   /* 2026-11-29 two rows: what and how much (the place with its count and what the price includes, the total across from it), then the two actions side by side */
@@ -293,16 +305,16 @@ function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay }: {
       </div>
       <div className="flex gap-2">
         <Button variant="secondary" size="md" className="shrink-0" aria-label="Clear your pick" onClick={onDrop}>Clear</Button>
-        <Button size="md" variant={soft ? "secondary" : "primary"} className="flex-1" onClick={onPay}>Continue<ArrowRight weight="bold" aria-hidden /></Button>
+        <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="flex-1" onClick={onPay} />
       </div>
     </div>
   );
 }
 
-function PickBar({ total, picked, n, groups, still, onDrop, onPay, soft, onShow, pill, compact }: { pill?: boolean; compact?: boolean; soft?: boolean; total: number; picked: number; n: number; groups: Group[]; still: boolean; onDrop: (g: Group) => void; onPay: () => void; /** one-game pages: bring the pick back into view */ onShow?: () => void }) {
+function PickBar({ total, picked, n, groups, still, onDrop, onPay, payLabel, payPending, soft, onShow, pill, compact }: { pill?: boolean; compact?: boolean; soft?: boolean; total: number; picked: number; n: number; groups: Group[]; still: boolean; onDrop: (g: Group) => void; onPay: () => void; payLabel: string; payPending: boolean; /** one-game pages: bring the pick back into view */ onShow?: () => void }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (!picked) setOpen(false); }, [picked]);
-  if (n <= 1 && groups.length === 1 && picked > 0) return <PickSummary g={groups[0]} total={total} soft={soft} pill={pill} compact={compact} onShow={onShow} onDrop={() => onDrop(groups[0])} onPay={onPay} />;
+  if (n <= 1 && groups.length === 1 && picked > 0) return <PickSummary g={groups[0]} total={total} soft={soft} pill={pill} compact={compact} onShow={onShow} onDrop={() => onDrop(groups[0])} onPay={onPay} payLabel={payLabel} payPending={payPending} />;
   return (
     <div className="relative">
       <AnimatePresence>
@@ -336,7 +348,7 @@ function PickBar({ total, picked, n, groups, still, onDrop, onPay, soft, onShow,
             <span className="truncate text-sm opacity-70">or tap a section on the map</span>
           </span>
         )}
-        <Button size="md" variant={soft ? "secondary" : "primary"} className="min-w-[8.5rem] shrink-0" disabled={!picked} onClick={onPay}>Continue<ArrowRight weight="bold" aria-hidden /></Button>
+        <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="min-w-[8.5rem] shrink-0" disabled={!picked} onClick={onPay} />
       </div>
     </div>
   );
@@ -454,7 +466,7 @@ function Dock({ c, total, picked, still, narrow, groups, onDrop }: { c: Cmd; tot
           </span>
         )}
         <motion.span animate={still || !picked ? { scale: 1 } : { scale: [1, 1.07, 1] }} transition={{ duration: 0.32, ease: [0.2, 0, 0, 1] }} key={picked ? "on" : "off"} className={c.stepper ? "max-md:flex-1" : undefined}>
-          <Button size="lg" className={c.stepper ? "max-md:w-full" : undefined} disabled={!picked} onClick={c.onPay}>Continue<ArrowRight weight="bold" aria-hidden /></Button>
+          <PayCtaButton label={c.payLabel} pending={c.payPending} size="lg" className={c.stepper ? "max-md:w-full" : undefined} disabled={!picked} onClick={c.onPay} />
         </motion.span>
       </motion.div>
     </motion.div>
@@ -531,13 +543,17 @@ function useSiteDark() {
 /** the first seat screen of a page load is the page itself, not something opened from it */
 let sceneOpenedOnce = false;
 
-export default function SeasonScene({ team, games, n, phase, levels, maxSeats, origin, venueName, venueArt, venueSlug, onBack, onPay, mapSlot, findSeats, onParty, onRange, eventMode, startParty, playerVenue, playerApi, onPlayerFailed, ticketScheduled, ticketScheduledAt, ticketSoldOut, refreshInventory, eventRecord }: {
+export default function SeasonScene({ team, games, n, phase, levels, maxSeats, origin, venueName, venueArt, venueSlug, onBack, onPay, payLabel = "Continue", payPending = false, mapSlot, findSeats, onParty, onRange, eventMode, startParty, playerVenue, playerApi, onPlayerFailed, ticketScheduled, ticketScheduledAt, ticketSoldOut, refreshInventory, eventRecord }: {
   /** the WebGL map player as the map, with the same listings as the SVG map (see PlayerSeatmap.tsx); the venue folder to show, or "default" */
   playerVenue?: string; /** no venue folder: the API's own map for the player to draw (see PlayerSeatmap) */ playerApi?: { map: unknown; art: string }; onPlayerFailed?: () => void;
   team: Team; games: Game[]; n: number; phase: "idle" | "loading" | "ready" | "error"; levels: { price: number; seats: number }[];
   maxSeats: number; origin: { x: number; y: number }; venueName: string; venueArt?: string;
   /** the venue's folder of section photos (the view from each section); without it a listing shows its section on a plain tile */
   venueSlug?: string; onBack: () => void; onPay: () => void;
+  /** Footer and dock CTA copy (live event checkout uses "Checkout"). */
+  payLabel?: string;
+  /** Spinner on the footer/dock CTA while place-cart / checkout warm-up runs. */
+  payPending?: boolean;
   /** a different map to show in the frame (the WebGL player); it owns its own loading, and writes the picked seats into the seat store */
   mapSlot?: React.ReactNode;
   /** finds seats on that map for "Find the best"; the default reads the old map's tables */
@@ -1438,7 +1454,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     },
     access, setAccess: (v) => { if (v !== access) dismissInventoryReload(); setAccess(v); setNote(""); }, hasAccess: ready && (hasAccessible() || mapHasAccessible()), /* whenever the venue has wheelchair spaces; none on sale is said in the list */
     kinds, setKinds: (v) => { if (v.join("|") !== kindsKey) dismissInventoryReload(); setKinds(v); setNote(""); }, kindOptions,
-    stepper: !!eventMode, note, find: () => { const ok = findSeats ? findSeats(party, range) : pickTogether(party, range, filter); setNote(ok ? "" : `No ${party === 1 ? "seat" : `${party} seats together`}${range || kinds.length || access ? " with those filters" : ""}.`); }, onPay,
+    stepper: !!eventMode, note, find: () => { const ok = findSeats ? findSeats(party, range) : pickTogether(party, range, filter); setNote(ok ? "" : `No ${party === 1 ? "seat" : `${party} seats together`}${range || kinds.length || access ? " with those filters" : ""}.`); }, onPay, payLabel, payPending,
   };
   const drop = (g: { section: string; row: string; price: number; ga?: boolean }) => g.ga
     ? useSeatmapStore.setState((st) => ({ selectedFromMap: st.selectedFromMap.filter((x) => !(x.GA === true && String(x.sectionName || x.sectionNumber) === g.section && x.price === g.price)) }))
@@ -1714,13 +1730,13 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
           </div>
         )}
       </motion.div>
-      {/* until the seats and listings have come, the place they will fill shows the orb (no grey blocks standing in for content that is not there yet) */}
-      {listed && (phase !== "ready" && phase !== "error" || urlUnlockPending) ? (
+      {/* until the seats and listings have come — or inventory is refreshing — the side panel shows the orb */}
+      {listed && ((phase !== "ready" && phase !== "error") || urlUnlockPending || inventoryReloading) ? (
         sheet
-          ? <div aria-hidden className="fixed inset-x-0 bottom-0 z-30 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><Loader size="md" label="Loading listings" caption={false} /></div>
-          : <section aria-hidden className="relative z-10 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><Loader size="md" label="Loading listings" caption={false} /></section>
+          ? <div aria-hidden className="fixed inset-x-0 bottom-0 z-40 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><Loader size="md" label={inventoryReloading ? "Reloading inventory" : "Loading listings"} caption={false} /></div>
+          : <section aria-hidden className="relative z-20 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><Loader size="md" label={inventoryReloading ? "Reloading inventory" : "Loading listings"} caption={false} /></section>
       ) : null}
-      {listed && ready && !urlUnlockPending ? (
+      {listed && ready && !urlUnlockPending && !inventoryReloading ? (
             <MapVenue.Provider value={playerVenue && !["api", "pending"].includes(playerVenue) ? playerVenue : apiPlanKey()}>
               <ListingsPanel
                 listings={shownListings} allListings={listings} party={detail ? detailQty : party} selectedKey={selectedKey} hoverSection={hoverSec} onHoverSection={setHoverSec} viewed={viewed} sort={sort} onSort={setSort} onPick={(l) => { openDetail(l); if (sheet) setDeck("peek"); }}
@@ -1739,7 +1755,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
                 topRow={offersInDrawer || (sheet && deck === "full") ? offerRow : null}
                 accessEmpty={access && ready && !hasAccessible()} onAccessOff={() => cmd.setAccess(false)}
                 footerShown={seats.length > 0}
-                footer={<PickBar total={total} picked={groups.reduce((a, g) => a + g.count, 0)} /* tickets, GA counted by quantity */ n={n} groups={groups} still={still} onDrop={(g) => { drop(g); setDetailKey(null); }} onPay={onPay} onShow={showPick} pill={!sheet && snap === "mini"} compact={sheet ? pageOpen : !!detail && snap !== "mini"} />}
+                footer={<PickBar total={total} picked={groups.reduce((a, g) => a + g.count, 0)} /* tickets, GA counted by quantity */ n={n} groups={groups} still={still} onDrop={(g) => { drop(g); setDetailKey(null); }} onPay={onPay} payLabel={payLabel} payPending={payPending} onShow={showPick} pill={!sheet && snap === "mini"} compact={sheet ? pageOpen : !!detail && snap !== "mini"} />}
               />
             </MapVenue.Provider>
             ) : null}

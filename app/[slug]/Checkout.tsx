@@ -1,5 +1,6 @@
 "use client";
 
+import type { GuestDetails, GuestFieldError } from "./GuestStep";
 import Link from "next/link";
 import { secPair } from "@/lib/secName";
 import { useEffect, useRef, useState } from "react";
@@ -107,6 +108,16 @@ export type RealCheckout = {
   extras?: React.ReactNode;
   /** what the total is made of, under the total */
   ledger?: { label: string; value: string; strike?: boolean }[];
+  /** guest checkout: collect details before the card form (scene only) */
+  guest?: {
+    organizationName?: string | null;
+    optInMessage?: string | null;
+    signInHref: string;
+    onSubmit?: (d: GuestDetails) => void | Promise<boolean | void>;
+    submitting?: boolean;
+    submitError?: GuestFieldError | null;
+    onClearSubmitError?: () => void;
+  };
 };
 
 export type CheckoutProps = {

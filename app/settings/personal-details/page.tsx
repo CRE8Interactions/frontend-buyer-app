@@ -10,6 +10,7 @@ import Button from "@/components/atoms/Button";
 import { updatePersonalDetails } from "@/lib/api";
 import { displayName, getSession, setSession, useAuth } from "@/lib/auth";
 import { emailPatternMatch, namePatternMatch } from "@/lib/helpers";
+import { nameAllows, nameFieldError } from "@/lib/fieldValidation";
 
 export default function PersonalDetailsPage() {
   const { user, ready, refresh } = useAuth();
@@ -32,7 +33,9 @@ export default function PersonalDetailsPage() {
     lastName !== (user?.lastName || "") ||
     email !== (user?.email || "");
   const valid =
-    Boolean(firstName && lastName && email) && emailPatternMatch(email);
+    nameFieldError(firstName) === null &&
+    nameFieldError(lastName) === null &&
+    emailPatternMatch(email);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +107,8 @@ export default function PersonalDetailsPage() {
             pattern={namePatternMatch}
             value={firstName}
             onChange={(e) => {
-              if (e.target.validity.valid || e.target.value === "") setFirstName(e.target.value);
+              const v = e.target.value;
+              if (nameAllows(v)) setFirstName(v);
             }}
           />
         </div>
@@ -116,7 +120,8 @@ export default function PersonalDetailsPage() {
             pattern={namePatternMatch}
             value={lastName}
             onChange={(e) => {
-              if (e.target.validity.valid || e.target.value === "") setLastName(e.target.value);
+              const v = e.target.value;
+              if (nameAllows(v)) setLastName(v);
             }}
           />
         </div>

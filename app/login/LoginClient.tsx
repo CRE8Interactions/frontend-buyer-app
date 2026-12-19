@@ -373,6 +373,7 @@ export default function LoginClient() {
                     <div>
                       <Label htmlFor="firstName">First name</Label>
                       <Input size={sz} id="firstName" name="firstName" autoComplete="given-name" autoFocus value={firstName} placeholder="First name" className="mt-2"
+                        pattern={namePatternMatch}
                         aria-invalid={outlined("first") || undefined}
                         onFocus={() => setFocused("first")}
                         onChange={(e) => { const v = e.target.value; if (nameOk(v)) { setFirstName(v); edited("first"); } }}
@@ -382,6 +383,7 @@ export default function LoginClient() {
                     <div>
                       <Label htmlFor="lastName">Last name</Label>
                       <Input size={sz} id="lastName" name="lastName" autoComplete="family-name" value={lastName} placeholder="Last name" className="mt-2"
+                        pattern={namePatternMatch}
                         aria-invalid={outlined("last") || undefined}
                         onFocus={() => setFocused("last")}
                         onChange={(e) => { const v = e.target.value; if (nameOk(v)) { setLastName(v); edited("last"); } }}
