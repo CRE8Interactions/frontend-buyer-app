@@ -13,7 +13,7 @@ import {
 import { Button as LibButton } from "@/components/ui/button";
 import { Loader } from "@/components/ui/loader";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/atoms/form";
+import { Label, labelCls } from "@/components/atoms/form";
 import Button from "@/components/atoms/Button";
 import { money, useSiteDark, type Line } from "../[slug]/Checkout";
 import { CheckoutView } from "../[slug]/CheckoutSwitch";
@@ -56,7 +56,26 @@ import {
   isFundraisingDonationSatisfied,
   resolveCheckoutFundraisingPricing,
   type FundraisingSelection,
+  type PaymentIntentGuest,
 } from "@/lib/fundraisingCheckout";
+import {
+  GUEST_CONTACT_COPY,
+  guestContactStartFailed,
+  isGuestEligibleCart,
+  parseGuestBuyer,
+  setGuestCheckoutBuyer,
+  type GuestBuyer,
+  type GuestCheckoutCart,
+} from "@/lib/guestCheckout";
+import { validateSubmittedEmail } from "@/lib/submitEmailValidation";
+import {
+  FIELD_COPY,
+  nameFieldError,
+  requiredCopy,
+  type EmailFieldError,
+} from "@/lib/fieldValidation";
+import type { GuestDetails, GuestFieldError } from "../[slug]/GuestStep";
+import { ledgerOf, type LedgerRow } from "@/lib/checkoutLedger";
 import {
   formatCurrency,
   formatEventWhen,
@@ -217,8 +236,6 @@ const stripeFonts = [
   },
 ];
 
-type LedgerRow = { label: string; value: string; strike?: boolean };
-
 /* what a cart costs to pay, whichever kind it is: a flex pack carries its voucher fees in the total, an access pass keeps its face value there and its platform fee on the side,
    everything else is the total, and a donation rides on top */
 function chargeTotalOf(cart: CartData, donation = 0) {
@@ -227,25 +244,6 @@ function chargeTotalOf(cart: CartData, donation = 0) {
   if (cart.flex_pack) return total + tax + Number(cart.processingFee ?? 0) + donation;
   if (cart.access_pass_template) return total + tax + Number(cart.serviceFee ?? 0) + Number(cart.processingFee ?? 0) + donation;
   return total + donation;
-}
-
-/** how many of what the cart holds, for the first line of the ledger */
-function itemsOf(cart: CartData) {
-  const count = cart.access_pass_template ? 1 : cart.flex_pack ? Number(cart.flex_pack.gameTickets || 0) : cart.package ? (cart.package.events?.length || 0) : (cart.tickets?.length || 0);
-  const label = cart.access_pass_template ? (count === 1 ? "Pass" : "Passes") : cart.flex_pack ? (count === 1 ? "Voucher" : "Vouchers") : (count === 1 ? "item" : "items");
-  return { count, label };
-}
-
-/** what the total is made of: the items (struck through at their old price when a promo applies), then what the cart carries on top */
-function ledgerOf(cart: CartData, donation: number, was: number | null): LedgerRow[] {
-  const { count, label } = itemsOf(cart);
-  const rows: LedgerRow[] = [{ label: `${count} ${label}`, value: was != null ? formatCurrency(was) : "", strike: true }];
-  if (Number(cart.serviceFee || 0) > 0) rows.push({ label: "Service fee", value: formatCurrency(cart.serviceFee) });
-  if (Number(cart.processingFee || 0) > 0) rows.push({ label: "Processing fee", value: formatCurrency(cart.processingFee) });
-  if (Number(cart.salesTax || cart.totalTax || 0) > 0) rows.push({ label: "Tax", value: formatCurrency(cart.salesTax ?? cart.totalTax) });
-  if (donation > 0) rows.push({ label: "Donation", value: formatCurrency(donation) });
-  /* a row with nothing to show (the items, before a promo has a price to strike) is left out */
-  return rows.filter((r) => r.value);
 }
 
 /* The card form of the real checkout, inside Stripe's Elements. The shared scene draws the page and owns the pay gesture (the stub); this holds the payment: Stripe's form,
@@ -442,15 +440,9 @@ function CheckoutPaymentForm({
             </div>
           ) : (
             <div className="grid gap-2">
-              <p
-                className={
-                  dark
-                    ? "text-[12px] font-semibold uppercase tracking-[0.1em] text-h-muted"
-                    : "text-[12px] font-semibold uppercase tracking-[0.1em] text-[#8a93a3]"
-                }
-              >
+              <Label htmlFor="promo" className={labelCls}>
                 Promo code
-              </p>
+              </Label>
               <PromoCodeForm
                 onRedeem={redeemPromo}
                 variant={dark ? "dark" : "light"}
@@ -503,10 +495,15 @@ function CheckoutPage() {
   /* what the payment form says the total is (it changes when a promo applies) and what it is made of */
   const [summary, setSummary] = useState<{ total: number; rows: LedgerRow[] } | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [guestSubmitting, setGuestSubmitting] = useState(false);
+  const [guestSubmitError, setGuestSubmitError] = useState<GuestFieldError | null>(
+    null,
+  );
   const [sessionBranding, setSessionBranding] =
     useState<CachedBranding | null>(null);
 
   const cartRef = useRef<CartData | null>(null);
+  const guestBuyerRef = useRef<GuestBuyer | null>(null);
   const eventRef = useRef<CartData["event"]>(null);
   const paymentContextRef = useRef<{
     connectedAccountId?: string | null;
@@ -597,16 +594,37 @@ function CheckoutPage() {
     setStripe(stripeObj);
   };
 
+  const sendToLogin = useCallback(() => {
+    const from = window.location.pathname + window.location.search;
+    setLastKnown(from);
+    window.location.href = `/login/?from=${encodeURIComponent(from)}`;
+  }, []);
+
+  const guestForIntent = (
+    details: GuestDetails | GuestBuyer,
+  ): PaymentIntentGuest => ({
+    email: details.email,
+    firstName: details.firstName,
+    lastName: details.lastName,
+    marketingEmailOptIn: Boolean(
+      "marketing" in details
+        ? details.marketing
+        : details.marketingEmailOptIn,
+    ),
+  });
+
   const loadPaymentIntent = useCallback(
     async (
       cartData: CartData,
       eventData: CartData["event"],
       fundraisingPayload: ReturnType<typeof buildFundraisingPayload>,
+      guest?: PaymentIntentGuest | null,
     ) => {
       const request = buildPaymentIntentRequest(
         cartData,
         eventData,
         fundraisingPayload,
+        guest,
       );
       const response = await getPaymentIntent(request);
       const isDestinationCharge = Boolean(
@@ -622,10 +640,112 @@ function CheckoutPage() {
     [],
   );
 
+  const guestEmailSubmitError = useCallback(
+    (error: EmailFieldError | "network" | "startFailed"): GuestFieldError => {
+      if (error === "required") {
+        return { field: "email", message: FIELD_COPY.emailRequired };
+      }
+      if (error === "invalid") {
+        return { field: "email", message: FIELD_COPY.invalidEmail };
+      }
+      if (error === "network") {
+        return { field: "email", message: FIELD_COPY.network };
+      }
+      return { field: "form", message: GUEST_CONTACT_COPY.startFailed };
+    },
+    [],
+  );
+
+  const guestNameSubmitError = useCallback(
+    (details: GuestDetails): GuestFieldError => {
+      const firstIssue = nameFieldError(details.firstName);
+      const lastIssue = nameFieldError(details.lastName);
+      if (firstIssue === "pattern" || lastIssue === "pattern") {
+        return {
+          field: firstIssue === "pattern" ? "firstName" : "lastName",
+          message: FIELD_COPY.namePattern,
+        };
+      }
+      if (firstIssue === "required") {
+        return { field: "firstName", message: requiredCopy("First name") };
+      }
+      if (lastIssue === "required") {
+        return { field: "lastName", message: requiredCopy("Last name") };
+      }
+      return { field: "form", message: GUEST_CONTACT_COPY.startFailed };
+    },
+    [],
+  );
+
+  const confirmGuestBuyer = useCallback(
+    async (details: GuestDetails): Promise<boolean> => {
+      if (!cartRef.current) return false;
+      setGuestSubmitting(true);
+      setGuestSubmitError(null);
+      const emailResult = await validateSubmittedEmail(details.email);
+      if (!emailResult.ok) {
+        setGuestSubmitting(false);
+        setGuestSubmitError(guestEmailSubmitError(emailResult.error));
+        return false;
+      }
+      const buyer = parseGuestBuyer({
+        email: emailResult.email,
+        firstName: details.firstName,
+        lastName: details.lastName,
+        marketingEmailOptIn: details.marketing,
+      });
+      if (!buyer) {
+        setGuestSubmitting(false);
+        setGuestSubmitError(guestNameSubmitError(details));
+        return false;
+      }
+      guestBuyerRef.current = buyer;
+      try {
+        await loadPaymentIntent(
+          cartRef.current,
+          eventRef.current,
+          buildFundraisingPayload(
+            fundraisingCampaign as never,
+            fundraisingSelection,
+          ),
+          guestForIntent(buyer),
+        );
+        setGuestCheckoutBuyer(buyer);
+        return true;
+      } catch (err) {
+        guestBuyerRef.current = null;
+        if (isCartGoneResponse(err)) {
+          handleCartExpired();
+          return false;
+        }
+        if (guestContactStartFailed(err)) {
+          setGuestSubmitError({
+            field: "form",
+            message: GUEST_CONTACT_COPY.startFailed,
+          });
+        } else {
+          setGuestSubmitError({
+            field: "form",
+            message: "Unable to load checkout. Please try again.",
+          });
+        }
+        return false;
+      } finally {
+        setGuestSubmitting(false);
+      }
+    },
+    [
+      fundraisingCampaign,
+      fundraisingSelection,
+      guestEmailSubmitError,
+      guestNameSubmitError,
+      handleCartExpired,
+      loadPaymentIntent,
+    ],
+  );
+
   useEffect(() => {
-    // Cart load lives above AppShell's auth gate — wait for login so we don't
-    // race the redirect and wipe sessionStorage.cart on aborted/failed requests.
-    if (!authReady || !isAuthenticated) return;
+    if (!authReady) return;
 
     let cancelled = false;
     const run = async () => {
@@ -657,12 +777,16 @@ function CheckoutPage() {
         eventRef.current = eventData ?? null;
         setFundraisingCampaign(warm.fundraisingCampaign);
         setFundraisingSelection(warm.fundraisingSelection);
-        setClientSecret(warm.clientSecret);
-        setIntentId(warm.intentId);
+        if (warm.clientSecret && warm.intentId) {
+          setClientSecret(warm.clientSecret);
+          setIntentId(warm.intentId);
+        }
         paymentContextRef.current = {
           connectedAccountId: warm.paymentConnectedAccountId,
         };
-        setStripeAccountContext(warm.stripeAccountContext);
+        if (!warm.cartOnly) {
+          setStripeAccountContext(warm.stripeAccountContext);
+        }
         return { cartData, eventData };
       };
 
@@ -671,13 +795,19 @@ function CheckoutPage() {
         withTrack: boolean,
       ) => {
         const { cartData, eventData } = applyWarmToState(warm);
+        if (!isAuthenticated && !isGuestEligibleCart(cartData as GuestCheckoutCart)) {
+          sendToLogin();
+          return;
+        }
         void resolveCheckoutBranding(cartData).then((branding) => {
           if (!cancelled) setSessionBranding(branding);
         });
         if (withTrack) {
           fireCheckoutTrackOnce(cartId, cartData, eventData);
         }
-        await buildStripe(warm.stripeAccountContext);
+        if (warm.clientSecret && warm.intentId) {
+          await buildStripe(warm.stripeAccountContext);
+        }
         markCheckoutSessionLoaded(cartId);
       };
 
@@ -728,6 +858,10 @@ function CheckoutPage() {
         if (!cartData?.id) {
           clearStoredCart();
           setLoadError("No cart found. Please select tickets again.");
+          return;
+        }
+        if (!isAuthenticated && !isGuestEligibleCart(cartData as GuestCheckoutCart)) {
+          sendToLogin();
           return;
         }
         setCart(cartData);
@@ -818,11 +952,13 @@ function CheckoutPage() {
           return;
         }
 
-        await loadPaymentIntent(
-          cartData,
-          eventData ?? null,
-          buildFundraisingPayload(resolvedCampaign as never, initial),
-        );
+        if (isAuthenticated) {
+          await loadPaymentIntent(
+            cartData,
+            eventData ?? null,
+            buildFundraisingPayload(resolvedCampaign as never, initial),
+          );
+        }
         markCheckoutSessionLoaded(cartId);
       } catch (err: unknown) {
         if (cancelled) return;
@@ -850,6 +986,7 @@ function CheckoutPage() {
     handleCartExpired,
     loadPaymentIntent,
     router,
+    sendToLogin,
   ]);
 
   useEffect(() => {
@@ -878,12 +1015,14 @@ function CheckoutPage() {
     const next = { ...fundraisingSelection, donationAmount: amount };
     setFundraisingSelection(next);
     if (!cartRef.current) return;
+    if (!isAuthenticated && !guestBuyerRef.current) return;
     setIsRefreshingIntent(true);
     try {
       await loadPaymentIntent(
         cartRef.current,
         eventRef.current,
         buildFundraisingPayload(fundraisingCampaign as never, next),
+        isAuthenticated ? undefined : guestForIntent(guestBuyerRef.current!),
       );
     } catch (err) {
       if (isCartGoneResponse(err)) handleCartExpired();
@@ -945,13 +1084,14 @@ function CheckoutPage() {
     [clientSecret, dark, color],
   );
 
-  /* the checkout is for signed-in buyers: signed out, go to login and come back here */
-  useEffect(() => {
-    if (!authReady || isAuthenticated) return;
-    const from = window.location.pathname + window.location.search;
-    setLastKnown(from);
-    window.location.href = `/login/?from=${encodeURIComponent(from)}`;
-  }, [authReady, isAuthenticated]);
+  const checkoutSignInHref = `/login/?from=${encodeURIComponent(
+    typeof window !== "undefined"
+      ? `${window.location.pathname}${window.location.search}`
+      : "/checkout/",
+  )}`;
+
+  const showGuestStep =
+    Boolean(cart) && !isAuthenticated && isGuestEligibleCart(cart as GuestCheckoutCart);
 
   /* what is being bought, as the scene draws it: seats are grouped by section and row (and get their seat-view photo from the venue), everything else is one headline each */
   const venueSlug = ((cart?.event?.venue || (cart?.package as { venue?: unknown } | null | undefined)?.venue || cart?.access_pass_template?.venue) as { slug?: string } | undefined)?.slug;
@@ -1013,6 +1153,17 @@ function CheckoutPage() {
         real={{
           ledger,
           extras: donation,
+          guest: showGuestStep
+            ? {
+                organizationName: marketingOrg?.name,
+                optInMessage: marketingOrg?.opt_in_message,
+                signInHref: checkoutSignInHref,
+                onSubmit: confirmGuestBuyer,
+                submitting: guestSubmitting,
+                submitError: guestSubmitError,
+                onClearSubmitError: () => setGuestSubmitError(null),
+              }
+            : undefined,
           form: ({ apiRef, onComplete, onProgress }) =>
             clientSecret && stripe && elementsOptions && checkoutCart ? (
               <Elements key={`${clientSecret}-${dark ? "d" : "l"}`} stripe={stripe} options={elementsOptions}>

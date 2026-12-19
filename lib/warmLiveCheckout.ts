@@ -1,4 +1,5 @@
 import { getCart, getPaymentIntent, resolveFundraisingCampaign } from "@/lib/api";
+import { isLoggedIn } from "@/lib/auth";
 import { countCartItems, setStoredCart } from "@/lib/cart";
 import {
   buildFundraisingPayload,
@@ -22,6 +23,8 @@ export type CheckoutWarmSnapshot = {
   fundraisingCampaign: Record<string, unknown> | null;
   fundraisingSelection: FundraisingSelection;
   warmedAt: number;
+  /** Logged-out guest checkout: cart + fundraising only until guest confirms. */
+  cartOnly?: boolean;
 };
 
 type CartLike = Record<string, unknown>;
@@ -36,7 +39,9 @@ export function readCheckoutWarm(
     const parsed = JSON.parse(raw) as CheckoutWarmSnapshot;
     if (String(parsed.cartId) !== String(cartId)) return null;
     if (Date.now() - parsed.warmedAt > WARM_TTL_MS) return null;
-    if (!parsed.clientSecret || !parsed.intentId || !parsed.cart) return null;
+    if (!parsed.cart) return null;
+    if (parsed.cartOnly) return parsed;
+    if (!parsed.clientSecret || !parsed.intentId) return null;
     return parsed;
   } catch {
     return null;
@@ -145,10 +150,12 @@ function connectedAccountIdForCart(
   return isProd ? org?.connected_account_id : org?.test_connected_account_id;
 }
 
-/** Place-cart follow-up: load cart + payment intent so checkout can open without the securing screen. */
+/** Place-cart follow-up: load cart (+ payment intent when signed in) for checkout. */
 export async function warmLiveCheckout(
   cartId: string | number,
+  options?: { includeIntent?: boolean },
 ): Promise<CheckoutWarmSnapshot> {
+  const includeIntent = options?.includeIntent ?? isLoggedIn();
   const res = await getCart(String(cartId));
   const cartData = res.data as CartLike | null;
   if (!cartData?.id) throw new Error("cart_missing");
@@ -180,36 +187,45 @@ export async function warmLiveCheckout(
   }
 
   const initial = createInitialFundraisingSelection(resolvedCampaign as never);
-  const intentRes = await getPaymentIntent(
-    buildPaymentIntentRequest(
-      cartData as never,
-      eventData,
-      buildFundraisingPayload(resolvedCampaign as never, initial),
-    ),
-  );
-
-  const isDestinationCharge = Boolean(
-    intentRes?.data?.transfer_data?.destination,
-  );
   const paymentConnectedAccountId = connectedAccountIdForCart(
     cartData,
     eventData,
   );
-  const stripeAccountContext = isDestinationCharge
-    ? null
-    : paymentConnectedAccountId || null;
+
+  let clientSecret = "";
+  let intentId = "";
+  let stripeAccountContext: string | null = null;
+
+  if (includeIntent) {
+    const intentRes = await getPaymentIntent(
+      buildPaymentIntentRequest(
+        cartData as never,
+        eventData,
+        buildFundraisingPayload(resolvedCampaign as never, initial),
+      ),
+    );
+    const isDestinationCharge = Boolean(
+      intentRes?.data?.transfer_data?.destination,
+    );
+    stripeAccountContext = isDestinationCharge
+      ? null
+      : paymentConnectedAccountId || null;
+    clientSecret = intentRes.data.client_secret;
+    intentId = intentRes.data.id;
+  }
 
   const snapshot: CheckoutWarmSnapshot = {
     cartId: cartData.id as string | number,
     cart: cartData,
     event: eventData,
-    clientSecret: intentRes.data.client_secret,
-    intentId: intentRes.data.id,
+    clientSecret,
+    intentId,
     stripeAccountContext,
     paymentConnectedAccountId,
     fundraisingCampaign: resolvedCampaign,
     fundraisingSelection: initial,
     warmedAt: Date.now(),
+    ...(!includeIntent ? { cartOnly: true } : {}),
   };
 
   sessionStorage.setItem(CHECKOUT_WARM_STORAGE_KEY, JSON.stringify(snapshot));

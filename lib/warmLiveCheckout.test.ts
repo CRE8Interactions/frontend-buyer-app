@@ -15,6 +15,10 @@ vi.mock("@/lib/cart", () => ({
   setStoredCart: vi.fn(),
 }));
 
+vi.mock("@/lib/auth", () => ({
+  isLoggedIn: vi.fn(() => true),
+}));
+
 import {
   getCart,
   getPaymentIntent,
@@ -95,6 +99,19 @@ describe("readCheckoutWarm", () => {
   it("returns null when cart id differs", () => {
     sessionStorage.setItem(CHECKOUT_WARM_STORAGE_KEY, JSON.stringify(base));
     expect(readCheckoutWarm("other")).toBeNull();
+  });
+
+  it("returns cart-only warm snapshots without client secret", () => {
+    sessionStorage.setItem(
+      CHECKOUT_WARM_STORAGE_KEY,
+      JSON.stringify({
+        ...base,
+        clientSecret: "",
+        intentId: "",
+        cartOnly: true,
+      }),
+    );
+    expect(readCheckoutWarm("cart-1")?.cartOnly).toBe(true);
   });
 
   it("expires stale snapshots", () => {
