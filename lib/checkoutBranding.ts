@@ -40,7 +40,7 @@ export function checkoutAccentColor(
   );
 }
 
-/** Primary buttons on portaled checkout dialogs (outside ThemeFrame). */
+/** Primary buttons and accent controls on portaled checkout UI (outside ThemeFrame). */
 export function checkoutDialogAccentStyle(
   primaryColor: string,
   onPrimary: string,
@@ -49,6 +49,8 @@ export function checkoutDialogAccentStyle(
     ["--h-accent" as string]: primaryColor,
     ["--h-accent-foreground" as string]: onPrimary,
     ["--h-accent-hover" as string]: `color-mix(in oklab, ${primaryColor} 84%, ${onPrimary} 16%)`,
+    ["--h-accent-soft" as string]: `color-mix(in oklab, ${primaryColor} 14%, transparent)`,
+    ["--h-accent-soft-hover" as string]: `color-mix(in oklab, ${primaryColor} 20%, transparent)`,
     ["--h-check-fg" as string]: onPrimary,
   };
 }

@@ -25,7 +25,6 @@ import {
   dropUserCart,
   getCart,
   getPaymentIntent,
-  processFreeOrder,
   processOrder,
   redeemPromoCode,
   removePromoCode,
@@ -60,8 +59,11 @@ import {
 } from "@/lib/fundraisingCheckout";
 import {
   GUEST_CONTACT_COPY,
+  GUEST_STEP_COPY,
   guestContactStartFailed,
+  isComplimentaryWebsiteCart,
   isGuestEligibleCart,
+  guestBuyersEqual,
   parseGuestBuyer,
   setGuestCheckoutBuyer,
   type GuestBuyer,
@@ -69,23 +71,29 @@ import {
 } from "@/lib/guestCheckout";
 import { validateSubmittedEmail } from "@/lib/submitEmailValidation";
 import {
+  emailSubmitError,
   FIELD_COPY,
   nameFieldError,
-  requiredCopy,
+  normalizeEmail,
   type EmailFieldError,
 } from "@/lib/fieldValidation";
 import type { GuestDetails, GuestFieldError } from "../[slug]/GuestStep";
-import { ledgerOf, type LedgerRow } from "@/lib/checkoutLedger";
+import {
+  ledgerOf,
+  saveCheckoutLedgerSnapshot,
+  type LedgerCart,
+  type LedgerRow,
+} from "@/lib/checkoutLedger";
 import {
   formatCurrency,
   formatEventWhen,
   imageUrl,
   isCartExpiredResponse,
   isCartGoneResponse,
-  isZeroFeeCompFlexPackCart,
 } from "@/lib/helpers";
 import { setLastKnown, useAuth } from "@/lib/auth";
 import { clearStoredCart, countCartItems, getStoredCart, setStoredCart } from "@/lib/cart";
+import { complimentaryCheckoutSuccessUrl } from "@/lib/complimentaryCheckout";
 import { hideIntercomLauncher } from "@/lib/intercom";
 import {
   injectMetaPixel,
@@ -164,19 +172,6 @@ type CartData = {
   ipAddress?: string;
   [key: string]: unknown;
 };
-
-function isComplimentaryWebsiteCart(cart: CartData | null) {
-  if (!cart) return false;
-  if (cart.flex_pack && isZeroFeeCompFlexPackCart(cart.flex_pack)) return true;
-  if (cart.flex_pack || cart.package || cart.access_pass_template) return false;
-  const tickets = cart.tickets || [];
-  if (!tickets.length) return false;
-  return tickets.every((t) => {
-    if (t.free === true) return true;
-    const o = t.offer as { freeOffer?: boolean } | undefined;
-    return Boolean(o && typeof o === "object" && o.freeOffer === true);
-  });
-}
 
 const checkoutHydrateInFlight = new Set<string>();
 
@@ -383,6 +378,7 @@ function CheckoutPaymentForm({
       const { error } = await stripe.confirmPayment({ elements, confirmParams: { return_url: window.location.href }, redirect: "if_required" });
       if (error) return { ok: false, message: error.message || "Card declined" };
       sessionStorage.setItem("order", JSON.stringify({ id: cart.id }));
+      saveCheckoutLedgerSnapshot(intentId, cart as LedgerCart);
       return { ok: true };
     } catch (err: unknown) {
       if (isCartExpiredResponse(err)) {
@@ -643,10 +639,10 @@ function CheckoutPage() {
   const guestEmailSubmitError = useCallback(
     (error: EmailFieldError | "network" | "startFailed"): GuestFieldError => {
       if (error === "required") {
-        return { field: "email", message: FIELD_COPY.emailRequired };
+        return { field: "email", message: GUEST_STEP_COPY.emailRequired };
       }
       if (error === "invalid") {
-        return { field: "email", message: FIELD_COPY.invalidEmail };
+        return { field: "email", message: GUEST_STEP_COPY.emailInvalid };
       }
       if (error === "network") {
         return { field: "email", message: FIELD_COPY.network };
@@ -663,14 +659,14 @@ function CheckoutPage() {
       if (firstIssue === "pattern" || lastIssue === "pattern") {
         return {
           field: firstIssue === "pattern" ? "firstName" : "lastName",
-          message: FIELD_COPY.namePattern,
+          message: GUEST_STEP_COPY.namePattern,
         };
       }
       if (firstIssue === "required") {
-        return { field: "firstName", message: requiredCopy("First name") };
+        return { field: "firstName", message: GUEST_STEP_COPY.firstNameRequired };
       }
       if (lastIssue === "required") {
-        return { field: "lastName", message: requiredCopy("Last name") };
+        return { field: "lastName", message: GUEST_STEP_COPY.lastNameRequired };
       }
       return { field: "form", message: GUEST_CONTACT_COPY.startFailed };
     },
@@ -682,14 +678,33 @@ function CheckoutPage() {
       if (!cartRef.current) return false;
       setGuestSubmitting(true);
       setGuestSubmitError(null);
-      const emailResult = await validateSubmittedEmail(details.email);
-      if (!emailResult.ok) {
-        setGuestSubmitting(false);
-        setGuestSubmitError(guestEmailSubmitError(emailResult.error));
-        return false;
+
+      const previous = guestBuyerRef.current;
+      const emailUnchanged =
+        Boolean(previous) &&
+        normalizeEmail(details.email) === normalizeEmail(previous!.email);
+
+      let normalizedEmail: string;
+      if (emailUnchanged) {
+        const localEmailError = emailSubmitError(details.email);
+        if (localEmailError) {
+          setGuestSubmitting(false);
+          setGuestSubmitError(guestEmailSubmitError(localEmailError));
+          return false;
+        }
+        normalizedEmail = normalizeEmail(details.email);
+      } else {
+        const emailResult = await validateSubmittedEmail(details.email);
+        if (!emailResult.ok) {
+          setGuestSubmitting(false);
+          setGuestSubmitError(guestEmailSubmitError(emailResult.error));
+          return false;
+        }
+        normalizedEmail = emailResult.email;
       }
+
       const buyer = parseGuestBuyer({
-        email: emailResult.email,
+        email: normalizedEmail,
         firstName: details.firstName,
         lastName: details.lastName,
         marketingEmailOptIn: details.marketing,
@@ -699,6 +714,12 @@ function CheckoutPage() {
         setGuestSubmitError(guestNameSubmitError(details));
         return false;
       }
+
+      if (previous && guestBuyersEqual(previous, buyer) && clientSecret) {
+        setGuestSubmitting(false);
+        return true;
+      }
+
       guestBuyerRef.current = buyer;
       try {
         await loadPaymentIntent(
@@ -735,6 +756,7 @@ function CheckoutPage() {
       }
     },
     [
+      clientSecret,
       fundraisingCampaign,
       fundraisingSelection,
       guestEmailSubmitError,
@@ -835,16 +857,9 @@ function CheckoutPage() {
         if (warm) {
           const cartData = warm.cart as CartData;
 
-          if (isComplimentaryWebsiteCart(cartData)) {
+          if (isComplimentaryWebsiteCart(cartData as GuestCheckoutCart)) {
             clearCheckoutWarm();
-            const processRes = await processFreeOrder({ cartId: cartData.id });
-            sessionStorage.setItem(
-              "order",
-              JSON.stringify({ id: processRes.data?.id }),
-            );
-            router.replace(
-              `/checkout/checkout-success/?intentId=${encodeURIComponent(processRes.data?.paymentIntentId)}`,
-            );
+            router.replace(complimentaryCheckoutSuccessUrl(cartData.id));
             return;
           }
 
@@ -860,6 +875,10 @@ function CheckoutPage() {
           setLoadError("No cart found. Please select tickets again.");
           return;
         }
+        if (isComplimentaryWebsiteCart(cartData as GuestCheckoutCart)) {
+          router.replace(complimentaryCheckoutSuccessUrl(cartData.id));
+          return;
+        }
         if (!isAuthenticated && !isGuestEligibleCart(cartData as GuestCheckoutCart)) {
           sendToLogin();
           return;
@@ -871,18 +890,6 @@ function CheckoutPage() {
           setStoredCart(cartData.id || cartId, itemCount);
         } else {
           clearStoredCart();
-        }
-
-        if (isComplimentaryWebsiteCart(cartData)) {
-          const processRes = await processFreeOrder({ cartId: cartData.id });
-          sessionStorage.setItem(
-            "order",
-            JSON.stringify({ id: processRes.data?.id }),
-          );
-          router.replace(
-            `/checkout/checkout-success/?intentId=${encodeURIComponent(processRes.data?.paymentIntentId)}`,
-          );
-          return;
         }
 
         const eventData = cartData.package

@@ -1,27 +1,105 @@
-%% Storefront routes: each node is path then the component that renders.
+%% Storefront routes — discovery, tickets, products, fundraising, checkout entry
+
+%% Source: app/e/*, app/[slug]/*, app/venue/*, app/group/*, app/menu/*, app/fundraise/*,
+
+%%         app/checkout/*, app/event/*, app/season-tickets, app/flex-pack
+
+%% Payment flow detail: docs/checkout-routes.mmd
+
+%% --- Fundraising & donations ---
+
+%% Standalone fundraiser (donation flow, not ticket cart):
+
+%% | /fundraise/:campaignSlug | FundraiseSlugPage → FundraiserPage → FundraiserStudio or FundraisingCampaignClient |
+
+%% | /:slug/fundraisers/:campaignSlug | OrgFundraiserPage → FundraiserPage (team shell when org resolves) |
+
+%% Optional donation at ticket checkout is not its own URL — when the cart resolves a fundraising
+
+%% campaign, app/checkout/page.tsx adds a donation field on /checkout/ (see checkout-routes.mmd).
+
+%% --- All storefront app pages (page.tsx) ---
+
+%% | Path | Page export | Notes |
+
+%% | /e/:slug/:shortcode | re-export EventTicketsPage | Same as …/tickets |
+
+%% | /e/:slug/:shortcode/tickets | EventTicketsPage | EventStudio or GaStudio |
+
+%% | /:slug | OrganizationPage → TeamStudio | Org storefront |
+
+%% | /:slug/package/:id | OrgPackagePage → PackageStudio | |
+
+%% | /:slug/flex-pack/:uuid | OrgFlexPackPage → FlexPackPage | FlexStudio or FlexPackDetailClient |
+
+%% | /:slug/access-pass/:uuid | OrgAccessPassPage → AccessPassStudio | |
+
+%% | /:slug/fundraisers/:campaignSlug | OrgFundraiserPage | FundraiserStudio |
+
+%% | /venue/:slug | VenuePage → TeamStudio | |
+
+%% | /venue/:slug/package/:id | VenuePackagePage → PackageStudio | |
+
+%% | /venue/:slug/flex-pack/:uuid | VenueFlexPackPage → FlexPackPage | |
+
+%% | /venue/:slug/access-pass/:uuid | VenueAccessPassPage → AccessPassStudio | |
+
+%% | /fundraise/:slug | FundraiseSlugPage | ?organizationUUID= optional |
+
+%% | /group/:groupCode | GroupManagePage | Group seat manage |
+
+%% | /menu/:organization_uuid/[...slug] | MenuPage → MenuExperience | F&B QR |
+
+%% | /checkout/ | CheckoutPageRoute | ?cartId= |
+
+%% | /checkout/checkout-success/ | CheckoutSuccessPageRoute | ?intentId= |
+
+%% | /event/:slug | EventSlugRedirect | → /browse/ |
+
+%% | /season-tickets | SeasonTicketsPage → SeasonStudio | NM State season demo |
+
+%% | /flex-pack | FlexPackPage → FlexStudio | NM State flex demo (root path) |
 
 flowchart TD
-  event["/e/:slug/:shortcode → PremiumTicketing"]
-  seated["/e/:slug/:shortcode/tickets → PremiumTicketing"]
-  waiting["/e/:slug/:shortcode/waiting-room → WaitingRoomPage"]
-  org["/:slug → ClientProfile"]
-  venue["/venue/:slug → VenueProfile"]
-  orgPkg["/:slug/package/:id → PackageDetailClient"]
-  venuePkg["/venue/:slug/package/:id → PackageDetailClient"]
-  orgFlex["/:slug/flex-pack/:uuid → FlexPackDetailClient"]
-  venueFlex["/venue/:slug/flex-pack/:uuid → FlexPackDetailClient"]
-  orgPass["/:slug/access-pass/:uuid → AccessPassDetailClient"]
-  venuePass["/venue/:slug/access-pass/:uuid → AccessPassDetailClient"]
-  fundraise["/fundraise/:slug → FundraisingCampaignClient"]
-  orgFund["/:slug/fundraisers/:campaignSlug → FundraisingCampaignClient"]
-  group["/group/:groupCode → GroupManagePage"]
-  menu["/menu/:organization_uuid/... → MenuExperience"]
-  event --> seated
-  event --> waiting
-  org --> orgPkg
-  org --> orgFlex
-  org --> orgPass
-  org --> orgFund
-  venue --> venuePkg
-  venue --> venueFlex
-  venue --> venuePass
+  subgraph events [Events]
+    eventShort["/e/:slug/:shortcode"]
+    eventTickets["/e/:slug/:shortcode/tickets → EventTicketsPage"]
+    eventShort --- eventTickets
+    eventTickets --> seated["EventStudio"]
+    eventTickets --> ga["GaStudio"]
+  end
+
+  subgraph storefronts [Org & venue]
+    org["/:slug → TeamStudio"]
+    venue["/venue/:slug → TeamStudio"]
+    org --> orgPkg["package/:id → PackageStudio"]
+    org --> orgFlex["flex-pack/:uuid"]
+    org --> orgPass["access-pass/:uuid → AccessPassStudio"]
+    org --> orgFund["fundraisers/:campaignSlug → FundraiserStudio"]
+    venue --> venuePkg["package/:id"]
+    venue --> venueFlex["flex-pack/:uuid"]
+    venue --> venuePass["access-pass/:uuid"]
+  end
+
+  subgraph fundraise [Fundraising]
+    fundRoot["/fundraise/:slug → FundraiserPage"]
+    fundOrg["/:slug/fundraisers/:campaignSlug"]
+    fundRoot --> donateFlow["FundraiserStudio / FundraisingCampaignClient"]
+    fundOrg --> donateFlow
+  end
+
+  subgraph other [Other shopper]
+    group["/group/:groupCode"]
+    menu["/menu/:organization_uuid/..."]
+    seasonDemo["/season-tickets"]
+    flexDemo["/flex-pack"]
+  end
+
+  seated --> checkout["/checkout/ → checkout-routes.mmd"]
+  ga --> checkout
+  orgPkg --> checkout
+  venuePkg --> checkout
+  orgFlex --> checkout
+  orgPass --> checkout
+  venueFlex --> checkout
+  venuePass --> checkout

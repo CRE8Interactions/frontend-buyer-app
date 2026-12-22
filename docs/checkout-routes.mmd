@@ -1,6 +1,76 @@
-%% Checkout routes: each node is path then the component that renders.
+%% Checkout routes — live payment flow (App Router)
+
+%% Source: app/checkout/page.tsx (CheckoutPage, CheckoutPaymentForm),
+
+%%         app/checkout/checkout-success/page.tsx,
+
+%%         app/[slug]/CheckoutSwitch.tsx (CheckoutView),
+
+%%         app/[slug]/CheckoutScene.tsx, app/[slug]/GuestStep.tsx,
+
+%%         lib/cart.ts, lib/guestCheckout.ts, lib/checkoutStartOver.ts
+
+%% Related: docs/guest-checkout-validations.mmd, docs/payment-validations.mmd,
+
+%%          docs/promo-code-validations.mmd
+
+%% --- Paths ---
+
+%% | URL | Default export | Inner page |
+
+%% | /checkout/ | CheckoutPageRoute | CheckoutPage |
+
+%% | /checkout/?cartId={id} | CheckoutPageRoute | CheckoutPage (same; cart from query or sessionStorage) |
+
+%% | /checkout/checkout-success/?intentId={pi} | CheckoutSuccessPageRoute | CheckoutSuccessPage |
+
+%% There is no /checkout/success route.
+
+%% --- Entry ---
+
+%% Ticket/GA purchase: place-cart then router.push to /checkout/?cartId=…
+
+%% (EventStudio, GaStudio, PackageStudio, FlexStudio, AccessPassStudio, lib/cart checkout href).
+
+%% Layout app/checkout/layout.tsx: children only (noindex robots).
+
+%% --- Checkout page states (CheckoutStates) ---
+
+%% loading → Loader; error → message; ready → CheckoutView.
+
+%% Back / leave: cancel dialog may drop cart and router.back or checkoutStartOverPath.
+
+%% Hold expired: dialog → start over (same path helper).
+
+%% --- UI shell ---
+
+%% CheckoutView picks CheckoutScene (default) or CheckoutClassic (?checkout=classic, demo-only when not `real`).
+
+%% Production checkout always uses CheckoutScene with `real` from CheckoutPage (Stripe, ledger, guest, promo).
+
+%% Guest contact: docs/guest-checkout-validations.mmd. Payment submit: docs/payment-validations.mmd.
 
 flowchart TD
-  checkoutPage["/checkout → CheckoutPageRoute"]
-  success["/checkout/success → CheckoutSuccessPageRoute"]
-  checkoutPage --> success
+  arrive["/checkout/ or /checkout/?cartId="]
+  arrive --> route["CheckoutPageRoute → CheckoutPage"]
+  route --> gateAuth{"Signed out and cart not guest-eligible?"}
+  gateAuth -->|yes| login["Redirect /login/?from=encoded checkout URL"]
+  gateAuth -->|no| gateFree{"Complimentary website ticket cart?"}
+  gateFree -->|yes| compSuccess["checkout-success/?cartId="]
+  compSuccess --> compAuth{"Signed in?"}
+  compAuth -->|no| compLogin["Redirect /login/?from=success cartId URL"]
+  compLogin --> compSuccess
+  compAuth -->|yes| freeOk["POST processFreeOrder"]
+  freeOk --> replaceSuccess["replace checkout-success/?intentId="]
+  gateFree -->|no| scene["CheckoutView → CheckoutScene (real)"]
+  scene --> guestQ{"Signed out and guest-eligible paid ticket cart?"}
+  guestQ -->|yes| guestStep["GuestStep — Continue to payment"]
+  guestStep --> guestIntent["validateSubmittedEmail + POST /payment/intent with guest"]
+  guestIntent --> payPanel["Payment: Stripe Elements, promo, tear pay"]
+  guestQ -->|no signed in| authIntent["POST /payment/intent on cart load"]
+  authIntent --> payPanel
+  payPanel --> process["POST /orders/process + Stripe confirmPayment"]
+  process --> paidNav["router.push checkout-success?intentId="]
+  replaceSuccess --> successRoute["/checkout/checkout-success/"]
+  paidNav --> successRoute
+  successRoute --> successPage["CheckoutSuccessPageRoute → CheckoutSuccessPage"]
