@@ -24,19 +24,10 @@ import {
   trackSelectTicket,
   type TrackingOrganization,
 } from "@/lib/tracking";
+import { ticketGroupUnitPrice } from "@/lib/ticketGroupUnitPrice";
 
 export const SEAT_VIEW_PLACEHOLDER =
   "https://blocktickets-assets.nyc3.cdn.digitaloceanspaces.com/seatview-placeholder.png";
-
-const effectiveUnitPrice = (ticketGroup: TicketGroup) => {
-  const offer =
-    ticketGroup?.offer ||
-    ticketGroup?.package ||
-    (ticketGroup?.listing as { offer?: { freeOffer?: boolean } } | undefined)
-      ?.offer;
-  if (offer && "freeOffer" in offer && offer.freeOffer) return 0;
-  return ticketGroup.price ?? 0;
-};
 
 function offerIdentity(group: TicketGroup) {
   const source = group.package || group.offer;
@@ -205,7 +196,7 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
     const { selectedFromMap } = get();
     const newTotalPrice = selectedFromMap
       .map((ticketGroup) => {
-        const unit = effectiveUnitPrice(ticketGroup);
+        const unit = ticketGroupUnitPrice(ticketGroup);
         if (ticketGroup.GA) return (ticketGroup.quantity || 0) * unit;
         return unit;
       })

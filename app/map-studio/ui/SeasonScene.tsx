@@ -22,7 +22,8 @@ import { Toggle } from "@/components/ui/toggle";
 import useSeatmapStore from "@/stores/seatmapStore";
 import { useImageReady } from "@/hooks/useImageReady";
 import type { TicketGroup } from "@/stores/filtersStore";
-import { money } from "@/lib/money";
+import { listingPrice, money } from "@/lib/money";
+import { ticketGroupUnitPrice } from "@/lib/ticketGroupUnitPrice";
 import { NumberStepper, NumberStepperDecrementButton, NumberStepperGroup, NumberStepperIncrementButton, NumberStepperValue } from "@/components/ui/number-stepper";
 import { GamesList, type Game } from "./SeasonGames";
 import { EASE, Money } from "./SeasonMotion";
@@ -133,7 +134,7 @@ function SeatRow({ g, still, onDrop }: { g: Group; still: boolean; onDrop: () =>
         <span role="img" aria-label="Accessible seating" title="Accessible seating" className="grid size-8 place-items-center rounded-full bg-[#F4BC16] text-[#0B1220]"><Wheelchair weight="bold" className="size-[18px]" aria-hidden /></span>
       ) : null}
       <span className="grid justify-items-end gap-0.5 whitespace-nowrap leading-none tabular-nums">
-        <b className="text-base font-medium tracking-[-0.01em]">{money(g.price)}</b>
+        <b className="text-base font-medium tracking-[-0.01em]">{listingPrice(g.price)}</b>
         <small className="text-sm text-h-foreground/70">{g.count > 1 ? w.many : w.one}</small>
       </span>
       <span className="flex items-center">
@@ -543,6 +544,37 @@ function useSiteDark() {
 /** the first seat screen of a page load is the page itself, not something opened from it */
 let sceneOpenedOnce = false;
 
+/** Inventory refresh: `working` / orbits particle swarm (md). Map shows caption; side panel is orb only. */
+function InventoryReloadLoader({
+  caption = false,
+  label = "Reloading inventory",
+}: {
+  caption?: boolean;
+  label?: string;
+}) {
+  return (
+    <Loader
+      size="md"
+      state="working"
+      label={label}
+      caption={caption}
+      className={
+        caption
+          ? "font-semibold tracking-[-0.01em] text-h-foreground [&>span:last-child]:text-h-foreground"
+          : undefined
+      }
+    />
+  );
+}
+
+function SidePanelBusyLoader({ inventory, reloadKey }: { inventory: boolean; reloadKey: number }) {
+  return inventory ? (
+    <InventoryReloadLoader key={`panel-inv-${reloadKey}`} />
+  ) : (
+    <InventoryReloadLoader key="panel-listings" label="Loading listings" />
+  );
+}
+
 export default function SeasonScene({ team, games, n, phase, levels, maxSeats, origin, venueName, venueArt, venueSlug, onBack, onPay, payLabel = "Continue", payPending = false, mapSlot, findSeats, onParty, onRange, eventMode, startParty, playerVenue, playerApi, onPlayerFailed, ticketScheduled, ticketScheduledAt, ticketSoldOut, refreshInventory, eventRecord }: {
   /** the WebGL map player as the map, with the same listings as the SVG map (see PlayerSeatmap.tsx); the venue folder to show, or "default" */
   playerVenue?: string; /** no venue folder: the API's own map for the player to draw (see PlayerSeatmap) */ playerApi?: { map: unknown; art: string }; onPlayerFailed?: () => void;
@@ -633,6 +665,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   /* the code prompt (OfferStubs.tsx): opened from its chip, or by tapping a seat that needs a code */
   const [askCode, setAskCode] = useState<"chip" | "seat" | null>(null);
   const [inventoryReloading, setInventoryReloading] = useState(false);
+  const [inventoryReloadKey, setInventoryReloadKey] = useState(0);
   const inventoryReloadEnd = useRef(0);
   const inventoryReloadMin = useRef(0);
   const inventoryReloadUserPulse = useRef(false);
@@ -643,8 +676,11 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const offerSelKey = (names: string[]) => names.join("\0");
   const pulseInventoryReload = () => {
     if (!mapPaintedRef.current) return;
-    inventoryReloadMin.current = Date.now() + 200;
-    flushSync(() => setInventoryReloading(true));
+    inventoryReloadMin.current = Date.now() + 320;
+    flushSync(() => {
+      setInventoryReloadKey((k) => k + 1);
+      setInventoryReloading(true);
+    });
   };
   const finishInventoryReload = () => {
     const wait = Math.max(0, inventoryReloadMin.current - Date.now());
@@ -1098,7 +1134,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       if (!best || l.score < best.score) best = l;
     }
     const bestSid = best?.sectionId != null ? String(best.sectionId) : null;
-    return [...low].map(([sid, price]) => ({ sid, label: dollars(price), best: sid === bestSid }));
+    return [...low].map(([sid, price]) => ({ sid, label: listingPrice(price), best: sid === bestSid }));
   }, [listings]);
   const offerPartySizes = useMemo(
     () => (ready && listed ? allowedPartySizes(filter, maxSeats) : null),
@@ -1458,7 +1494,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   };
   const drop = (g: { section: string; row: string; price: number; ga?: boolean }) => g.ga
     ? useSeatmapStore.setState((st) => ({ selectedFromMap: st.selectedFromMap.filter((x) => !(x.GA === true && String(x.sectionName || x.sectionNumber) === g.section && x.price === g.price)) }))
-    : seats.filter((s: TicketGroup) => String(s.sectionName || s.sectionNumber) === g.section && String(s.rowName || s.rowNumber) === g.row && s.price === g.price).forEach((s) => unselectSeat(s.seatId ?? s.id ?? "", s));
+    : seats.filter((s: TicketGroup) => String(s.sectionName || s.sectionNumber) === g.section && String(s.rowName || s.rowNumber) === g.row && ticketGroupUnitPrice(s) === g.price).forEach((s) => unselectSeat(s.seatId ?? s.id ?? "", s));
   const from = `${origin.x}px ${origin.y}px`;
   const unit = eventMode && !eventMode.season ? "per seat" : "a game";
   /* tapping a listing puts its seats in the selection and the map flies to them; on a phone the sheet drops to rest so the map is what you see */
@@ -1634,7 +1670,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
             ) : (
               <motion.div key="map" className="absolute inset-0" initial={still || !mapPainted ? false : { opacity: 0, filter: "blur(8px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} transition={{ duration: 0.45, ease: EASE }}>
                 {mapEarly && (playerVenue === "pending" || !themeKnown ? null : playerVenue !== undefined ? (
-                  <PlayerSeatmap venue={playerVenue} api={playerApi} onLoadFailed={onPlayerFailed} onMapReady={() => setPlayerFrameReady(true)} theme={dark ? "dark" : "light"} onSeatPick={pickFromMap} onBlockedSeat={blockedTap} onSeatView={onSeatView} party={anyQty ? 1 : party} photoVenue={venueSlug} covered={sheet && deck === "full"} sheetHidden={!sheet && snap === "mini"} deckH={sheet && deckH ? deckH : undefined} pins={sheet && !secFilter ? pins : undefined} insets={{ top: (ready && offerList.length > 1 && !offersInDrawer ? 50 : 0) + (sheet ? headB + 4 : 0), bottom: sheet ? deckCover(deck, vh, safe, !!pickCard) : snap === "mini" && seats.length > 0 ? 50 : 0 }} team={team.color} onLockedSeat={() => setAskCode("seat")} tall={false} onView={setViewSecs} onSectionCleared={() => setSecFilter(null)} onContinue={sheet ? onPay : undefined} pickTotal={money(total)} />
+                  <PlayerSeatmap venue={playerVenue} api={playerApi} onLoadFailed={onPlayerFailed} onMapReady={() => setPlayerFrameReady(true)} theme={dark ? "dark" : "light"} onSeatPick={pickFromMap} onBlockedSeat={blockedTap} onSeatView={onSeatView} party={anyQty ? 1 : party} photoVenue={venueSlug} covered={sheet && deck === "full"} sheetHidden={!sheet && snap === "mini"} deckH={sheet && deckH ? deckH : undefined} pins={sheet && !secFilter ? pins : undefined} insets={{ top: (ready && offerList.length > 1 && !offersInDrawer ? 50 : 0) + (sheet ? headB + 4 : 0), bottom: sheet ? deckCover(deck, vh, safe, !!pickCard) : snap === "mini" && seats.length > 0 ? 50 : 0 }} team={team.color} onLockedSeat={() => setAskCode("seat")} tall={false} onView={setViewSecs} onSectionCleared={() => setSecFilter(null)} onContinue={sheet ? onPay : undefined} pickTotal={listingPrice(total)} />
                 ) : mapDataReady ? (
                   <InteractiveSeatmap className="h-full w-full !rounded-none !border-0 !bg-transparent" lookupsMode="external" accent={team.color} selectedColor="#16A34A" hoverGroup={hoverGroup} pageOwnsChoices onBlockedSeat={blockedTap} onSeatPick={pickFromMap} onUnlockOffer={onUnlockOfferFromMap} onUnlockOfferApplied={onUnlockOfferAppliedFromSeat} dismissUnlockTipRef={dismissSeatUnlockTip} inset={inset} focusInset={focusInset} glassChrome pins={access ? accessibleSectionIds() : undefined} pricePins={SHOW_PRICE_PINS && listed && !mapSlot ? pricePins : undefined} activeSection={hoverSec ?? (detail?.sectionId != null ? String(detail.sectionId) : null)} onPinHover={setHoverSec} onPinSelect={(sid) => narrowToSection(sid)} onSectionCleared={() => setSecFilter(null)} sectionPreview={(name) => sectionPreviewSrc(venueSlug, name)} seatPictures={(section) => <Pictures venueSlug={venueSlug} section={section} />} />
                 ) : null)}
@@ -1645,9 +1681,12 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
                 ) : null}
                 <AnimatePresence>
                   {inventoryReloading && mapPainted ? (
-                    <motion.div key="inv-reload" role="status" aria-live="polite" className="pointer-events-none absolute inset-0 z-[2] grid place-items-center backdrop-blur-md bg-[color-mix(in_oklab,var(--h-surface)_40%,transparent)] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#fff_25%,transparent)]"
+                    <motion.div key="inv-reload" className="pointer-events-none absolute inset-0 z-[2]"
                       initial={false} animate={{ opacity: 1 }} exit={still ? undefined : { opacity: 0 }} transition={{ duration: still ? 0 : 0.12 }}>
-                      <p className="text-[15px] font-semibold tracking-[-0.01em] text-h-foreground">Reloading inventory</p>
+                      <div aria-hidden className="absolute inset-0 backdrop-blur-md bg-[color-mix(in_oklab,var(--h-surface)_40%,transparent)] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#fff_25%,transparent)]" />
+                      <div className="relative grid size-full place-items-center">
+                        <InventoryReloadLoader key={`map-inv-${inventoryReloadKey}`} caption />
+                      </div>
                     </motion.div>
                   ) : null}
                 </AnimatePresence>
@@ -1733,8 +1772,8 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       {/* until the seats and listings have come — or inventory is refreshing — the side panel shows the orb */}
       {listed && ((phase !== "ready" && phase !== "error") || urlUnlockPending || inventoryReloading) ? (
         sheet
-          ? <div aria-hidden className="fixed inset-x-0 bottom-0 z-40 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><Loader size="md" label={inventoryReloading ? "Reloading inventory" : "Loading listings"} caption={false} /></div>
-          : <section aria-hidden className="relative z-20 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><Loader size="md" label={inventoryReloading ? "Reloading inventory" : "Loading listings"} caption={false} /></section>
+          ? <div aria-busy="true" className="fixed inset-x-0 bottom-0 z-40 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><motion.div key={inventoryReloading ? `peek-inv-${inventoryReloadKey}` : "peek-listings"} layout={false} initial={false} className="grid size-16 place-items-center"><SidePanelBusyLoader inventory={inventoryReloading} reloadKey={inventoryReloadKey} /></motion.div></div>
+          : <section aria-busy="true" className="relative z-20 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><motion.div key={inventoryReloading ? `panel-inv-${inventoryReloadKey}` : "panel-listings"} layout={false} initial={false} className="grid size-16 place-items-center"><SidePanelBusyLoader inventory={inventoryReloading} reloadKey={inventoryReloadKey} /></motion.div></section>
       ) : null}
       {listed && ready && !urlUnlockPending && !inventoryReloading ? (
             <MapVenue.Provider value={playerVenue && !["api", "pending"].includes(playerVenue) ? playerVenue : apiPlanKey()}>

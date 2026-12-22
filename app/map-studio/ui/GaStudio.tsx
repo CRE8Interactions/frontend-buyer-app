@@ -7,8 +7,12 @@ import { rememberCheckoutEventRoute } from "@/lib/orgBrandingCache";
 import { useAuth } from "@/lib/auth";
 import { liveCheckoutEnabled, placeGaEventCart, placeSeatedEventCart } from "@/lib/eventCart";
 import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
-import { warmLiveCheckout } from "@/lib/warmLiveCheckout";
+import {
+  routeAfterPlacingCart,
+  selectionIsComplimentaryWebsiteCart,
+} from "@/lib/complimentaryCheckout";
 import { useRouter } from "next/navigation";
+import { FIELD_COPY } from "@/lib/fieldValidation";
 import { verifyOfferAccessCode } from "@/lib/offerUnlock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -241,12 +245,15 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
             ? await placeGaEventCart(checkoutEvent, groups[0])
             : await placeSeatedEventCart(checkoutEvent, groups);
         rememberCheckoutEventRoute(info.slug, info.code);
-        if (authReady && isAuthenticated) {
-          await warmLiveCheckout(cartId);
-        }
-        router.push(`/checkout/?cartId=${encodeURIComponent(String(cartId))}`);
+        await routeAfterPlacingCart({
+          cartId,
+          isAuthenticated: Boolean(authReady && isAuthenticated),
+          router,
+          complimentary: selectionIsComplimentaryWebsiteCart(groups),
+        });
       } catch (err) {
         st.setSeatedError(checkoutHoldError(err));
+      } finally {
         setCheckingOut(false);
       }
       return;
@@ -564,7 +571,7 @@ function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLE
   const [sms, setSms] = useState(false);
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
-  const [bad, setBad] = useState(false);
+  const [codeIssue, setCodeIssue] = useState<null | "required" | "wrong">(null);
   const codeField = useRef<HTMLInputElement>(null);
   const mode = tier?.state === "locked" ? "code" : "waitlist";
   const open = Boolean(tier && tier.state !== "scheduled");
@@ -573,14 +580,26 @@ function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLE
     if (!open || mode !== "code" || sent) return;
     focusCodeField();
   }, [open, mode, sent, tier?.id]);
-  const close = () => { onClose(); setSent(false); setCode(""); setBad(false); };
+  const close = () => { onClose(); setSent(false); setCode(""); setCodeIssue(null); };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tier) return;
     if (mode === "code") {
+      const trimmed = code.trim();
+      if (!trimmed) {
+        setCodeIssue("required");
+        codeField.current?.focus();
+        return;
+      }
       /* a real offer has no code on the page: the code goes to the server with the address (?code=), which lists the offer unlocked when the code is right */
-      if (!tier.code) { const u = new URL(window.location.href); u.searchParams.set("code", code.trim()); window.location.assign(u.toString()); return; }
-      if (code.trim().toUpperCase() === tier.code.toUpperCase()) { onUnlock(tier.id); close(); } else setBad(true); return;
+      if (!tier.code) {
+        const u = new URL(window.location.href);
+        u.searchParams.set("code", trimmed);
+        window.location.assign(u.toString());
+        return;
+      }
+      if (trimmed.toUpperCase() === tier.code.toUpperCase()) { onUnlock(tier.id); close(); } else setCodeIssue("wrong");
+      return;
     }
     setSent(true); onNotified(tier.id);
   };
@@ -603,8 +622,9 @@ function TierDialog({ root, tier, onClose, onUnlock, onNotified }: { root: HTMLE
                   {mode === "code" ? (
                     <Field>
                       <FieldLabel htmlFor="ga-code">Access code</FieldLabel>
-                      <Input ref={codeField} id="ga-code" value={code} onChange={(e) => { setCode(e.target.value); setBad(false); }} placeholder="Enter your code" aria-invalid={bad || undefined} autoComplete="off" />
-                      {bad ? <p role="alert" className="m-0 text-[13px] text-destructive">That code didn&rsquo;t work. Check it and try again.</p> : null}
+                      <Input ref={codeField} id="ga-code" value={code} onChange={(e) => { setCode(e.target.value); if (codeIssue) setCodeIssue(null); }} placeholder="Enter your code" aria-invalid={codeIssue !== null ? true : undefined} autoComplete="off" />
+                      {codeIssue === "required" ? <p role="alert" className="m-0 text-[13px] text-destructive">{FIELD_COPY.accessCodeRequired}</p> : null}
+                      {codeIssue === "wrong" ? <p role="alert" className="m-0 text-[13px] text-destructive">That code didn&rsquo;t work. Check it and try again.</p> : null}
                     </Field>
                   ) : (
                     <>

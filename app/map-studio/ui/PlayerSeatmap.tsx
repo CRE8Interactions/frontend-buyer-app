@@ -6,6 +6,7 @@ import useSeatmapStore from "@/stores/seatmapStore";
 import type { TicketGroup } from "@/stores/filtersStore";
 import { sectionImageIdentifiers } from "@/lib/seatView";
 import { stillKey, stills } from "@/lib/seat-still";
+import { ticketGroupUnitPrice } from "@/lib/ticketGroupUnitPrice";
 import { gaShown, inRowOf, reselect, seatTables } from "./SeasonSeatmap";
 import { setLocatorLook } from "./SectionLocator";
 
@@ -127,7 +128,7 @@ export function PlayerSeatmap({ venue, api, onLoadFailed, onMapReady, theme, onS
     const pushInventory = () => {
       if (!ready || !useSeatmapStore.getState().data) return; // the map can be up before the page has the game's seats: nothing is sent until they are known (an empty list would paint every seat as taken)
       const { seatLookupTable } = useSeatmapStore.getState();
-      const seats = Object.entries(seatLookupTable).filter(([, g]) => g.GA === false && g.price != null).map(([id, g]) => ({ ...refOf(g, id), price: Math.round((g.price as number) * 100), offer: g.offer?.name?.trim() || undefined, standard: g.offer?.isDefaultOffer || undefined, status: locked(g) ? "locked" : "available" }));
+      const seats = Object.entries(seatLookupTable).filter(([, g]) => g.GA === false && g.price != null).map(([id, g]) => ({ ...refOf(g, id), price: Math.round(ticketGroupUnitPrice(g) * 100), offer: g.offer?.name?.trim() || undefined, standard: g.offer?.isDefaultOffer || undefined, status: locked(g) ? "locked" : "available" }));
       /* general-admission areas: how many tickets are left, at what price, open or behind a code (the player shows them on the map; buying happens on the page) */
       const ga = gaShown().map((a) => ({ section: a.name, available: a.available, price: Math.round(a.price * 100), offer: a.offerName ?? "Standard", standard: !a.offerName, locked: a.locked })); // the area as one pool: its open tiers together, from the cheapest
       /* the same inventory again is not sent: taking it in is the player's heaviest step (every seat recoloured), and a new seat table does not always mean new seats */

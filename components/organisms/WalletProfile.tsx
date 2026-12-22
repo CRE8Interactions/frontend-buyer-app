@@ -25,7 +25,7 @@ import type { Membership } from "@/lib/walletMemberships";
 import { fmtAddress } from "@/lib/walletUtils";
 import { demoLog } from "@/lib/walletDemo";
 import { failure, renameUser } from "@/lib/walletLive";
-import { clearSession } from "@/lib/auth";
+import { signOutToBrowse } from "@/lib/auth";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { canAutoFocus } from "@/lib/autofocus";
 
@@ -224,7 +224,7 @@ export default function WalletProfile({ isBuyer, email: signedInEmail, membershi
       <ResponsiveDialog open={leaving} onOpenChange={setLeaving} title="Log out of Blocktickets?" description="You’ll need a new code to get back in. Your tickets stay in your wallet." footerInline
         footer={<>
           <Button variant="tertiary" onClick={() => setLeaving(false)}>Cancel</Button>
-          <Button variant="danger" onClick={() => { demoLog("profile-logout", { email }); if (real) clearSession(); window.location.assign("/login"); }}>Log out</Button>
+          <Button variant="danger" onClick={() => { demoLog("profile-logout", { email }); signOutToBrowse(); }}>Log out</Button>
         </>} />
 
       <ResponsiveDialog open={deleting} onOpenChange={setDeleting} title="Delete your account?"

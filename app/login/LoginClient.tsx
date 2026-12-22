@@ -83,6 +83,8 @@ export default function LoginClient() {
   const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("");
   const [keptEmail, setKeptEmail] = useState("");
+  /** Normalized email that already passed validate + POST /verifies; back then resubmit skips both. */
+  const [lastCodeSentEmail, setLastCodeSentEmail] = useState("");
   // errors: `errs` are the local checks (re-run on blur), `apiErrs` are server answers that stay until that field is edited
   const [errs, setErrs] = useState<Record<string, string | null>>({});
   const [apiErrs, setApiErrs] = useState<Record<string, string | null>>({});
@@ -111,12 +113,15 @@ export default function LoginClient() {
   const sendCode = async (to?: { email?: string; phone?: string }) => {
     setIsSaving(true);
     try {
+      const targetEmail =
+        choice === "email" ? normalizeEmail(to?.email ?? email) : "";
       await verifyUser({
         data: {
           phoneNumber: choice === "email" ? "" : to?.phone ?? phoneNumber ?? "",
-          email: choice === "email" ? to?.email ?? email : "",
+          email: choice === "email" ? targetEmail : "",
         },
       });
+      if (choice === "email" && targetEmail) setLastCodeSentEmail(targetEmail);
       setStep(1);
       return true;
     } catch (err) {
@@ -158,6 +163,10 @@ export default function LoginClient() {
     setErr("email", err);
     if (err) return;
     if (v !== keptEmail && suggestEmail(v)) { setSettled(true); return; } // the suggestion row shows: use it or keep the address first
+    if (choice === "email" && v && v === lastCodeSentEmail) {
+      setStep(1);
+      return;
+    }
     // With an auth token present the email check is skipped (the route answers 500 to a request that carries a token).
     setIsSaving(true);
     if (!isLoggedIn()) {
@@ -313,7 +322,13 @@ export default function LoginClient() {
                     aria-invalid={outlined("email") || undefined}
                     onFocus={() => setFocused("email")}
                     onKeyDown={(e) => { if (ghost && (e.key === "Tab" || e.key === "ArrowRight" || e.key === "End") && !e.shiftKey && (e.currentTarget.selectionStart ?? e.currentTarget.value.length) === e.currentTarget.value.length) { e.preventDefault(); acceptGhost(); } }}
-                    onChange={(e) => { setEmail(e.target.value); edited("email"); }}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      edited("email");
+                      if (normalizeEmail(e.target.value) !== lastCodeSentEmail) {
+                        setLastCodeSentEmail("");
+                      }
+                    }}
                     onBlur={(e) => { setFocused(null); setErr("email", blurEmail(e.target.value)); }} />
                     {ghost && (
                       <span aria-hidden className={`lg-ghost px-4 text-lg`}>
