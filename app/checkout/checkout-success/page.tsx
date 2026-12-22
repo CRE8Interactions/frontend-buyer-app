@@ -17,6 +17,7 @@ import { type LedgerCart } from "@/lib/checkoutLedger";
 import {
   buildCheckoutSuccessSummaryRows,
 } from "@/lib/checkoutSuccessSummary";
+import { hydrateOrderWithCheckoutPaymentHandoff } from "@/lib/checkoutPaymentMethod";
 import { resolveCheckoutBranding } from "@/lib/fetchCheckoutBranding";
 import {
   cachedBrandingForCheckout,
@@ -106,6 +107,7 @@ function CheckoutSuccessPage() {
 
   const [loading, setLoading] = useState(true);
   const [order, setOrder] = useState<OrderData | null>(null);
+  const [displayOrder, setDisplayOrder] = useState<OrderData | null>(null);
   const [error, setError] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -168,6 +170,19 @@ function CheckoutSuccessPage() {
       cancelled = true;
     };
   }, [intentId, pendingCartId]);
+
+  useEffect(() => {
+    if (!order) {
+      setDisplayOrder(null);
+      return;
+    }
+    setDisplayOrder(
+      hydrateOrderWithCheckoutPaymentHandoff(
+        order as Record<string, unknown>,
+        intentId || undefined,
+      ) as OrderData,
+    );
+  }, [order, intentId]);
 
   useEffect(() => {
     if (intentId || !pendingCartId) return;
@@ -311,10 +326,11 @@ function CheckoutSuccessPage() {
   const venueImg = Array.isArray(event?.venue?.image) ? event?.venue?.image[0] : event?.venue?.image;
   const photo = crests.length ? undefined : imageUrl(event?.image, "") || imageUrl(venueImg, "") || undefined;
 
-  const summary = !order
+  const orderForSummary = displayOrder ?? order;
+  const summary = !orderForSummary
     ? []
     : buildCheckoutSuccessSummaryRows(
-        order as Record<string, unknown>,
+        orderForSummary as Record<string, unknown>,
         intentId || undefined,
       );
   const methodLabel =
@@ -324,10 +340,10 @@ function CheckoutSuccessPage() {
   );
   const merchandiseAmount = ledger[0]?.value;
 
-  const receipt: ReceiptData | null = !order ? null : {
-    number: String(order.orderId ?? order.id ?? intentId),
-    paidAt: formatReceiptPaidAt(order as Record<string, unknown>, {
-      event: event ?? order.event,
+  const receipt: ReceiptData | null = !orderForSummary ? null : {
+    number: String(orderForSummary.orderId ?? orderForSummary.id ?? intentId),
+    paidAt: formatReceiptPaidAt(orderForSummary as Record<string, unknown>, {
+      event: event ?? orderForSummary.event,
       fallback: new Date(),
     }),
     seller: orgFull?.name?.trim() || "Blocktickets",
@@ -337,9 +353,9 @@ function CheckoutSuccessPage() {
     title, where: where || undefined,
     items: seated
       ? seatLines.map((l) => ({ title: l.title, note: l.note, amount: formatCurrency(l.amount) }))
-      : [{ title: isAccessPass ? "Access pass" : title, amount: merchandiseAmount ?? formatCurrency(order.total) }],
+      : [{ title: isAccessPass ? "Access pass" : title, amount: merchandiseAmount ?? formatCurrency(orderForSummary.total) }],
     rows: ledger,
-    total: formatCurrency(order.total),
+    total: formatCurrency(orderForSummary.total),
     method: methodLabel,
     reference: intentId || undefined,
   };

@@ -41,6 +41,15 @@ describe("checkoutSuccessPaymentMethodLabel", () => {
       }),
     ).toBe("Card ending 9999");
   });
+
+  it("uses paymentOption when paymentMethodType is null", () => {
+    expect(
+      checkoutSuccessPaymentMethodLabel({
+        paymentOption: "card",
+        total: 32.78,
+      }),
+    ).toBe("Card");
+  });
 });
 
 describe("buildCheckoutSuccessSummaryRows", () => {

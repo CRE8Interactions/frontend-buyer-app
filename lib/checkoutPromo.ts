@@ -47,3 +47,47 @@ export function promoSummaryLabel(name?: string): string {
   const text = String(name ?? "").trim();
   return text || "Promo";
 }
+
+/** Same as checkout payment: promo name, else code, else "Promo". */
+export function promoAppliedDisplayLabel(
+  name?: string | null,
+  code?: string | null,
+): string {
+  const n = String(name ?? "").trim();
+  const c = String(code ?? "").trim();
+  return promoSummaryLabel(n || c || undefined);
+}
+
+const PROMO_LABEL_SNAPSHOT_PREFIX = "bt-checkout-promo-label:";
+
+export function saveCheckoutPromoLabelSnapshot(
+  paymentIntentId: string,
+  label: string,
+): void {
+  if (typeof sessionStorage === "undefined" || !paymentIntentId) return;
+  const text = String(label ?? "").trim();
+  if (!text || text === "Promo") return;
+  try {
+    sessionStorage.setItem(
+      `${PROMO_LABEL_SNAPSHOT_PREFIX}${paymentIntentId}`,
+      text,
+    );
+  } catch {
+    /* storage full or private mode */
+  }
+}
+
+export function readCheckoutPromoLabelSnapshot(
+  paymentIntentId: string | undefined,
+): string | null {
+  if (typeof sessionStorage === "undefined" || !paymentIntentId) return null;
+  try {
+    const raw = sessionStorage.getItem(
+      `${PROMO_LABEL_SNAPSHOT_PREFIX}${paymentIntentId}`,
+    );
+    const text = raw?.trim();
+    return text || null;
+  } catch {
+    return null;
+  }
+}

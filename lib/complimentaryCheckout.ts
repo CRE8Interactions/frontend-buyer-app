@@ -53,7 +53,7 @@ export async function completeComplimentaryCheckout(
   let snapshot = ledgerCart ?? null;
   if (!snapshot) {
     try {
-      const res = await getCart(cartId);
+      const res = await getCart(String(cartId));
       if (res.data && typeof res.data === "object") {
         snapshot = res.data as LedgerCart;
       }

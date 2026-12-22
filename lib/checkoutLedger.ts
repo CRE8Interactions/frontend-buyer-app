@@ -1,5 +1,8 @@
 import { formatCurrency } from "@/lib/helpers";
-import { promoSummaryLabel } from "@/lib/checkoutPromo";
+import {
+  promoSummaryLabel,
+  readCheckoutPromoLabelSnapshot,
+} from "@/lib/checkoutPromo";
 import {
   resolveCheckoutFeeLines,
   type CheckoutFeeCart,
@@ -65,6 +68,52 @@ function itemsOf(cart: LedgerCart) {
   return { count, label };
 }
 
+function eventTicketFirstRow(
+  cart: LedgerCart,
+  fees: ReturnType<typeof resolveCheckoutFeeLines>,
+  count: number,
+): LedgerRow | null {
+  if (cart.flex_pack || cart.access_pass_template || cart.package || count <= 0) {
+    return null;
+  }
+  const primary = fees.primary;
+  if (primary?.groups.length === 1) {
+    const group = primary.groups[0];
+    return {
+      label: `Tickets: ${formatCurrency(group.unitPrice)} × ${group.quantity}`,
+      value: formatCurrency(group.subtotal),
+    };
+  }
+  if (primary?.groups.length) {
+    const subtotal = primary.groups.reduce((sum, g) => sum + g.subtotal, 0);
+    const qty = primary.groups.reduce((sum, g) => sum + g.quantity, 0);
+    const unit = qty > 0 ? subtotal / qty : 0;
+    return {
+      label: `Tickets: ${formatCurrency(unit)} × ${qty}`,
+      value: formatCurrency(subtotal),
+    };
+  }
+  const sub =
+    Number(cart.total ?? 0) -
+    fees.serviceFee -
+    fees.facilityFee -
+    fees.processingFee -
+    fees.tax;
+  if (sub > 0) {
+    return {
+      label: `Tickets: ${formatCurrency(sub / count)} × ${count}`,
+      value: formatCurrency(sub),
+    };
+  }
+  if (count > 0) {
+    return {
+      label: `Tickets: ${formatCurrency(0)} × ${count}`,
+      value: formatCurrency(0),
+    };
+  }
+  return null;
+}
+
 /** What the total is made of: items, fees, tax (always shown), donation. */
 export function ledgerOf(
   cart: LedgerCart,
@@ -73,57 +122,21 @@ export function ledgerOf(
 ): LedgerRow[] {
   const { count, label } = itemsOf(cart);
   const fees = resolveCheckoutFeeLines(cart);
-  const rows: LedgerRow[] = [
-    {
-      label: `${count} ${label}`,
-      value: was != null ? formatCurrency(was) : "",
+  const ticketRow = eventTicketFirstRow(cart, fees, count);
+  const fallbackRow: LedgerRow = {
+    label: `${count} ${label}`,
+    value: "",
+  };
+  let firstRow = ticketRow ?? fallbackRow;
+  if (was != null) {
+    firstRow = {
+      ...firstRow,
+      value: formatCurrency(was),
       strike: true,
-    },
-  ];
-  if (
-    was == null &&
-    !cart.flex_pack &&
-    !cart.access_pass_template &&
-    !cart.package &&
-    count > 0
-  ) {
-    const primary = fees.primary;
-    if (primary?.groups.length === 1) {
-      const group = primary.groups[0];
-      rows[0] = {
-        label: `Tickets: ${formatCurrency(group.unitPrice)} × ${group.quantity}`,
-        value: formatCurrency(group.subtotal),
-      };
-    } else if (primary?.groups.length) {
-      const subtotal = primary.groups.reduce((sum, g) => sum + g.subtotal, 0);
-      const qty = primary.groups.reduce((sum, g) => sum + g.quantity, 0);
-      const unit = qty > 0 ? subtotal / qty : 0;
-      rows[0] = {
-        label: `Tickets: ${formatCurrency(unit)} × ${qty}`,
-        value: formatCurrency(subtotal),
-      };
-    } else {
-      const sub =
-        Number(cart.total ?? 0) -
-        fees.serviceFee -
-        fees.facilityFee -
-        fees.processingFee -
-        fees.tax;
-      if (sub > 0) {
-        rows[0] = {
-          label: `Tickets: ${formatCurrency(sub / count)} × ${count}`,
-          value: formatCurrency(sub),
-        };
-      } else if (count > 0) {
-        rows[0] = {
-          label: `Tickets: ${formatCurrency(0)} × ${count}`,
-          value: formatCurrency(0),
-        };
-      }
-    }
+    };
   }
+  const rows: LedgerRow[] = [firstRow];
   const itemizedEventTickets =
-    was == null &&
     !cart.flex_pack &&
     !cart.access_pass_template &&
     !cart.package &&
@@ -303,13 +316,31 @@ export function ledgerCartFromOrder(order: Record<string, unknown>): LedgerCart 
   };
 }
 
-function promoLabelFromOrder(order: Record<string, unknown>): string {
-  for (const key of ["promoCode", "redemptionCode"] as const) {
-    const promo = order[key];
-    if (promo && typeof promo === "object" && "name" in promo) {
-      return promoSummaryLabel((promo as { name?: string }).name);
-    }
+function promoLabelFromPromoField(promo: unknown): string | null {
+  if (!promo) return null;
+  if (typeof promo === "string") {
+    const text = promo.trim();
+    return text ? promoSummaryLabel(text) : null;
   }
+  if (typeof promo !== "object") return null;
+  const p = promo as { name?: string; code?: string };
+  const name = String(p.name ?? "").trim();
+  const code = String(p.code ?? "").trim();
+  if (name) return promoSummaryLabel(name);
+  if (code) return promoSummaryLabel(code);
+  return null;
+}
+
+function promoLabelFromOrder(
+  order: Record<string, unknown>,
+  paymentIntentId?: string,
+): string {
+  for (const key of ["promoCode", "redemptionCode"] as const) {
+    const label = promoLabelFromPromoField(order[key]);
+    if (label && label !== "Promo") return label;
+  }
+  const snap = readCheckoutPromoLabelSnapshot(paymentIntentId);
+  if (snap) return promoSummaryLabel(snap);
   return promoSummaryLabel();
 }
 
@@ -327,7 +358,7 @@ export function orderLedgerRows(
   const discount = Number(order.discountApplied ?? 0);
   if (discount > 0) {
     rows.push({
-      label: promoLabelFromOrder(order),
+      label: promoLabelFromOrder(order, paymentIntentId),
       value: `-${formatCurrency(discount)}`,
     });
   }

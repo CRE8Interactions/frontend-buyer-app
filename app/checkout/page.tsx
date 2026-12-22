@@ -43,7 +43,9 @@ import { checkoutMarketingOrganization } from "@/lib/marketingOptIn";
 import MarketingOptIn from "@/components/molecules/MarketingOptIn";
 import PromoCodeForm from "@/components/molecules/PromoCodeForm";
 import {
+  promoAppliedDisplayLabel,
   promoSummaryLabel,
+  saveCheckoutPromoLabelSnapshot,
   showCheckoutPromoCode,
 } from "@/lib/checkoutPromo";
 import { promoCodeRedeemDisplayMessage } from "@/lib/fieldValidation";
@@ -78,6 +80,12 @@ import {
   type EmailFieldError,
 } from "@/lib/fieldValidation";
 import type { GuestDetails, GuestFieldError } from "../[slug]/GuestStep";
+import {
+  cardDetailsFromPaymentElements,
+  cardDetailsFromPaymentIntent,
+  paymentMethodIdFromPaymentIntent,
+  persistCheckoutPaymentHandoff,
+} from "@/lib/checkoutPaymentMethod";
 import {
   ledgerOf,
   saveCheckoutLedgerSnapshot,
@@ -245,6 +253,7 @@ function chargeTotalOf(cart: CartData, donation = 0) {
    the promo code, and the pay call the scene reaches through `apiRef`. It tells the page what the total is as a promo changes it. */
 function CheckoutPaymentForm({
   intentId,
+  clientSecret,
   cart,
   donationChargeTotal = 0,
   donationRequirementMet,
@@ -257,8 +266,13 @@ function CheckoutPaymentForm({
   showMarketingOptIn = false,
   organizationName,
   optInMessage,
+  connectedAccountId = null,
+  stripeUsesConnectedAccount = false,
 }: {
   intentId: string;
+  clientSecret: string;
+  connectedAccountId?: string | null;
+  stripeUsesConnectedAccount?: boolean;
   cart: CartData;
   donationChargeTotal?: number;
   donationRequirementMet: boolean;
@@ -340,6 +354,13 @@ function CheckoutPaymentForm({
       setDiscountedPrice(res.data?.promoPricingDetails?.discountedPrice);
       setOriginalTotal(res.data?.promoPricingDetails?.originalPrice);
       setPromoDetails(res.data);
+      const details = res.data?.promoPricingDetails as
+        | { name?: string; code?: string }
+        | undefined;
+      saveCheckoutPromoLabelSnapshot(
+        intentId,
+        promoAppliedDisplayLabel(details?.name, details?.code),
+      );
       return null;
     } catch (err: unknown) {
       return { rejectedMessage: promoCodeRedeemDisplayMessage(err) };
@@ -368,6 +389,14 @@ function CheckoutPaymentForm({
     if (isRefreshingIntent) return { ok: false, message: "Updating your total. Try again in a moment." };
     if (!stripe || !elements) return { ok: false, message: "The payment form is not ready yet. Try again in a moment." };
     try {
+      const { error: submitError } = await elements.submit();
+      if (submitError) {
+        return {
+          ok: false,
+          message: submitError.message || "Check your card details and try again.",
+        };
+      }
+      const fromElements = await cardDetailsFromPaymentElements(stripe, elements);
       await processOrder(
         buildProcessOrderRequest(
           cart,
@@ -375,8 +404,44 @@ function CheckoutPaymentForm({
           showMarketingOptIn ? marketingEmailOptIn : undefined,
         ),
       );
-      const { error } = await stripe.confirmPayment({ elements, confirmParams: { return_url: window.location.href }, redirect: "if_required" });
+      const { error, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        confirmParams: { return_url: window.location.href },
+        redirect: "if_required",
+      });
       if (error) return { ok: false, message: error.message || "Card declined" };
+      let card = fromElements.snapshot;
+      if (!card?.last4) {
+        const fromPi = await cardDetailsFromPaymentIntent(
+          stripe,
+          paymentIntent,
+          clientSecret,
+        );
+        if (fromPi) card = { ...card, ...fromPi };
+      }
+      const paymentMethodId =
+        fromElements.paymentMethodId ??
+        paymentMethodIdFromPaymentIntent(paymentIntent);
+      const handoff = {
+        card,
+        paymentMethodId,
+        stripeUsesConnectedAccount,
+        connectedAccountId,
+      };
+      persistCheckoutPaymentHandoff(intentId, handoff);
+      const piId = paymentIntent?.id;
+      if (piId && piId !== intentId) {
+        persistCheckoutPaymentHandoff(piId, handoff);
+      }
+      if (isDiscountApplied && promoDiscountAmount > 0) {
+        saveCheckoutPromoLabelSnapshot(
+          intentId,
+          promoAppliedDisplayLabel(
+            promoPricing?.name,
+            promoPricing?.code ?? promoDiscountLabel,
+          ),
+        );
+      }
       sessionStorage.setItem("order", JSON.stringify({ id: cart.id }));
       saveCheckoutLedgerSnapshot(intentId, cart as LedgerCart);
       return { ok: true };
@@ -387,7 +452,25 @@ function CheckoutPaymentForm({
       }
       return { ok: false, message: "Unable to complete purchase. Please try again." };
     }
-  }, [cart, donationRequirementMet, elements, intentId, isRefreshingIntent, marketingEmailOptIn, onExpired, showMarketingOptIn, stripe]);
+  }, [
+    cart,
+    donationRequirementMet,
+    elements,
+    clientSecret,
+    intentId,
+    isDiscountApplied,
+    isRefreshingIntent,
+    marketingEmailOptIn,
+    onExpired,
+    promoDiscountAmount,
+    promoDiscountLabel,
+    promoPricing?.code,
+    promoPricing?.name,
+    showMarketingOptIn,
+    stripe,
+    connectedAccountId,
+    stripeUsesConnectedAccount,
+  ]);
 
   useEffect(() => {
     apiRef.current = { touch: () => { void elements?.submit(); }, submit };
@@ -419,8 +502,7 @@ function CheckoutPaymentForm({
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-h-surface-secondary py-3 pl-4 pr-3">
               <span className="grid">
                 <b className="text-sm font-semibold">
-                  {(promoDetails?.promoPricingDetails as { code?: string } | undefined)
-                    ?.code || "Promo"}
+                  {promoSummaryLabel(promoDiscountLabel)}
                 </b>
                 <small className="text-sm text-h-muted">Promo code applied</small>
               </span>
@@ -439,10 +521,7 @@ function CheckoutPaymentForm({
               <Label htmlFor="promo" className={labelCls}>
                 Promo code
               </Label>
-              <PromoCodeForm
-                onRedeem={redeemPromo}
-                variant={dark ? "dark" : "light"}
-              />
+              <PromoCodeForm onRedeem={redeemPromo} />
             </div>
           )}
         </div>
@@ -477,6 +556,9 @@ function CheckoutPage() {
   const [stripeAccountContext, setStripeAccountContext] = useState<
     string | null | undefined
   >(undefined);
+  const [paymentConnectedAccountId, setPaymentConnectedAccountId] = useState<
+    string | null
+  >(null);
   const [fundraisingCampaign, setFundraisingCampaign] = useState<Record<
     string,
     unknown
@@ -504,6 +586,7 @@ function CheckoutPage() {
   const paymentContextRef = useRef<{
     connectedAccountId?: string | null;
   } | null>(null);
+  const stripeLoadedAccountRef = useRef<string | "__platform__" | null>(null);
 
   useEffect(() => {
     hideIntercomLauncher();
@@ -587,9 +670,12 @@ function CheckoutPage() {
   const buildStripe = async (connectedAccountID: string | null) => {
     const key = process.env.NEXT_PUBLIC_STRIPE_KEY;
     if (!key) return;
+    const accountKey = connectedAccountID?.trim() || "__platform__";
+    if (stripeLoadedAccountRef.current === accountKey) return;
     const stripeObj = connectedAccountID
       ? await loadStripe(key, { stripeAccount: connectedAccountID })
       : await loadStripe(key);
+    stripeLoadedAccountRef.current = accountKey;
     setStripe(stripeObj);
   };
 
@@ -809,6 +895,7 @@ function CheckoutPage() {
         paymentContextRef.current = {
           connectedAccountId: warm.paymentConnectedAccountId,
         };
+        setPaymentConnectedAccountId(warm.paymentConnectedAccountId ?? null);
         if (!warm.cartOnly) {
           setStripeAccountContext(warm.stripeAccountContext);
         }
@@ -933,6 +1020,7 @@ function CheckoutPage() {
               : eventData?.organization?.test_connected_account_id;
 
         paymentContextRef.current = { connectedAccountId };
+        setPaymentConnectedAccountId(connectedAccountId ?? null);
 
         let resolvedCampaign: Record<string, unknown> | null = null;
         try {
@@ -1176,14 +1264,23 @@ function CheckoutPage() {
             : undefined,
           form: ({ apiRef, onComplete, onProgress }) =>
             clientSecret && stripe && elementsOptions && checkoutCart ? (
-              <Elements key={`${clientSecret}-${dark ? "d" : "l"}`} stripe={stripe} options={elementsOptions}>
+              <Elements
+                key={`${clientSecret}-${dark ? "d" : "l"}-${stripeAccountContext ?? "platform"}`}
+                stripe={stripe}
+                options={elementsOptions}
+              >
                 <CheckoutPaymentForm
-                  intentId={intentId} cart={checkoutCart} donationChargeTotal={donationPricing.totalCharge}
+                  intentId={intentId}
+                  clientSecret={clientSecret}
+                  cart={checkoutCart}
+                  donationChargeTotal={donationPricing.totalCharge}
                   donationRequirementMet={donationRequirementMet} isRefreshingIntent={isRefreshingIntent} onExpired={handleCartExpired}
                   apiRef={apiRef} onComplete={onComplete} onProgress={onProgress} onSummary={setSummary}
                   showMarketingOptIn={isAuthenticated}
                   organizationName={marketingOrg?.name}
                   optInMessage={marketingOrg?.opt_in_message}
+                  connectedAccountId={paymentConnectedAccountId}
+                  stripeUsesConnectedAccount={typeof stripeAccountContext === "string"}
                 />
               </Elements>
             ) : (

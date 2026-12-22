@@ -281,9 +281,8 @@ export default function CheckoutSuccessPhoneWallet({
             <Button
               size="lg"
               className="w-full"
-              disabled={
-                walletSaving || !selectedTicket || selectedTicketAdded
-              }
+              pending={walletSaving}
+              disabled={!selectedTicket || selectedTicketAdded}
               onClick={() => void addSelectedTicketToWallet()}
             >
               {walletSaving

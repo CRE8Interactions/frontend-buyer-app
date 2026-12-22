@@ -18,6 +18,7 @@ const GLASS = {
 export type SheetGlassFade = keyof typeof GLASS | "none";
 
 function glassTint(preset: SheetGlassFade) {
+  if (preset === "none") return "transparent";
   const { fadePx, tint } = GLASS[preset];
   return `linear-gradient(to bottom,${EASED.map((s) => `color-mix(in oklab,var(--lc,var(--sheet)) ${Math.round((1 - s.a) * tint * 100)}%,transparent) ${(s.at * fadePx / 100).toFixed(1)}px`).join(",")})`;
 }
@@ -34,7 +35,7 @@ function GlassBar({
   round?: string;
   fade?: SheetGlassFade;
 }) {
-  const bleedPx = GLASS[fade].bleedPx;
+  const bleedPx = fade === "none" ? 0 : GLASS[fade].bleedPx;
   return (
     <div
       aria-hidden

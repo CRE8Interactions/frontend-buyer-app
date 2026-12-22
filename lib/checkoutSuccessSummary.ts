@@ -1,3 +1,7 @@
+import {
+  checkoutPaymentIntentId,
+  orderWithCheckoutPaymentMethod,
+} from "@/lib/checkoutPaymentMethod";
 import { orderLedgerRows } from "@/lib/checkoutLedger";
 import { formatCurrency } from "@/lib/helpers";
 
@@ -5,6 +9,8 @@ export type CheckoutSuccessOrderLike = Record<string, unknown> & {
   total?: number;
   paymentProcessor?: string;
   paymentMethodType?: string;
+  paymentOption?: string;
+  paymentIntentId?: string;
   last4?: string;
   cardBrand?: string;
   brand?: string;
@@ -26,7 +32,11 @@ export function checkoutSuccessPaymentMethodLabel(
       : "Card ";
     return `${card}ending ${order.last4}`;
   }
-  return String(order.paymentMethodType || "Card");
+  const methodType = String(
+    order.paymentMethodType ?? order.paymentOption ?? "",
+  ).trim();
+  if (methodType && methodType.toLowerCase() !== "card") return methodType;
+  return "Card";
 }
 
 export type CheckoutSuccessSummaryRow = {
@@ -40,13 +50,18 @@ export function buildCheckoutSuccessSummaryRows(
   order: CheckoutSuccessOrderLike,
   paymentIntentId?: string,
 ): CheckoutSuccessSummaryRow[] {
-  const ledger = orderLedgerRows(order, 0, paymentIntentId);
+  const intentKey = checkoutPaymentIntentId(order, paymentIntentId);
+  const paidOrder = orderWithCheckoutPaymentMethod(order, intentKey);
+  const ledger = orderLedgerRows(paidOrder, 0, intentKey);
   return [
-    { label: "Paid with", value: checkoutSuccessPaymentMethodLabel(order) },
+    {
+      label: "Paid with",
+      value: checkoutSuccessPaymentMethodLabel(paidOrder),
+    },
     ...ledger,
     {
       label: "Total",
-      value: formatCurrency(Number(order.total ?? 0)),
+      value: formatCurrency(Number(paidOrder.total ?? 0)),
       strong: true,
     },
   ];

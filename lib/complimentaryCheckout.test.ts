@@ -112,7 +112,7 @@ describe("routeAfterPlacingCart", () => {
     vi.stubGlobal("window", {
       sessionStorage,
       location: { href: "" },
-    } as Window & typeof globalThis);
+    } as unknown as Window & typeof globalThis);
     mockedProcessFree.mockResolvedValue({
       data: { paymentIntentId: "pi_free_2", id: "order-2" },
     } as never);

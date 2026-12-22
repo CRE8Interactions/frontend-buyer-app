@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it } from "vitest";
 import { demoLiveCheckoutCart } from "@/lib/demo/fixtures";
+import { saveCheckoutPromoLabelSnapshot } from "@/lib/checkoutPromo";
 import {
   ledgerCartForPaidOrder,
   ledgerOf,
@@ -222,6 +223,35 @@ describe("ledgerOf", () => {
     expect(rows.some((r) => r.strike)).toBe(true);
   });
 
+  it("uses the normal Tickets line label when promo strike row is present", () => {
+    const unitCost = 21.39;
+    const cart = demoLiveCheckoutCart({
+      total: unitCost * 2,
+      salesTax: 0,
+      serviceFee: 5,
+      processingFee: 1.78,
+      tickets: [
+        { cost: unitCost, sectionName: "108" },
+        { cost: unitCost, sectionName: "108" },
+      ],
+      am_pricing_objects: [
+        {
+          id: 5266,
+          offerPrice: 14.61,
+          serviceFee: 5,
+          paymentProcessingFee: 1.78,
+          taxPerTicket: 0,
+          totalDue: unitCost,
+        },
+      ],
+    });
+    const rows = ledgerOf(cart, 0, 42.78);
+    expect(rows[0].label).toBe("Tickets: $14.61 × 2");
+    expect(rows[0].value).toBe("$42.78");
+    expect(rows[0].strike).toBe(true);
+    expect(rows[0].label).not.toMatch(/^\d+ items$/);
+  });
+
   it("does not average ticket price when a checkout snapshot exists after reload", () => {
     const unitCost = 21.39;
     const snapshot = demoLiveCheckoutCart({
@@ -311,6 +341,36 @@ describe("ledgerOf", () => {
     expect(rows.find((r) => r.label === "Processing Fee")?.value).toBe("$0.00");
     expect(rows.find((r) => r.label === "Service Fee")?.value).toBe("$0.00");
     expect(rows.find((r) => r.label === "Tax")?.value).toBe("$0.00");
+  });
+
+  it("shows promo code from checkout snapshot when order omits promo metadata", () => {
+    saveCheckoutPromoLabelSnapshot("pi_promo", "XNID2627");
+    const rows = orderLedgerRows(
+      {
+        total: 32.78,
+        discountApplied: 10,
+        tickets: [{ cost: 18 }, { cost: 18 }],
+      },
+      0,
+      "pi_promo",
+    );
+    const promoRow = rows.find((r) => r.value === "-$10.00");
+    expect(promoRow?.label).toBe("XNID2627");
+  });
+
+  it("uses promo code on the order when the API returns it", () => {
+    const rows = orderLedgerRows(
+      {
+        total: 32.78,
+        discountApplied: 10,
+        promoCode: { code: "SAVE10", name: "Season discount" },
+        tickets: [{ cost: 18 }],
+      },
+      0,
+      "pi_api",
+    );
+    const promoRow = rows.find((r) => r.value === "-$10.00");
+    expect(promoRow?.label).toBe("Season discount");
   });
 
   it("orderLedgerRows matches ledgerOf for seated orders", () => {

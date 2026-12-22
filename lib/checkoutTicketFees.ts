@@ -467,6 +467,7 @@ export function getPrimaryTicketFeeBreakdown(
     totals.processingFee += parts.processingFee;
     totals.chargeBackProtection += parts.chargeBackProtection;
 
+    if (parts.ticketPrice === undefined) return null;
     const unitPrice = roundToCents(parts.ticketPrice);
     const key = `${label}:${unitPrice.toFixed(2)}`;
     const existing = groups.get(key);

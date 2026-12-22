@@ -120,7 +120,6 @@ describe("resolveCheckoutFeeLines", () => {
   it("sums facility from merged pricing levels when itemization fails", () => {
     const ticketCost = 32.2;
     const lines = resolveCheckoutFeeLines({
-      total: 64.4,
       serviceFee: 7,
       processingFee: 2.32,
       tickets: [
