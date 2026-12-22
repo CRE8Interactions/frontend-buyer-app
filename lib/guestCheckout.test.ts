@@ -19,6 +19,7 @@ import {
   GUEST_CONTACT_COPY,
   guestCheckoutSuccessAllowed,
   guestBuyersEqual,
+  clearGuestCheckout,
   guestContactStartFailed,
   isComplimentaryWebsiteCart,
   isGuestEligibleCart,
@@ -89,6 +90,29 @@ describe("isComplimentaryWebsiteCart", () => {
     ).toBe(true);
     expect(isComplimentaryWebsiteCart(demoFlexPackCheckoutCart())).toBe(false);
   });
+
+  it("treats every ticket with freeOffer as complimentary", () => {
+    expect(
+      isComplimentaryWebsiteCart(
+        demoCheckoutCart({
+          tickets: [
+            { cost: 0, offer: { freeOffer: true } },
+            { cost: 0, offer: { freeOffer: true } },
+          ],
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isComplimentaryWebsiteCart(
+        demoCheckoutCart({
+          tickets: [
+            { cost: 0, offer: { freeOffer: true } },
+            { cost: 20, offer: { freeOffer: false } },
+          ],
+        }),
+      ),
+    ).toBe(false);
+  });
 });
 
 describe("parseGuestBuyer", () => {
@@ -112,6 +136,23 @@ describe("parseGuestBuyer", () => {
       parseGuestBuyer({
         email: "bot@mailinator.com",
         firstName: DEMO_USER.firstName,
+        lastName: DEMO_USER.lastName,
+      }),
+    ).toBeNull();
+  });
+
+  it("rejects invalid or missing names", () => {
+    expect(
+      parseGuestBuyer({
+        email: DEMO_USER.email,
+        firstName: "123",
+        lastName: DEMO_USER.lastName,
+      }),
+    ).toBeNull();
+    expect(
+      parseGuestBuyer({
+        email: DEMO_USER.email,
+        firstName: "",
         lastName: DEMO_USER.lastName,
       }),
     ).toBeNull();
@@ -172,6 +213,17 @@ describe("guest checkout session", () => {
       lastName: DEMO_USER.lastName,
     });
     expect(guestCheckoutSuccessAllowed()).toBe(true);
+  });
+
+  it("clears guest checkout after success", () => {
+    setGuestCheckoutBuyer({
+      email: DEMO_USER.email,
+      firstName: DEMO_USER.firstName,
+      lastName: DEMO_USER.lastName,
+    });
+    clearGuestCheckout();
+    expect(guestCheckoutSuccessAllowed()).toBe(false);
+    expect(getGuestCheckoutEmail()).toBe("");
   });
 });
 

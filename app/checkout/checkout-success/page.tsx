@@ -13,7 +13,10 @@ import { onColor } from "../../[slug]/teams";
 import ThemeFrame from "../../[slug]/ThemeFrame";
 import { brandColor } from "../CheckoutLayout";
 import { checkoutAccentColor } from "@/lib/checkoutBranding";
-import { orderLedgerRows, type LedgerCart } from "@/lib/checkoutLedger";
+import { type LedgerCart } from "@/lib/checkoutLedger";
+import {
+  buildCheckoutSuccessSummaryRows,
+} from "@/lib/checkoutSuccessSummary";
 import { resolveCheckoutBranding } from "@/lib/fetchCheckoutBranding";
 import {
   cachedBrandingForCheckout,
@@ -308,14 +311,18 @@ function CheckoutSuccessPage() {
   const venueImg = Array.isArray(event?.venue?.image) ? event?.venue?.image[0] : event?.venue?.image;
   const photo = crests.length ? undefined : imageUrl(event?.image, "") || imageUrl(venueImg, "") || undefined;
 
-  const complimentary = order?.paymentProcessor === "free" || order?.paymentMethodType === "complimentary";
-  const brand = String(order?.cardBrand ?? order?.brand ?? "");
-  const methodLabel = !order ? "" : complimentary ? "Complimentary" : order.last4 ? `${brand ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ` : "Card "}ending ${order.last4}` : String(order.paymentMethodType || "Card");
-  const ledger = !order
+  const summary = !order
     ? []
-    : orderLedgerRows(order as Record<string, unknown>, 0, intentId || undefined);
+    : buildCheckoutSuccessSummaryRows(
+        order as Record<string, unknown>,
+        intentId || undefined,
+      );
+  const methodLabel =
+    summary.find((r) => r.label === "Paid with")?.value ?? "";
+  const ledger = summary.filter(
+    (r) => r.label !== "Paid with" && r.label !== "Total",
+  );
   const merchandiseAmount = ledger[0]?.value;
-  const summary = !order ? [] : [{ label: "Paid with", value: methodLabel }, ...ledger, { label: "Total", value: formatCurrency(order.total), strong: true }];
 
   const receipt: ReceiptData | null = !order ? null : {
     number: String(order.orderId ?? order.id ?? intentId),
