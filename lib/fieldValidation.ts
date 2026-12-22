@@ -326,6 +326,19 @@ export function dobSubmitError(value: string): DobFieldError {
   return null;
 }
 
+/** Blur copy for DOB: empty is quiet; typed-but-invalid uses `DOB_INVALID_MESSAGE`. */
+export function dobBlurMessage(value: string): string | null {
+  return dobBlurError(value) === "invalid" ? DOB_INVALID_MESSAGE : null;
+}
+
+/** Submit copy for DOB: required vs incorrect format (`DOB_*_MESSAGE`). */
+export function dobSubmitMessage(value: string): string | null {
+  const issue = dobSubmitError(value);
+  if (issue === "required") return DOB_REQUIRED_MESSAGE;
+  if (issue === "invalid") return DOB_INVALID_MESSAGE;
+  return null;
+}
+
 export function normalizeOtp(value: string) {
   return value.replace(/\D/g, "").slice(0, 6);
 }

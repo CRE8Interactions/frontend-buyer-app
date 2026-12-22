@@ -1,5 +1,7 @@
 import { isValidPhoneNumber } from "react-phone-number-input";
 import {
+  dobBlurMessage,
+  dobSubmitMessage,
   emailBlurInvalid,
   emailSubmitError,
   namePatternMatch,
@@ -20,8 +22,6 @@ export const COPY = {
   lettersOnly: "Letters only — no digits.",
   codeIncorrect: "Code is incorrect. Please try again",
   technical: "We're experiencing technical difficulties. Please try again later.",
-  dobRequired: "Date of birth is required.",
-  dobIncorrect: "Date of birth is incorrect. Make sure it is in the correct format: MM/DD/YYYY",
 } as const;
 
 /** Submit rule for email — same as guest (`emailSubmitError`), login copy. */
@@ -75,20 +75,5 @@ export const noVerdict = (err: unknown) => {
   return !s || s === 408 || s === 429 || s < 400 || s >= 500;
 };
 
-/** Digits typed into the date-of-birth field become MM/DD/YYYY as they go. */
-export const formatDob = (raw: string) => {
-  const d = raw.replace(/\D/g, "").slice(0, 8);
-  if (d.length <= 2) return d;
-  if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
-  return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
-};
-export const checkDob = (v: string): string | null => {
-  const d = v.replace(/\D/g, "");
-  if (!v.trim()) return COPY.dobRequired;
-  if (d.length !== 8) return COPY.dobIncorrect;
-  const [m, day, y] = [Number(d.slice(0, 2)), Number(d.slice(2, 4)), Number(d.slice(4, 8))];
-  const date = new Date(y, m - 1, day);
-  const real = date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === day;
-  return real && date.getTime() <= Date.now() && y >= 1900 ? null : COPY.dobIncorrect;
-};
-export const blurDob = (v: string) => (v.trim() ? checkDob(v) : null);
+export const checkDob = (v: string): string | null => dobSubmitMessage(v);
+export const blurDob = (v: string): string | null => dobBlurMessage(v);

@@ -1,14 +1,24 @@
 %% Step 2: create account
 
-%% Source: app/login/page.tsx, lib/fieldValidation.ts
+%% Source: app/login/LoginClient.tsx, app/login/validation.ts, lib/fieldValidation.ts (dobBlurMessage, dobSubmitMessage)
+
+%%         components/ui/date-field.tsx (DOB: numeric MM/DD/YYYY, calendar max=today, onTextChange / onBlurText)
 
 %% API:    blocktickets/tickets/src/api/verify/controllers/verify.js (newUser → POST /verifies/newUser)
 
 %% Blur: optional hint on a non-empty field only. Empty blur is quiet (no required copy).
 
+%% Whitespace-only counts as empty on blur (DOB included).
+
 %% Submit: every field is checked. All failing fields show their message at once (no stop at first error).
 
 %% Empty field → required copy. Non-empty field → format / validation copy for that field.
+
+%% Submit values: first and last name from FormData; phone and date of birth from React state (synced while typing).
+
+%% Date of birth: one inline error under the field (login copy). DateField built-in hint is hidden on this step.
+
+%% DOB empty (required) = no digits after shared formatting. Visible text that fails validation is never “required” — only incorrect copy.
 
 %% Names only keep letters, spaces, apostrophes, and hyphens while typing, so
 
@@ -31,6 +41,8 @@
 %% | Mobile number | (no error) | Phone number is not valid. Please try again |
 
 %% | Date of birth | (no error) | Date of birth is incorrect. Make sure it is in the correct format: MM/DD/YYYY |
+
+%% DOB invalid on blur or submit includes wrong format, impossible dates, partial digits, and future dates (same incorrect copy).
 
 %% | Email | (disabled — no blur) | — |
 
@@ -65,7 +77,7 @@ flowchart TD
   blurValidate --> blurHint[Show inline hint if non-empty invalid]
   blurHint --> fillForm
   fillForm --> submit[Submit form]
-  submit --> readDom[Read form values]
+  submit --> readDom[FormData names plus React state for phone and DOB]
   readDom --> clientValidate[Validate all fields on submit]
   clientValidate --> clientFail{Any client error?}
   clientFail -->|yes| inlineErrors[Show inline error on each invalid field]
@@ -91,9 +103,9 @@ flowchart TD
     phBlur -->|yes| phBlurVal{Valid phone number?}
     phBlurVal -->|no| phBlurBad[Phone number is not valid. Please try again]
     phBlurVal -->|yes| phBlurQuiet
-    dobBlur{Date of birth non-empty on blur?}
+    dobBlur{DOB has digits on blur?}
     dobBlur -->|no| dobBlurQuiet[No error]
-    dobBlur -->|yes| dobBlurVal{Valid MM/DD/YYYY?}
+    dobBlur -->|yes| dobBlurVal{Valid MM/DD/YYYY on or before today?}
     dobBlurVal -->|no| dobBlurBad["Date of birth is incorrect. Make sure it is in the correct format: MM/DD/YYYY"]
     dobBlurVal -->|yes| dobBlurQuiet
   end
@@ -110,9 +122,9 @@ flowchart TD
     ph -->|yes| phReq[Phone number is required.]
     ph -->|no| phVal{Valid phone number?}
     phVal -->|no| phBad[Phone number is not valid. Please try again]
-    dob{Date of birth empty?}
+    dob{DOB has no digits?}
     dob -->|yes| dobReq[Date of birth is required.]
-    dob -->|no| dobVal{Valid MM/DD/YYYY?}
+    dob -->|no| dobVal{Valid MM/DD/YYYY on or before today?}
     dobVal -->|no| dobBad["Date of birth is incorrect. Make sure it is in the correct format: MM/DD/YYYY"]
     em{Email empty?}
     em -->|yes| emReq[Email address is required.]

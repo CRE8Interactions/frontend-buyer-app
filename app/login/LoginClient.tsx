@@ -19,6 +19,7 @@ import { ArrowLeft, ArrowRight } from "@/components/atoms/icons";
 import { verifyUser, verifyCode, createNewUser } from "@/lib/api";
 import { validateSubmittedEmail } from "@/lib/submitEmailValidation";
 import { setSession, getLastKnown, isLoggedIn, type AuthSession } from "@/lib/auth";
+import { DOB_INVALID_MESSAGE } from "@/lib/fieldValidation";
 import { namePatternMatch } from "@/lib/helpers";
 import { DEMO_TEAMS, copyFor, teamVars } from "@/lib/teamProfile";
 import { TEAMS } from "@/app/[slug]/teams";
@@ -427,9 +428,12 @@ export default function LoginClient() {
                       <Label htmlFor="dob">Date of birth</Label>
                       <div className="mt-2"><DateField size={sz} id="dob" name="dob" autoComplete="bday" max={new Date()} presets={false} numeric captionLayout="dropdown" defaultMonth={new Date(2000, 0)}
                         value={parseDob(dob)} placeholder="MM/DD/YYYY"
+                        showFieldError={false}
+                        invalidFormatMessage={DOB_INVALID_MESSAGE}
                         isInvalid={outlined("dob") || undefined}
                         onFocus={() => setFocused("dob")}
-                        onBlur={() => setFocused(null)}
+                        onTextChange={(v) => { setDob(v); edited("dob"); }}
+                        onBlurText={(v) => { setFocused(null); setDob(v); setErr("dob", blurDob(v)); }}
                         onValueChange={(d) => { const v = d ? toDob(d) : ""; setDob(v); edited("dob"); setErr("dob", blurDob(v)); }} /></div>
                       {errOf("dob") && <p className="lg-err" role="alert">{errOf("dob")}</p>}
                     </div>

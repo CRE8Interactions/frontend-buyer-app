@@ -4,7 +4,11 @@ import {
   codeResponseError,
   codeSubmitError,
   dobBlurError,
+  dobBlurMessage,
   dobSubmitError,
+  dobSubmitMessage,
+  DOB_INVALID_MESSAGE,
+  DOB_REQUIRED_MESSAGE,
   editDobInput,
   emailBlurInvalid,
   emailLooksInvalid,
@@ -126,6 +130,13 @@ describe("date of birth", () => {
     expect(dobBlurError("01/01/2099")).toBe("invalid");
     expect(dobSubmitError("01/01/2099")).toBe("invalid");
     expect(dobBlurError("13/40/2000")).toBe("invalid");
+  });
+
+  it("maps DOB issues to shared copy", () => {
+    expect(dobSubmitMessage("")).toBe(DOB_REQUIRED_MESSAGE);
+    expect(dobSubmitMessage("13/12/2008")).toBe(DOB_INVALID_MESSAGE);
+    expect(dobBlurMessage("13/12/2008")).toBe(DOB_INVALID_MESSAGE);
+    expect(dobBlurMessage("")).toBeNull();
   });
 
   it("adds the slash for the next part only while typing", () => {

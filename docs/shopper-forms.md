@@ -47,8 +47,8 @@ Shoppers enter first name, last name, phone, and date of birth. The email from s
 - Names only accept letters, spaces, apostrophes, and hyphens while typing.
 - **First / last name:** empty blur is quiet. A filled name with illegal characters shows “Letters only — no digits.” on blur. Empty or whitespace-only submit shows “First name is required.” / “Last name is required.”
 - **Phone:** empty blur is quiet. A partial or invalid number shows “Phone number is not valid. Please try again” on blur. Empty submit shows “Phone number is required.”
-- **Date of birth:** empty blur is quiet. A filled but invalid or future date shows the format / incorrect-date copy on blur. Empty submit shows “Date of birth is required.”
-- **Sign up** / Enter re-checks every field from the form. Nothing is sent until names, phone, and date of birth all pass.
+- **Date of birth:** `DateField` in numeric **MM/DD/YYYY** (calendar cannot pick a future day). Empty blur is quiet; whitespace-only counts as empty. A filled but invalid or future date shows “Date of birth is incorrect. Make sure it is in the correct format: MM/DD/YYYY” on blur — not the generic DateField hint. Submit shows “Date of birth is required.” only when there are no digits; visible but invalid text never shows required and incorrect at once.
+- **Sign up** / Enter re-checks every field: names from `FormData`, phone and date of birth from React state (kept in sync while typing). Nothing is sent until names, phone, and date of birth all pass.
 - Success signs them in. A phone that already belongs to an account shows the existing-phone message.
 
 ## Guest checkout
