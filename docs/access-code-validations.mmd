@@ -1,0 +1,104 @@
+%% Access code unlock — presale / partner offers on the map and GA tiers
+
+%% Source: app/map-studio/ui/OfferStubs.tsx (UnlockCodeDialog),
+
+%%         components/organisms/InteractiveSeatmap/SeatmapTooltip.tsx (LockedOffer),
+
+%%         app/map-studio/ui/GaStudio.tsx (TierDialog, code mode),
+
+%%         app/map-studio/ui/SeasonSeatmap.tsx (unlockCode, unlockAccessCodes),
+
+%%         lib/offerUnlock.ts (verifyOfferAccessCode),
+
+%%         lib/fieldValidation.ts (FIELD_COPY.accessCodeRequired, redemptionCodeBlurError —
+
+%%         contract; unlock UIs use plain Input, not RedemptionCodeField)
+
+%% API:    POST /tickets/checkAccessCode/ (per locked offer, via verifyOfferAccessCode)
+
+%%         POST /tickets/find-offers-by-access-code (when local verify opens nothing, live API)
+
+%% Deep link: ?access_code= tokens call unlockAccessCodes on load (no field UI).
+
+%% Unlock / Enter stays enabled when the field is empty. Whitespace-only counts as empty.
+
+%% Editing the field clears required or rejected copy. No API call until trim is non-empty.
+
+%% --- Blur (all code fields) ---
+
+%% | Field | Empty blur | Non-empty blur |
+
+%% | Access code | (no error) | (no format check) |
+
+%% Wrong-code rejection stays visible on blur until the shopper edits the field.
+
+%% Required-on-submit stays visible on blur until the shopper edits the field.
+
+%% --- Unlock / Enter — map dialog and locked-seat card ---
+
+%% UnlockCodeDialog and LockedOffer share the same rules and copy.
+
+%% | Outcome | Displayed copy | Other UI |
+
+%% | Empty / whitespace submit | FIELD_COPY.accessCodeRequired → Please enter an access code. | Focus field; no shake |
+
+%% | Wrong code (unlockCode returns []) | That code didn't open anything. Check it and try again. | Shake form (dialog); select text; dialog icon danger |
+
+%% | Accepted | Unlocked success state; offer named; auto-close or tap Unlocked | Map inventory + URL tokens updated |
+
+%% Input uppercased while typing. Unlock disabled only while busy (Checking…).
+
+%% --- Unlock / Enter — GA tier dialog (TierDialog, code mode) ---
+
+%% | Outcome | Displayed copy | Other UI |
+
+%% | Empty / whitespace submit | Please enter an access code. | Focus field |
+
+%% | Demo tier (`tier.code` set), wrong code | That code didn't work. Check it and try again. | Inline alert under field |
+
+%% | Demo tier, match | onUnlock + close | |
+
+%% | Live tier (no `tier.code`) | (no inline rejection) | Full navigation with ?code={trimmed} |
+
+%% --- Unlock pipeline (map / season seatmap) ---
+
+%% unlockCode: trim → verify each locked offer (local expected code, else checkAccessCode) →
+
+%% if none opened and API set, findOffersByAccessCode → merge tokens, refetch inventory, paint map.
+
+%% Returns offer names opened; empty array drives rejected copy in the UI.
+
+%% Promo checkout uses PromoCodeForm only; access unlock copy is inline on map/dialog UIs.
+
+%% map unlock uses the shorter "didn't open anything" string above.
+
+flowchart TD
+  typeCode[Type access code] --> blurField[Blur]
+  subgraph blurValidations [blur]
+    bEmpty{Trimmed non-empty?}
+    bEmpty -->|no| bQuiet[No error]
+    bEmpty -->|yes| bQuiet
+  end
+  blurField -.-> blurValidations
+  typeCode --> unlock{Unlock or Enter}
+  unlock --> busy{Checking in progress?}
+  busy -->|yes| stayBusy[No-op]
+  busy -->|no| trimmed{Trimmed non-empty?}
+  trimmed -->|no| requiredMsg["Please enter an access code."]
+  trimmed -->|yes| verify[unlockCode → verifyOfferAccessCode + findOffersByAccessCode]
+  verify --> opened{Any offer opened?}
+  opened -->|yes| success[Unlocked — apply map / URL tokens]
+  opened -->|no| rejected["That code didn't open anything. Check it and try again."]
+  requiredMsg --> editField[Shopper edits field]
+  rejected --> editField
+  editField -->|on change| clearErr[Clear required or rejected]
+
+  subgraph gaDialog [GA TierDialog — code mode]
+    gaUnlock[Unlock] --> gaTrim{Trimmed non-empty?}
+    gaTrim -->|no| gaRequired["Please enter an access code."]
+    gaTrim -->|yes| gaDemo{Demo tier.code on page?}
+    gaDemo -->|no| gaNav[Navigate with ?code=]
+    gaDemo -->|yes| gaMatch{Matches tier.code?}
+    gaMatch -->|yes| gaOk[onUnlock + close]
+    gaMatch -->|no| gaBad["That code didn't work. Check it and try again."]
+  end

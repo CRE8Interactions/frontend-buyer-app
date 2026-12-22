@@ -13,9 +13,12 @@ const demoFlexPackCheckoutCart = (overrides?: Record<string, unknown>) =>
 const demoAccessPassCheckoutCart = () =>
   demoLiveCheckoutCart({ access_pass_template: { price: 10 }, tickets: [] });
 import {
+  checkoutWalletHref,
   getGuestCheckoutBuyer,
   getGuestCheckoutEmail,
   GUEST_CONTACT_COPY,
+  guestCheckoutSuccessAllowed,
+  guestBuyersEqual,
   guestContactStartFailed,
   isComplimentaryWebsiteCart,
   isGuestEligibleCart,
@@ -23,6 +26,35 @@ import {
   setGuestCheckoutBuyer,
   setGuestCheckoutEmail,
 } from "@/lib/guestCheckout";
+
+describe("guestBuyersEqual", () => {
+  const buyer = {
+    email: DEMO_USER.email,
+    firstName: DEMO_USER.firstName,
+    lastName: DEMO_USER.lastName,
+    marketingEmailOptIn: true,
+  };
+
+  it("matches when contact fields are the same", () => {
+    expect(guestBuyersEqual(buyer, { ...buyer })).toBe(true);
+    expect(
+      guestBuyersEqual(buyer, {
+        ...buyer,
+        email: `  ${DEMO_USER.email.toUpperCase()}  `,
+      }),
+    ).toBe(true);
+  });
+
+  it("differs when email, name, or marketing changes", () => {
+    expect(guestBuyersEqual(buyer, { ...buyer, email: "other@example.com" })).toBe(
+      false,
+    );
+    expect(guestBuyersEqual(buyer, { ...buyer, firstName: "Other" })).toBe(false);
+    expect(
+      guestBuyersEqual(buyer, { ...buyer, marketingEmailOptIn: false }),
+    ).toBe(false);
+  });
+});
 
 describe("isGuestEligibleCart", () => {
   it("allows a regular paid ticket cart", () => {
@@ -131,6 +163,27 @@ describe("guest checkout session", () => {
       firstName: "",
       lastName: "",
     });
+  });
+
+  it("tracks guest checkout in session for success-page copy", () => {
+    setGuestCheckoutBuyer({
+      email: DEMO_USER.email,
+      firstName: DEMO_USER.firstName,
+      lastName: DEMO_USER.lastName,
+    });
+    expect(guestCheckoutSuccessAllowed()).toBe(true);
+  });
+});
+
+describe("checkoutWalletHref", () => {
+  it("returns the wallet path when signed in", () => {
+    expect(checkoutWalletHref(true, "/wallet#tickets")).toBe("/wallet#tickets");
+  });
+
+  it("sends signed-out shoppers to login with a return path when they choose wallet", () => {
+    expect(checkoutWalletHref(false, "/wallet#tickets")).toBe(
+      "/login/?from=%2Fwallet%23tickets",
+    );
   });
 });
 

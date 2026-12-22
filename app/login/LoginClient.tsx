@@ -16,18 +16,28 @@ import TicketWall from "./TicketWall";
 import { completeDomains, suggestEmail } from "./emailTypo";
 import ThemeSwitch from "./ThemeSwitch";
 import { ArrowLeft, ArrowRight } from "@/components/atoms/icons";
-import {
-  verifyUser,
-  verifyCode,
-  createNewUser,
-  validateEmail,
-} from "@/lib/api";
+import { verifyUser, verifyCode, createNewUser } from "@/lib/api";
+import { validateSubmittedEmail } from "@/lib/submitEmailValidation";
 import { setSession, getLastKnown, isLoggedIn, type AuthSession } from "@/lib/auth";
 import { namePatternMatch } from "@/lib/helpers";
 import { DEMO_TEAMS, copyFor, teamVars } from "@/lib/teamProfile";
 import { TEAMS } from "@/app/[slug]/teams";
 import TeamWall from "./TeamWall";
-import { COPY, blurDob, blurEmail, blurName, blurPhone, checkDob, checkEmail, checkName, checkPhone, noVerdict, normalizeEmail, statusOf, withRetry } from "./validation";
+import {
+  COPY,
+  blurDob,
+  blurEmail,
+  blurName,
+  blurPhone,
+  checkDob,
+  checkEmail,
+  checkName,
+  checkPhone,
+  loginEmailSubmitFailure,
+  noVerdict,
+  normalizeEmail,
+  statusOf,
+} from "./validation";
 
 const CODE_LENGTH = 6;
 
@@ -148,24 +158,20 @@ export default function LoginClient() {
     setErr("email", err);
     if (err) return;
     if (v !== keptEmail && suggestEmail(v)) { setSettled(true); return; } // the suggestion row shows: use it or keep the address first
-    // Backend decision: with an auth token present the email check is skipped (the route answers 500 to a request that carries a token).
-    // Otherwise confirm the address first (POST /registration/validate-email): 200 Valid goes on; 200 Invalid, Risky with a suggestion, and 402 are "invalid";
-    // 400, 500 or any other failure is "technical difficulties" and stays until the field is edited (docs/login-validations.mmd)
+    // With an auth token present the email check is skipped (the route answers 500 to a request that carries a token).
     setIsSaving(true);
     if (!isLoggedIn()) {
-      try {
-        const data = (await withRetry(() => validateEmail({ email: v }))).data as { verdict?: string; suggestion?: string };
-        if (data?.verdict === "Invalid" || (data?.verdict === "Risky" && data?.suggestion)) {
-          setErr("email", COPY.emailInvalid);
-          setIsSaving(false);
-          return;
-        }
-      } catch (err) {
-        console.warn("[login] address check failed", { endpoint: "POST /registration/validate-email", status: statusOf(err) ?? "no response", err });
-        if (statusOf(err) === 402) setErr("email", COPY.emailInvalid); else setApiErr("email", COPY.technical);
+      const emailResult = await validateSubmittedEmail(v);
+      if (!emailResult.ok) {
+        const { stickyApi, message } = loginEmailSubmitFailure(emailResult.error);
+        if (stickyApi) setApiErr("email", message);
+        else setErr("email", message);
         setIsSaving(false);
         return;
       }
+      setEmail(emailResult.email);
+      await sendCode({ email: emailResult.email });
+      return;
     }
     await sendCode({ email: v });
   };
@@ -336,8 +342,8 @@ export default function LoginClient() {
                     </div>
                   )}
                   {errOf("email") && <p className="lg-err" role="alert">{errOf("email")}</p>}
-                  <Button type="submit" size={sz} disabled={isSaving} className="mt-4 w-full disabled:cursor-not-allowed disabled:opacity-40">
-                    {isSaving ? "Sending…" : "Send my code"} <ArrowRight />
+                  <Button type="submit" size={sz} pending={isSaving} className="mt-4 w-full">
+                    {isSaving ? "Sending…" : "Send my code"} {!isSaving ? <ArrowRight /> : null}
                   </Button>
                 </form>
               )}
@@ -414,8 +420,8 @@ export default function LoginClient() {
                     </div>
                   </div>
                   {formErr && <p className="lg-err" role="alert">{formErr}</p>}
-                  <Button type="submit" size={sz} className="mt-5 w-full disabled:cursor-not-allowed disabled:opacity-40" disabled={isSaving}>
-                    {isSaving ? "Signing up…" : "Continue"} <ArrowRight />
+                  <Button type="submit" size={sz} pending={isSaving} className="mt-5 w-full">
+                    {isSaving ? "Signing up…" : "Continue"} {!isSaving ? <ArrowRight /> : null}
                   </Button>
                   <div className="lg-center"><Button type="button" variant="ghost" size="md" onClick={back}><ArrowLeft /> Back</Button></div>
                 </form>

@@ -9,8 +9,8 @@ import MarketingOptIn from "@/components/molecules/MarketingOptIn";
 import { EASE } from "./SeasonMotion";
 import { cn } from "@/lib/utils";
 import { iconTile } from "@/lib/icon-tile";
+import { GUEST_STEP_COPY } from "@/lib/guestCheckout";
 import {
-  FIELD_COPY,
   nameAllows,
   nameFieldError,
   namePatternMatch,
@@ -34,13 +34,18 @@ const EDGE = "inset 0 0 0 1px color-mix(in oklab, var(--h-foreground) 12%, trans
 const guestFieldClassName =
   "[--field-focus:inset_0_0_0_1px_var(--h-accent),0_0_0_2px_color-mix(in_oklab,var(--h-accent)_20%,transparent)]";
 
+function guestEmailError(value: string) {
+  return value.trim()
+    ? GUEST_STEP_COPY.emailInvalid
+    : GUEST_STEP_COPY.emailRequired;
+}
+
 function guestNameError(value: string, which: "first" | "last") {
   const issue = nameFieldError(value);
-  if (issue === "pattern") return FIELD_COPY.namePattern;
-  if (issue === "required") {
-    return which === "first" ? "Add a first name." : "Add a last name.";
-  }
-  return which === "first" ? "Add a first name." : "Add a last name.";
+  if (issue === "pattern") return GUEST_STEP_COPY.namePattern;
+  return which === "first"
+    ? GUEST_STEP_COPY.firstNameRequired
+    : GUEST_STEP_COPY.lastNameRequired;
 }
 
 /** Two segments. Step one fills as the form does and turns to the accent when it is complete; step two's segment fills in when payment opens. */
@@ -88,6 +93,7 @@ export default function GuestStep({
   const [last, setLast] = useState(initial?.lastName ?? "");
   const [marketing, setMarketing] = useState(initial?.marketing ?? false);
   const [seen, setSeen] = useState({ email: !!initial, first: !!initial, last: !!initial });
+  const [submitTouched, setSubmitTouched] = useState(false);
   const emailId = "guest-checkout-email";
   const firstId = "guest-checkout-first";
   const lastId = "guest-checkout-last";
@@ -113,9 +119,20 @@ export default function GuestStep({
     submitError?.field === "firstName" ? submitError.message : null;
   const lastServerMsg =
     submitError?.field === "lastName" ? submitError.message : null;
-  const emailInvalid = Boolean(emailServerMsg) || (seen.email && !ok.email);
-  const firstInvalid = Boolean(firstServerMsg) || (seen.first && !ok.first);
-  const lastInvalid = Boolean(lastServerMsg) || (seen.last && !ok.last);
+  const emailBlurInvalid =
+    seen.email && Boolean(email.trim()) && !ok.email;
+  const nameBlurInvalid = (value: string, seenField: boolean, fieldOk: boolean) =>
+    seenField && Boolean(value.trim()) && !fieldOk;
+  const emailInvalid =
+    Boolean(emailServerMsg) || (submitTouched && !ok.email) || emailBlurInvalid;
+  const firstInvalid =
+    Boolean(firstServerMsg) ||
+    (submitTouched && !ok.first) ||
+    nameBlurInvalid(first, seen.first, ok.first);
+  const lastInvalid =
+    Boolean(lastServerMsg) ||
+    (submitTouched && !ok.last) ||
+    nameBlurInvalid(last, seen.last, ok.last);
 
   useEffect(() => {
     const id =
@@ -133,6 +150,7 @@ export default function GuestStep({
     e.preventDefault();
     if (submitting) return;
     if (done < 3) {
+      setSubmitTouched(true);
       setSeen({ email: true, first: true, last: true });
       const bad = (["email", "first", "last"] as const).find((k) => !ok[k]);
       if (bad) {
@@ -141,6 +159,7 @@ export default function GuestStep({
       }
       return;
     }
+    setSubmitTouched(false);
     void onSubmit({ email: email.trim(), firstName: first.trim(), lastName: last.trim(), marketing });
   };
 
@@ -165,10 +184,7 @@ export default function GuestStep({
           id={emailId} className={guestFieldClassName} label="Email" type="email" inputMode="email" autoComplete="email" size="lg" placeholder="you@example.com" fullWidth
           value={email} onChange={(e) => { setEmail(e.target.value); hush("email"); }} onBlur={() => touch("email")}
           isInvalid={emailInvalid}
-          errorMessage={
-            emailServerMsg ??
-            (email.trim() ? "That email doesn’t look right." : "We need an email to send your tickets to.")
-          }
+          errorMessage={emailServerMsg ?? guestEmailError(email)}
         />
         <TextField
           id={firstId} className={guestFieldClassName} label="First name" autoComplete="given-name" size="lg" placeholder="Jordan" fullWidth

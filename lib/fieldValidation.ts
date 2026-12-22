@@ -14,6 +14,7 @@ export const FIELD_COPY = {
   codeIncorrect: "Code is incorrect. Please try again",
   accessCodeIncorrect:
     "That code didn't match. Check with the event for the right one.",
+  accessCodeRequired: "Please enter an access code.",
   promoCodeRequired: "Enter a promo code.",
   phoneRequired: "Phone number is required.",
   phoneInvalid: "Phone number is not valid. Please try again",
