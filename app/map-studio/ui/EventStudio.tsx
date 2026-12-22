@@ -10,8 +10,12 @@ import { cacheBrandingFromEventInfo } from "@/lib/cacheBrandingFromEventInfo";
 import { useAuth } from "@/lib/auth";
 import { liveCheckoutEnabled, placeSeatedEventCart } from "@/lib/eventCart";
 import { rememberCheckoutEventRoute } from "@/lib/orgBrandingCache";
+import { ticketsPageExitPath } from "@/lib/ticketsPageExit";
 import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
-import { warmLiveCheckout } from "@/lib/warmLiveCheckout";
+import {
+  routeAfterPlacingCart,
+  selectionIsComplimentaryWebsiteCart,
+} from "@/lib/complimentaryCheckout";
 import useSeatmapStore from "@/stores/seatmapStore";
 import dynamic from "next/dynamic";
 import { MapVenue, apiPlanKey } from "./SectionLocator";
@@ -49,8 +53,14 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   const router = useRouter();
   const { ready: authReady, isAuthenticated } = useAuth();
   const setSeatedError = useSeatmapStore((s) => s.setSeatedError);
-  /* back goes to the page the buyer came from (browse, a team's events), else the team page; stable, because the scene re-sets up its page lock whenever this changes */
-  const leave = useCallback(() => { if (document.referrer.startsWith(window.location.origin) && window.history.length > 1) router.back(); else router.push(`/${team.slug}/`); }, [router, team.slug]);
+  const leave = useCallback(() => {
+    router.push(
+      ticketsPageExitPath({
+        teamSlug: team.slug ?? info.org.slug,
+        venueSlug: info.venue.slug,
+      }),
+    );
+  }, [info.org.slug, info.venue.slug, router, team.slug]);
   const max = Math.max(1, info.limit);
 
   const seats = useSeatmapStore((s) => s.selectedFromMap);
@@ -112,14 +122,17 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
       try {
         const { cartId } = await placeSeatedEventCart(checkoutEvent, seats);
         rememberCheckoutEventRoute(info.slug, info.code);
-        if (authReady && isAuthenticated) {
-          await warmLiveCheckout(cartId);
-        }
-        router.push(`/checkout/?cartId=${encodeURIComponent(String(cartId))}`);
+        await routeAfterPlacingCart({
+          cartId,
+          isAuthenticated: Boolean(authReady && isAuthenticated),
+          router,
+          complimentary: selectionIsComplimentaryWebsiteCart(seats),
+        });
       } catch (err) {
         if (axios.isCancel(err)) return;
         const hold = checkoutHoldError(err);
         setSeatedError(hold);
+      } finally {
         checkoutBusyRef.current = false;
         setCheckingOut(false);
       }

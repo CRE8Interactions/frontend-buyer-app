@@ -545,14 +545,17 @@ function CheckoutPage() {
     } finally {
       setLeaveOpen(false);
       setDropCartPending(false);
+      setExpiredOpen(false);
       setLeavingCheckout(true);
-      if (typeof window !== "undefined" && window.history.length > 1) {
-        router.back();
-      } else {
-        router.push(checkoutStartOverPath(cartRef.current));
-      }
+      router.push(checkoutStartOverPath(cartRef.current ?? cart));
     }
-  }, [dropCartPending, ensureCheckoutCartDropped, leavingCheckout, router]);
+  }, [
+    cart,
+    dropCartPending,
+    ensureCheckoutCartDropped,
+    leavingCheckout,
+    router,
+  ]);
 
   const handleStartOver = useCallback(async () => {
     if (dropCartPending || leavingCheckout) return;
