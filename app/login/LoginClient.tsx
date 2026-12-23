@@ -24,6 +24,7 @@ import { namePatternMatch } from "@/lib/helpers";
 import { DEMO_TEAMS, copyFor, teamVars } from "@/lib/teamProfile";
 import { TEAMS } from "@/app/[slug]/teams";
 import TeamWall from "./TeamWall";
+import SmsOptIn from "@/components/molecules/SmsOptIn";
 import {
   COPY,
   blurDob,
@@ -83,6 +84,7 @@ export default function LoginClient() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("");
+  const [smsOptIn, setSmsOptIn] = useState(false);
   const [keptEmail, setKeptEmail] = useState("");
   /** Normalized email that already passed validate + POST /verifies; back then resubmit skips both. */
   const [lastCodeSentEmail, setLastCodeSentEmail] = useState("");
@@ -238,7 +240,14 @@ export default function LoginClient() {
     setFormErr(null);
     try {
       const res = await createNewUser({
-        data: { email: mail, firstName: first.trim(), lastName: last.trim(), phoneNumber: phoneNumber ?? "", dob: birth },
+        data: {
+          email: mail,
+          firstName: first.trim(),
+          lastName: last.trim(),
+          phoneNumber: phoneNumber ?? "",
+          dob: birth,
+          smsOptIn,
+        },
       });
       if (res.status === 200) {
         setDone(true);
@@ -420,9 +429,7 @@ export default function LoginClient() {
                       <div className="mt-2" onFocusCapture={() => setFocused("phone")}
                         onBlurCapture={() => {
                           setFocused(null);
-                          const formatErr = blurPhone(phoneNumber);
-                          setErr("phone", formatErr);
-                          if (!formatErr) setApiErr("phone", null);
+                          setErr("phone", blurPhone(phoneNumber));
                         }}>
                         <PhoneInput id="reg-phone" size={sz} defaultCountry="US" value={phoneNumber}
                           isInvalid={outlined("phone") || undefined}
@@ -445,6 +452,7 @@ export default function LoginClient() {
                       {errOf("dob") && <p className="lg-err" role="alert">{errOf("dob")}</p>}
                     </div>
                   </div>
+                  <SmsOptIn checked={smsOptIn} onChange={setSmsOptIn} disabled={isSaving} className="mt-4" />
                   {formErr && <p className="lg-err" role="alert">{formErr}</p>}
                   <Button type="submit" size={sz} pending={isSaving} className="mt-5 w-full">
                     {isSaving ? "Signing up…" : "Continue"} {!isSaving ? <ArrowRight /> : null}

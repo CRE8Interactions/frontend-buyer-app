@@ -14,7 +14,7 @@
 
 %% Empty field → required copy. Non-empty field → format / validation copy for that field.
 
-%% Submit values: first and last name from FormData; phone and date of birth from React state (synced while typing).
+%% Submit values: first and last name from FormData; phone, date of birth, and optional SMS opt-in from React state (synced while typing).
 
 %% Date of birth: one inline error under the field (login copy). DateField built-in hint is hidden on this step.
 
@@ -103,6 +103,9 @@ flowchart TD
     phBlur -->|yes| phBlurVal{Valid phone number?}
     phBlurVal -->|no| phBlurBad[Phone number is not valid. Please try again]
     phBlurVal -->|yes| phBlurQuiet
+    phApiSticky[226 phone-already-exists stays until the number is edited]
+    phoneExists --> phApiSticky
+    phApiSticky --> blurField
     dobBlur{DOB has digits on blur?}
     dobBlur -->|no| dobBlurQuiet[No error]
     dobBlur -->|yes| dobBlurVal{Valid MM/DD/YYYY on or before today?}
