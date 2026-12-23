@@ -8,7 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { switchProfile, teamAccounts } from "@/lib/teamProfile";
 import { WALLET_SECTIONS } from "@/lib/walletSections";
-import { displayName, useAuth } from "@/lib/auth";
+import { displayName, signOutToBrowse, useAuth } from "@/lib/auth";
 
 /* The right-hand end of the ticket buyer's bar. Signed out it is the Log in button; signed in it is the account menu: the buyer's initials in a
    circle open a card with their name and email, the wallet sections, and Log out. */
@@ -75,7 +75,7 @@ function AccountDropdown({ name, email, rows, onLogout, hideOnPhone, team = null
 }
 
 export default function AccountMenu({ login = true, demo, hideOnPhone = false }: { login?: boolean; demo?: DemoAccount; /** inside the wallet frame a phone has the account in the dock (Profile), so the bar does not repeat it */ hideOnPhone?: boolean }) {
-  const { user, ready, isAuthenticated, logout } = useAuth();
+  const { user, ready, isAuthenticated } = useAuth();
   const path = usePathname();
 
   /* The demo wallet has no session yet: it passes the sample buyer, and the menu points at the wallet's own screens. */
@@ -90,7 +90,7 @@ export default function AccountMenu({ login = true, demo, hideOnPhone = false }:
       { label: "Giving", href: "#giving", icon: <HandHeart weight="bold" /> },
       { label: "Profile and settings", href: "#profile", icon: <Gear weight="bold" /> },
     ];
-    return <AccountDropdown name={demo.name} email={demo.email} rows={rows} team={team} onLogout={() => window.location.assign("/login")} />;
+    return <AccountDropdown name={demo.name} email={demo.email} rows={rows} team={team} onLogout={signOutToBrowse} />;
   }
   if (demo) {
     const rows: Row[] = [
@@ -99,7 +99,7 @@ export default function AccountMenu({ login = true, demo, hideOnPhone = false }:
       { label: "Profile and settings", href: "/wallet#profile", icon: <Gear weight="bold" /> },
       { label: "Browse events", href: "/browse", icon: <Compass weight="bold" /> },
     ];
-    return <AccountDropdown name={demo.name} email={demo.email} rows={rows} hideOnPhone onLogout={() => window.location.assign("/login")} />;
+    return <AccountDropdown name={demo.name} email={demo.email} rows={rows} hideOnPhone onLogout={signOutToBrowse} />;
   }
 
   if (ready && isAuthenticated && user) {
@@ -107,7 +107,7 @@ export default function AccountMenu({ login = true, demo, hideOnPhone = false }:
       { label: "Wallet", href: "/wallet", icon: <Ticket weight="bold" /> },
       ...WALLET_SECTIONS.map((s) => ({ label: s.label, href: s.href, icon: s.icon })),
     ];
-    return <AccountDropdown name={displayName(user)} email={user.email} rows={rows} hideOnPhone={hideOnPhone} onLogout={() => { logout(); window.location.assign("/browse/"); }} />;
+    return <AccountDropdown name={displayName(user)} email={user.email} rows={rows} hideOnPhone={hideOnPhone} onLogout={signOutToBrowse} />;
   }
 
   if (!login) return null;

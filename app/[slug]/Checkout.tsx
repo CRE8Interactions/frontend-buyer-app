@@ -327,9 +327,11 @@ export type DoneItem = { key: string; title: string; note?: string; seat?: { sec
 /** The confirmation, shared by the demo flows and the real checkout. It is the checkout's last page and looks like it: the whole screen is the team's colour, white type, the seat set large
  *  and rolling in, the event named once at the top. The flyer sits above the headline; on the right is the breakdown of what was paid (`summary`, rows with the total last) and under it
  *  two buttons in one line: the first (the wallet) and the second (`actions`, or the "again" button of a demo). `extra` is a quiet line under them (a wallet pass). */
-export function DoneView({ title, text, subject, items, againLabel, onAgain, walletHref = "/wallet#tickets", walletLabel = "Open my wallet", summary, actions, extra, flyer, more }: {
+export function DoneView({ title, text, subject, items, againLabel, onAgain, walletHref = "/wallet#tickets", walletLabel = "Open my wallet", summary, actions, extra, flyer, more, contentPaddingBottom }: {
   title: string; text?: React.ReactNode; /** the event, once, at the top */ subject?: { title: string; line?: string; logo?: string }; items: DoneItem[]; againLabel?: string; onAgain?: () => void; walletHref?: string; walletLabel?: string;
   summary?: { label: string; value: string; strong?: boolean }[]; actions?: React.ReactNode; extra?: React.ReactNode; flyer?: ConfirmFlyer;
+  /** Extra scroll padding when a portaled bottom bar (checkout wallet footer) clears content. */
+  contentPaddingBottom?: string;
   /** the ways to keep exploring, so the page is never a dead end: `browse` is the slim bar at the top (the site mark goes home, "More events" goes here); `team` is the quiet link under the buttons */
   more?: { browse?: string; team?: { name: string; href: string } };
 }) {
@@ -357,7 +359,7 @@ export function DoneView({ title, text, subject, items, againLabel, onAgain, wal
   } as React.CSSProperties;
 
   return (
-    <div ref={root} role="region" aria-label="Order confirmed" className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-[var(--t,var(--h-accent))] text-[var(--on-t,var(--h-accent-foreground))] [-webkit-overflow-scrolling:touch]">
+    <div ref={root} role="region" aria-label="Order confirmed" className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-[var(--t,var(--h-accent))] text-[var(--on-t,var(--h-accent-foreground))] [-webkit-overflow-scrolling:touch]" style={contentPaddingBottom ? { paddingBottom: contentPaddingBottom } : undefined}>
       {/* the colour has depth: a light from above, shade below, and the flyer's picture, blown up and blurred, as a faint texture */}
       <div aria-hidden className="pointer-events-none fixed inset-0 bg-[radial-gradient(120%_60%_at_50%_0%,rgb(255_255_255/0.2),transparent_62%),linear-gradient(to_bottom,transparent_45%,rgb(0_0_0/0.3))]" />
       {glow ? <img src={glow} alt="" aria-hidden decoding="async" className="pointer-events-none fixed inset-0 size-full scale-125 object-cover opacity-[0.13] mix-blend-luminosity blur-2xl" /> : null}

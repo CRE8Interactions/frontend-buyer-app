@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { secName } from "@/lib/secName";
 import { getEventByShortCode, getSeatmapByShortCode, getTicketGroups } from "@/lib/api";
 import { createSeatLookupTables, createSectionLookupTable, type SeatmapBackground, type SeatmapMapping } from "@/lib/seatmapLookups";
+import { priceLevelsFromSeatLookup, priceLevelsFromTicketGroups } from "@/lib/ticketGroupPriceLevels";
+import { ticketGroupUnitPrice } from "@/lib/ticketGroupUnitPrice";
+import { eventAdminTicketLimit } from "@/lib/ticketQuantityLimits";
 import useFiltersStore, { type TicketGroup } from "@/stores/filtersStore";
 import useSeatmapStore from "@/stores/seatmapStore";
 
@@ -56,14 +59,12 @@ export function installSeats(i: {
   st.setSectionLookupTable(i.sectionLookup);
   const f = useFiltersStore.getState();
   f.setEvent(i.event);
-  f.setEventTicketLimit(i.maxSeats);
+  f.setEventTicketLimit(eventAdminTicketLimit(i.event));
 }
 
 /** The price levels the map is coloured by: each real price with the seats still open at it, from the seat table the map was installed with. */
 export function levelsOf(lookup: Record<string, TicketGroup>) {
-  const by = new Map<number, number>();
-  for (const g of Object.values(lookup)) if (g.GA === false && g.price != null) by.set(g.price, (by.get(g.price) ?? 0) + (g.availableCount ?? 1));
-  return [...by.entries()].sort((x, y) => x[0] - y[0]).map(([price, seats]) => ({ price, seats }));
+  return priceLevelsFromSeatLookup(lookup);
 }
 
 /** Loads the map and seats once `enabled` turns true (the map is about 10 MB, so the page waits until it is near). */
@@ -105,11 +106,7 @@ export function useSeasonSeats({ event, title, venue, maxSeats, enabled }: { eve
   }, [enabled, event, key, maxSeats, title, venue]);
 
   /* the price levels the map is coloured by: each real price with the seats still open at it */
-  const levels = useMemo(() => {
-    const by = new Map<number, number>();
-    for (const g of groups) if (g.GA === false && g.price != null) by.set(g.price, (by.get(g.price) ?? 0) + (g.availableCount ?? g.seatIds?.length ?? 0));
-    return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([price, seats]) => ({ price, seats }));
-  }, [groups]);
+  const levels = useMemo(() => priceLevelsFromTicketGroups(groups), [groups]);
 
   return { phase, groups, levels };
 }
@@ -173,8 +170,9 @@ function runsOf(n: number, f: SeatFilter = NO_FILTER): Run[] {
     for (const id of row.seats ?? []) {
       const g = base.lookup[id];
       if (g && g.GA === false && !isLocked(g) && seatOk(g, f) && g.price != null) {
-        if (run.length && g.price !== price) flush();
-        price = g.price;
+        const unit = ticketGroupUnitPrice(g);
+        if (run.length && unit !== price) flush();
+        price = unit;
         run.push(id);
       } else flush();
     }

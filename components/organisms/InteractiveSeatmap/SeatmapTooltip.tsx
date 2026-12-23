@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { NumberStepper, NumberStepperDecrementButton, NumberStepperGroup, NumberStepperIncrementButton, NumberStepperValue } from "@/components/ui/number-stepper";
 import { formatOfferListPrice } from "@/lib/helpers";
+import { FIELD_COPY } from "@/lib/fieldValidation";
 import useSeatmapStore from "@/stores/seatmapStore";
 import useFiltersStore from "@/stores/filtersStore";
 import type { TicketGroup } from "@/stores/filtersStore";
@@ -95,12 +96,17 @@ const SEAT_UNLOCK_GREEN = {
   "--h-success-soft-foreground": "color-mix(in oklab, #97DD62 80%, var(--h-foreground) 30%)",
 } as React.CSSProperties;
 
+type AccessCodeIssue = null | "required" | "rejected";
+const ACCESS_CODE_REJECTED =
+  "That code didn't open anything. Check it and try again.";
+const ACCESS_CODE_REQUIRED = FIELD_COPY.accessCodeRequired;
+
 /* the player's locked offer: matches the Unlock dialog — checking, wrong, then success with valid input and Unlocked button */
 function LockedOffer({ offerName, onUnlock, onApplied }: { offerName?: string; onUnlock: (code: string) => Promise<string[]>; onApplied?: (names: string[]) => void }) {
   const still = useReducedMotion() ?? false;
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [wrong, setWrong] = useState(false);
+  const [issue, setIssue] = useState<AccessCodeIssue>(null);
   const [opened, setOpened] = useState<string[] | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const pendingOpened = useRef<string[] | null>(null);
@@ -118,7 +124,7 @@ function LockedOffer({ offerName, onUnlock, onApplied }: { offerName?: string; o
     onApplied?.(names);
     setOpened(null);
     setCode("");
-    setWrong(false);
+    setIssue(null);
     setBusy(false);
   }, [onApplied]);
   useEffect(() => {
@@ -131,9 +137,13 @@ function LockedOffer({ offerName, onUnlock, onApplied }: { offerName?: string; o
     if (busy) return;
     if (opened && pendingOpened.current) { finishUnlock(); return; }
     const raw = code.trim();
-    if (!raw) { field.current?.focus(); return; }
+    if (!raw) {
+      setIssue("required");
+      field.current?.focus();
+      return;
+    }
     setBusy(true);
-    setWrong(false);
+    setIssue(null);
     finishOnce.current = false;
     const names = await onUnlock(raw).catch(() => [] as string[]);
     setBusy(false);
@@ -143,12 +153,12 @@ function LockedOffer({ offerName, onUnlock, onApplied }: { offerName?: string; o
       setOpened(names);
     } else {
       try { navigator.vibrate?.(30); } catch { /* no vibrator */ }
-      setWrong(true);
+      setIssue("rejected");
       field.current?.select();
     }
   };
   const success = !!opened;
-  const state = success ? "open" : wrong ? "wrong" : "shut";
+  const state = success ? "open" : issue === "rejected" ? "wrong" : "shut";
   const pop = still ? { duration: 0 } : { type: "spring" as const, stiffness: 520, damping: 26 };
   return (
     <form
@@ -181,12 +191,12 @@ function LockedOffer({ offerName, onUnlock, onApplied }: { offerName?: string; o
         fullWidth
         value={code}
         disabled={success}
-        onChange={(e) => { setCode(e.target.value.toUpperCase()); if (wrong) setWrong(false); }}
-        isInvalid={wrong}
+        onChange={(e) => { setCode(e.target.value.toUpperCase()); if (issue) setIssue(null); }}
+        isInvalid={issue !== null}
         isLoading={busy}
         isValid={success}
         clearable={!busy && !success}
-        onClear={() => { setWrong(false); focusCode(); }}
+        onClear={() => { setIssue(null); focusCode(); }}
         aria-describedby="seat-offer-code-error"
         placeholder="Add access code"
         aria-label="Access code"
@@ -197,7 +207,9 @@ function LockedOffer({ offerName, onUnlock, onApplied }: { offerName?: string; o
         enterKeyHint="go"
         className="font-medium tracking-[0.06em] placeholder:tracking-normal"
       />
-      <FieldError id="seat-offer-code-error" isVisible={wrong} className="text-left">That code didn&apos;t open anything. Check it and try again.</FieldError>
+      <FieldError id="seat-offer-code-error" isVisible={issue !== null} className="text-left">
+        {issue === "required" ? ACCESS_CODE_REQUIRED : ACCESS_CODE_REJECTED}
+      </FieldError>
       <Button type="submit" size="lg" className="mt-1.5 w-full" disabled={busy}>
         {busy ? "Checking…" : success ? <><LockSimpleOpen weight="bold" aria-hidden />Unlocked</> : "Unlock"}
       </Button>

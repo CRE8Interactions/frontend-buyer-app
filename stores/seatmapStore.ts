@@ -14,6 +14,8 @@ import {
   offerMaxQuantity,
   quantityIsAllowed,
   quantityRestrictionLabel,
+  seatedOfferOrderLimits,
+  seatedOfferSwitchAllowed,
 } from "@/lib/ticketQuantityLimits";
 import type {
   SeatmapBackground,
@@ -24,19 +26,10 @@ import {
   trackSelectTicket,
   type TrackingOrganization,
 } from "@/lib/tracking";
+import { ticketGroupUnitPrice } from "@/lib/ticketGroupUnitPrice";
 
 export const SEAT_VIEW_PLACEHOLDER =
   "https://blocktickets-assets.nyc3.cdn.digitaloceanspaces.com/seatview-placeholder.png";
-
-const effectiveUnitPrice = (ticketGroup: TicketGroup) => {
-  const offer =
-    ticketGroup?.offer ||
-    ticketGroup?.package ||
-    (ticketGroup?.listing as { offer?: { freeOffer?: boolean } } | undefined)
-      ?.offer;
-  if (offer && "freeOffer" in offer && offer.freeOffer) return 0;
-  return ticketGroup.price ?? 0;
-};
 
 function offerIdentity(group: TicketGroup) {
   const source = group.package || group.offer;
@@ -205,7 +198,7 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
     const { selectedFromMap } = get();
     const newTotalPrice = selectedFromMap
       .map((ticketGroup) => {
-        const unit = effectiveUnitPrice(ticketGroup);
+        const unit = ticketGroupUnitPrice(ticketGroup);
         if (ticketGroup.GA) return (ticketGroup.quantity || 0) * unit;
         return unit;
       })
@@ -356,7 +349,29 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
   },
 
   setSeatOffer: (seatId, ticketGroup) => {
+    const eventLimit =
+      get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit;
+    if (
+      !seatedOfferSwitchAllowed(
+        get().selectedFromMap,
+        seatId,
+        ticketGroup,
+        eventLimit,
+      )
+    ) {
+      const source = ticketGroup.offer || ticketGroup.package;
+      set({
+        seatedError: invalidOfferQuantityError(
+          quantityRestrictionLabel(
+            seatedOfferOrderLimits(ticketGroup, eventLimit),
+          ),
+          source?.name,
+        ),
+      });
+      return;
+    }
     set((state) => ({
+      seatedError: null,
       selectedFromMap: state.selectedFromMap.map((g) => {
         if (g.GA === true || String(g.seatId) !== String(seatId)) return g;
         const offer = (ticketGroup?.offer || ticketGroup?.package) as TicketGroup["offer"];

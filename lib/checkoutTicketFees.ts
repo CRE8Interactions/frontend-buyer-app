@@ -30,44 +30,123 @@ function pricingObjectRecords(pricingObjects: unknown): Array<Record<string, unk
   );
 }
 
+function ticketNestedPricingObject(
+  ticket: Record<string, unknown>,
+): Record<string, unknown> | null {
+  for (const key of ["am_pricing_object", "priceObject", "pricingObject"]) {
+    const nested = ticket[key];
+    if (nested && typeof nested === "object") {
+      return nested as Record<string, unknown>;
+    }
+  }
+  return null;
+}
+
+function pricingObjectForTicket(
+  ticket: Record<string, unknown>,
+  pricingObjects: Array<Record<string, unknown>>,
+): Record<string, unknown> | null {
+  const matched = matchPricingObjectForTicket(ticket, pricingObjects);
+  const nested = ticketNestedPricingObject(ticket);
+  if (matched && nested) return { ...matched, ...nested };
+  return matched ?? nested;
+}
+
+function pricingObjectMatchesTicketCost(
+  pricingObject: Record<string, unknown>,
+  ticketCost: number,
+): boolean {
+  return ticketCostMatchesFeeParts(
+    ticketCost,
+    pricingObjectFeeParts(pricingObject),
+    pricingObject,
+  );
+}
+
 function matchPricingObjectForTicket(
   ticket: Record<string, unknown>,
   pricingObjects: Array<Record<string, unknown>>,
 ): Record<string, unknown> | null {
   if (!pricingObjects.length) return null;
-  if (pricingObjects.length === 1) return pricingObjects[0];
 
-  const nested = ticket.am_pricing_object;
-  const nestedRecord =
-    nested && typeof nested === "object"
-      ? (nested as Record<string, unknown>)
-      : null;
+  const nestedRecord = ticketNestedPricingObject(ticket);
+  const pricingLevelRef =
+    ticket.pricingLevel && typeof ticket.pricingLevel === "object"
+      ? (ticket.pricingLevel as Record<string, unknown>)
+      : ticket.pricing_level && typeof ticket.pricing_level === "object"
+        ? (ticket.pricing_level as Record<string, unknown>)
+        : null;
+  const ticketCost = Number(ticket.cost);
+  const hasCost = Number.isFinite(ticketCost) && ticketCost > 0;
+
+  if (pricingObjects.length === 1) {
+    const only = pricingObjects[0];
+    if (hasCost && !pricingObjectMatchesTicketCost(only, ticketCost)) {
+      if (nestedRecord && pricingObjectMatchesTicketCost(nestedRecord, ticketCost)) {
+        return nestedRecord;
+      }
+    }
+    return only;
+  }
+
   const pricingLevelId = Number(
-    nestedRecord?.id ?? ticket.pricingLevelId ?? ticket.pricing_level_id,
+    nestedRecord?.id ??
+      pricingLevelRef?.id ??
+      ticket.pricingLevelId ??
+      ticket.pricing_level_id,
   );
   if (Number.isFinite(pricingLevelId) && pricingLevelId > 0) {
     const byId = pricingObjects.find((entry) => Number(entry.id) === pricingLevelId);
     if (byId) return byId;
   }
 
-  const plName = ticket.PLName || ticket.pricingLevelName || nestedRecord?.name;
-  if (typeof plName === "string" && plName) {
-    const byName = pricingObjects.find((entry) => entry.name === plName);
-    if (byName) return byName;
-  }
-
-  const ticketCost = Number(ticket.cost);
-  if (Number.isFinite(ticketCost)) {
+  if (hasCost) {
     const byTotalDue = pricingObjects.find(
-      (entry) => Number(entry.totalDue) === ticketCost,
+      (entry) => toCents(Number(entry.totalDue)) === toCents(ticketCost),
     );
     if (byTotalDue) return byTotalDue;
 
+    for (const key of ["ticketCostWithFees", "ticketCostWithFeesAndTax"]) {
+      const byAllIn = pricingObjects.find(
+        (entry) => toCents(Number(entry[key])) === toCents(ticketCost),
+      );
+      if (byAllIn) return byAllIn;
+    }
+
+    const byReconciledCost = pricingObjects.find((entry) =>
+      pricingObjectMatchesTicketCost(entry, ticketCost),
+    );
+    if (byReconciledCost) return byReconciledCost;
+
     const byOfferPrice = pricingObjects.find(
-      (entry) => Number(entry.offerPrice) === ticketCost,
+      (entry) => toCents(Number(entry.offerPrice)) === toCents(ticketCost),
     );
     if (byOfferPrice) return byOfferPrice;
   }
+
+  const plName =
+    ticket.PLName ||
+    ticket.plName ||
+    ticket.pricingLevelName ||
+    ticket.pricing_level_name ||
+    pricingLevelRef?.name ||
+    nestedRecord?.name;
+  if (typeof plName === "string" && plName) {
+    const sameName = pricingObjects.filter((entry) => entry.name === plName);
+    if (sameName.length === 1) return sameName[0];
+    if (hasCost) {
+      const byNameAndDue = sameName.find(
+        (entry) => toCents(Number(entry.totalDue)) === toCents(ticketCost),
+      );
+      if (byNameAndDue) return byNameAndDue;
+      const byNameAndCost = sameName.find((entry) =>
+        pricingObjectMatchesTicketCost(entry, ticketCost),
+      );
+      if (byNameAndCost) return byNameAndCost;
+    }
+  }
+
+  if (nestedRecord) return nestedRecord;
 
   return pricingObjects[0];
 }
@@ -129,6 +208,81 @@ function primaryTicketOfferLabel(ticket: Record<string, unknown>): string {
   );
 }
 
+function explicitFacilityOnPricingObject(
+  pricingObject: Record<string, unknown>,
+): number {
+  const amount =
+    finiteMoney(pricingObject.ticketFacilityFee) ??
+    finiteMoney(pricingObject.facilityFee) ??
+    finiteMoney(pricingObject.ticket_facility_fee) ??
+    finiteMoney(pricingObject.facility_fee) ??
+    finiteMoney(pricingObject.facilityFeePerSeat) ??
+    finiteMoney(pricingObject.fee);
+  return amount != null && amount > 0 ? amount : 0;
+}
+
+function resolveFacilityWhenCostExcludesIt(
+  cost: number,
+  parts: ReturnType<typeof pricingObjectFeeParts>,
+  pricingObject: Record<string, unknown>,
+): number {
+  const explicit = explicitFacilityOnPricingObject(pricingObject);
+  if (explicit <= 0) return 0;
+  if (parts.ticketPrice === undefined) return explicit;
+
+  const withoutFacility = roundToCents(
+    parts.ticketPrice +
+      parts.serviceFee +
+      parts.salesTax +
+      parts.processingFee +
+      parts.chargeBackProtection,
+  );
+  if (toCents(withoutFacility) === toCents(cost)) return explicit;
+
+  const withFacilityNoProcessing = roundToCents(
+    parts.ticketPrice + parts.serviceFee + explicit + parts.salesTax,
+  );
+  if (toCents(withFacilityNoProcessing) === toCents(cost)) return explicit;
+
+  const withFees = finiteMoney(pricingObject.ticketCostWithFees);
+  if (
+    withFees != null &&
+    toCents(roundToCents(withFees)) === toCents(roundToCents(cost + explicit))
+  ) {
+    return explicit;
+  }
+
+  return 0;
+}
+
+function facilityFromTotalFees(pricingObject: Record<string, unknown>): number {
+  const totalFees = finiteMoney(pricingObject.totalFees);
+  if (totalFees == null) return 0;
+  const service = finiteMoney(pricingObject.serviceFee) ?? 0;
+  const proc =
+    finiteMoney(pricingObject.paymentProcessingFee) ??
+    finiteMoney(pricingObject.estimatedPaymentProcessingFee) ??
+    0;
+  const tax =
+    finiteMoney(pricingObject.taxPerTicket) ??
+    finiteMoney(pricingObject.salesTax) ??
+    0;
+  const chargeback = finiteMoney(pricingObject.chargeBackProtection) ?? 0;
+  const remainder = roundToCents(totalFees - service - proc - tax - chargeback);
+  return remainder > 0 ? remainder : 0;
+}
+
+function facilityFeeForPaidTicket(
+  cost: number,
+  parts: ReturnType<typeof pricingObjectFeeParts>,
+  pricingObject: Record<string, unknown>,
+): number {
+  if (parts.facilityFee > 0) return parts.facilityFee;
+  const fromCost = resolveFacilityWhenCostExcludesIt(cost, parts, pricingObject);
+  if (fromCost > 0) return fromCost;
+  return facilityFromTotalFees(pricingObject);
+}
+
 function pricingObjectFeeParts(pricingObject: Record<string, unknown>) {
   return {
     ticketPrice:
@@ -137,6 +291,10 @@ function pricingObjectFeeParts(pricingObject: Record<string, unknown>) {
     facilityFee:
       finiteMoney(pricingObject.ticketFacilityFee) ??
       finiteMoney(pricingObject.facilityFee) ??
+      finiteMoney(pricingObject.ticket_facility_fee) ??
+      finiteMoney(pricingObject.facility_fee) ??
+      finiteMoney(pricingObject.facilityFeePerSeat) ??
+      finiteMoney(pricingObject.fee) ??
       0,
     salesTax:
       finiteMoney(pricingObject.taxPerTicket) ??
@@ -148,6 +306,56 @@ function pricingObjectFeeParts(pricingObject: Record<string, unknown>) {
       0,
     chargeBackProtection: finiteMoney(pricingObject.chargeBackProtection) ?? 0,
   };
+}
+
+function ticketCostMatchesFeeParts(
+  cost: number,
+  parts: ReturnType<typeof pricingObjectFeeParts>,
+  pricingObject: Record<string, unknown>,
+): boolean {
+  if (parts.ticketPrice === undefined) return false;
+  const costCents = toCents(cost);
+  const withFacility = roundToCents(
+    parts.ticketPrice +
+      parts.serviceFee +
+      parts.facilityFee +
+      parts.salesTax +
+      parts.processingFee +
+      parts.chargeBackProtection,
+  );
+  const withoutFacility = roundToCents(
+    parts.ticketPrice +
+      parts.serviceFee +
+      parts.salesTax +
+      parts.processingFee +
+      parts.chargeBackProtection,
+  );
+  const withoutProcessing = roundToCents(
+    parts.ticketPrice +
+      parts.serviceFee +
+      parts.facilityFee +
+      parts.salesTax +
+      parts.chargeBackProtection,
+  );
+  const withFacilityNoProcessing = roundToCents(
+    parts.ticketPrice + parts.serviceFee + parts.facilityFee + parts.salesTax,
+  );
+  const candidates = [
+    withFacility,
+    withoutFacility,
+    withoutProcessing,
+    withFacilityNoProcessing,
+  ];
+  if (candidates.some((amount) => toCents(amount) === costCents)) return true;
+  for (const key of [
+    "totalDue",
+    "ticketCostWithFees",
+    "ticketCostWithFeesAndTax",
+  ]) {
+    const ref = finiteMoney(pricingObject[key]);
+    if (ref != null && toCents(ref) === costCents) return true;
+  }
+  return false;
 }
 
 export type PrimaryTicketFeeGroup = {
@@ -183,7 +391,7 @@ export function includedTicketPriceBreakdown(
 
   for (const ticket of rows) {
     if (!ticket || typeof ticket !== "object") continue;
-    const pricingObject = matchPricingObjectForTicket(
+    const pricingObject = pricingObjectForTicket(
       ticket as Record<string, unknown>,
       objects,
     );
@@ -246,29 +454,20 @@ export function getPrimaryTicketFeeBreakdown(
       continue;
     }
 
-    const pricingObject = matchPricingObjectForTicket(row, objects);
+    const pricingObject = pricingObjectForTicket(row, objects);
     if (!pricingObject) return null;
 
     const parts = pricingObjectFeeParts(pricingObject);
-    if (parts.ticketPrice === undefined) return null;
-
-    const summed = roundToCents(
-      parts.ticketPrice +
-        parts.serviceFee +
-        parts.facilityFee +
-        parts.salesTax +
-        parts.processingFee +
-        parts.chargeBackProtection,
-    );
-    if (toCents(summed) !== toCents(cost)) return null;
+    if (!ticketCostMatchesFeeParts(cost, parts, pricingObject)) return null;
 
     paidCount += 1;
     totals.serviceFee += parts.serviceFee;
-    totals.facilityFee += parts.facilityFee;
+    totals.facilityFee += facilityFeeForPaidTicket(cost, parts, pricingObject);
     totals.salesTax += parts.salesTax;
     totals.processingFee += parts.processingFee;
     totals.chargeBackProtection += parts.chargeBackProtection;
 
+    if (parts.ticketPrice === undefined) return null;
     const unitPrice = roundToCents(parts.ticketPrice);
     const key = `${label}:${unitPrice.toFixed(2)}`;
     const existing = groups.get(key);
@@ -291,6 +490,16 @@ export function getPrimaryTicketFeeBreakdown(
     totals.salesTax > 0 ||
     totals.processingFee > 0 ||
     totals.chargeBackProtection > 0;
+  if (!paidCount && groups.size > 0) {
+    return {
+      groups: [...groups.values()],
+      serviceFee: 0,
+      facilityFee: 0,
+      salesTax: 0,
+      processingFee: 0,
+      chargeBackProtection: 0,
+    };
+  }
   if (!paidCount || !hasItemizedAmount) return null;
 
   return {
@@ -306,26 +515,115 @@ export function getPrimaryTicketFeeBreakdown(
 export type CheckoutFeeCart = {
   tickets?: unknown;
   am_pricing_objects?: unknown;
+  priceObject?: Record<string, unknown> | null;
   serviceFee?: number;
   processingFee?: number;
   estimatedProcessingFee?: number;
   salesTax?: number;
   totalTax?: number;
+  facilityFee?: number;
+  facility_fee?: number;
 };
 
-function pricingObjectsForCart(cart: CheckoutFeeCart): unknown {
-  const root = cart.am_pricing_objects;
-  if (pricingObjectRecords(root).length) return root;
-  if (!Array.isArray(cart.tickets)) return root;
-  const fromTickets: Array<Record<string, unknown>> = [];
-  for (const ticket of cart.tickets) {
+function mergePricingObjectRecords(
+  ...sources: unknown[]
+): Array<Record<string, unknown>> {
+  const byId = new Map<number, Record<string, unknown>>();
+  const orphans: Array<Record<string, unknown>> = [];
+  const ingest = (entry: Record<string, unknown>) => {
+    const id = Number(entry.id);
+    if (Number.isFinite(id) && id > 0) {
+      const prev = byId.get(id);
+      byId.set(id, prev ? { ...prev, ...entry } : { ...entry });
+    } else {
+      orphans.push(entry);
+    }
+  };
+  for (const source of sources) {
+    for (const entry of pricingObjectRecords(source)) ingest(entry);
+  }
+  return [...byId.values(), ...orphans];
+}
+
+function sumPerTicketFacilityFees(
+  tickets: unknown,
+  pricingObjects: unknown,
+): number {
+  const rows = Array.isArray(tickets) ? tickets : [];
+  const objects = pricingObjectRecords(pricingObjects);
+  if (!rows.length || !objects.length) return 0;
+
+  let total = 0;
+  for (const ticket of rows) {
     if (!ticket || typeof ticket !== "object") continue;
     const row = ticket as Record<string, unknown>;
-    for (const key of ["am_pricing_object", "priceObject", "pricingObject"]) {
-      fromTickets.push(...pricingObjectRecords(row[key]));
+    const recordedCost = finiteMoney(row.cost) ?? 0;
+    const cost = recordedCost > 0 ? recordedCost : ticketUnitAmount(row);
+    if (isComplimentaryTicket(row) || cost <= 0) continue;
+
+    const pricingObject = pricingObjectForTicket(row, objects);
+    if (!pricingObject) continue;
+    const parts = pricingObjectFeeParts(pricingObject);
+    total += facilityFeeForPaidTicket(cost, parts, pricingObject);
+  }
+  return roundToCents(total);
+}
+
+function cartFacilityFeeTotal(cart: CheckoutFeeCart): number {
+  const root = cart as Record<string, unknown>;
+  const priceObject =
+    (cart.priceObject as Record<string, unknown> | undefined) ??
+    (root.priceObject as Record<string, unknown> | undefined);
+  const candidates = [
+    cart.facilityFee,
+    cart.facility_fee,
+    root.facilityFee,
+    root.facility_fee,
+    root.fee,
+    root.totalFacilityFee,
+    root.ticketFacilityFee,
+    priceObject?.facilityFee,
+    priceObject?.facility_fee,
+    priceObject?.fee,
+    priceObject?.totalFacilityFee,
+    priceObject?.ticketFacilityFee,
+  ];
+  for (const value of candidates) {
+    const amount = finiteMoney(value);
+    if (amount != null && amount > 0) return roundToCents(amount);
+  }
+  return 0;
+}
+
+function pricingObjectsForCart(cart: CheckoutFeeCart): unknown {
+  const root = cart as Record<string, unknown>;
+  const priceObject =
+    (cart.priceObject as Record<string, unknown> | undefined) ??
+    (root.priceObject as Record<string, unknown> | undefined);
+  const event = root.event as Record<string, unknown> | undefined;
+  const sources: unknown[] = [
+    cart.am_pricing_objects,
+    priceObject?.am_pricing_objects,
+    event?.am_pricing_objects,
+    event?.priceObject,
+    priceObject,
+  ];
+  if (Array.isArray(cart.tickets)) {
+    for (const ticket of cart.tickets) {
+      if (!ticket || typeof ticket !== "object") continue;
+      const row = ticket as Record<string, unknown>;
+      for (const key of [
+        "am_pricing_object",
+        "priceObject",
+        "pricingObject",
+        "pricingLevel",
+        "pricing_level",
+      ]) {
+        sources.push(row[key]);
+      }
     }
   }
-  return fromTickets.length ? fromTickets : root;
+  return mergePricingObjectRecords(...sources);
 }
 
 export function resolveCheckoutFeeLines(cart: CheckoutFeeCart) {
@@ -342,6 +640,17 @@ export function resolveCheckoutFeeLines(cart: CheckoutFeeCart) {
   const serviceFee = primary
     ? primary.serviceFee
     : Number(cart.serviceFee || 0) || included.serviceFee;
+  const facilityFromPrimary = primary?.facilityFee ?? 0;
+  const facilityFromTickets = sumPerTicketFacilityFees(
+    cart.tickets,
+    pricingObjects,
+  );
+  const facilityFromCart = cartFacilityFeeTotal(cart);
+  const facilityFee = Math.max(
+    facilityFromPrimary,
+    facilityFromTickets,
+    facilityFromCart,
+  );
 
   const additiveTax = Number(cart.totalTax ?? 0);
   const tax =
@@ -349,5 +658,5 @@ export function resolveCheckoutFeeLines(cart: CheckoutFeeCart) {
       ? additiveTax
       : Number(cart.salesTax ?? 0) || primary?.salesTax || included.tax;
 
-  return { primary, processingFee, serviceFee, tax };
+  return { primary, processingFee, serviceFee, facilityFee, tax };
 }

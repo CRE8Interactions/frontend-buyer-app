@@ -35,5 +35,12 @@ export const Sizes: Story = {
     </div>
   ),
 }
-export const Invalid: Story = { render: () => <div className="w-72"><PhoneInput isInvalid defaultValue="+1212" aria-label="Mobile number" /></div> }
+export const Invalid: Story = {
+  render: () => (
+    <div className="grid w-72 gap-3">
+      <PhoneInput isInvalid defaultValue="+1212" aria-label="Invalid (primary)" />
+      <PhoneInput variant="bordered" isInvalid defaultValue="+1212" aria-label="Invalid (bordered)" />
+    </div>
+  ),
+}
 export const Disabled: Story = { render: () => <div className="w-72"><PhoneInput disabled defaultValue="+12123123123" aria-label="Mobile number" /></div> }

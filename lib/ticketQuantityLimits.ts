@@ -43,6 +43,15 @@ export function normalizeGlobalTicketLimit(value: unknown) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+/** Event admin “global ticket limit” when enabled; null when the event has no cap. */
+export function eventAdminTicketLimit(event: {
+  ticketLimit?: boolean;
+  globalTicketLimit?: unknown;
+}): number | null {
+  if (!event.ticketLimit) return null;
+  return normalizeGlobalTicketLimit(event.globalTicketLimit);
+}
+
 /**
  * Buy-exactly-N quantity. An explicit `limit` wins. Maximum and Multiple Of
  * set to the same number mean the same thing: the shopper can only take that
@@ -544,7 +553,11 @@ export function limitsFromTicketGroup(
   globalMax?: number | null,
 ): QuantityLimits {
   const listingQuantity = Number(group.listing?.quantity);
-  if (Number.isFinite(listingQuantity) && listingQuantity > 0) {
+  if (
+    !isGaGroup(group) &&
+    Number.isFinite(listingQuantity) &&
+    listingQuantity > 0
+  ) {
     return { min: listingQuantity, max: listingQuantity, step: 1, valid: true };
   }
   const source = restrictionSourceFromGroup(group);
@@ -659,6 +672,8 @@ export function limitsFromGaTier(
     min?: number;
     max?: number;
     multipleOf?: number;
+    /** Tier inventory (summed GA groups), not only the lead group's row. */
+    available?: number;
     cartGroup?: Record<string, unknown>;
   },
   globalMax?: number | null,
@@ -674,8 +689,14 @@ export function limitsFromGaTier(
     multipleOf: tier.multipleOf ?? source?.multipleOf ?? source?.incrementsOf,
     limit: source?.limit,
   };
+  const inventoryAvailable =
+    tier.available != null
+      ? Math.max(0, Math.floor(Number(tier.available) || 0))
+      : group
+        ? inventoryCapForLimits(group)
+        : undefined;
   return quantityLimits(tierSource, {
-    available: group ? inventoryCapForLimits(group) : undefined,
+    available: inventoryAvailable,
     defaultMax: DEFAULT_GA_TICKET_LIMIT,
     globalMax,
   });
@@ -870,4 +891,301 @@ export function listingAvailabilityRange(
     return min === 1 ? "1 Ticket" : `${min} Tickets`;
   }
   return `${min} – ${max} Tickets`;
+}
+
+/** Stable offer identity for per-seat picks and quantity rules. */
+export function offerSelectionKey(group: QuantityCapGroup) {
+  return selectionOfferKey(group);
+}
+
+/** Seats in the map selection sold under one offer (optional seat excluded). */
+export function countSeatedTicketsOnOffer(
+  selected: QuantityCapGroup[],
+  offerKey: string,
+  excludeSeatId?: string | number | null,
+) {
+  return selected.filter((group) => {
+    if (group.GA === true) return false;
+    if (
+      excludeSeatId != null &&
+      String(group.seatId) === String(excludeSeatId)
+    ) {
+      return false;
+    }
+    return selectionOfferKey(group) === offerKey;
+  }).length;
+}
+
+/** Offer rules for how many seats in the cart may use one offer (not per-seat inventory). */
+export function seatedOfferOrderLimits(
+  group: QuantityCapGroup & RawTicketGroup,
+  eventLimit?: number | null,
+): QuantityLimits {
+  const source = restrictionSourceFromGroup(group);
+  const base = quantityLimits(source, {
+    defaultMax: DEFAULT_SEATED_TICKET_LIMIT,
+    globalMax: eventLimit,
+  });
+  return offerRestrictionLimits(source, base) ?? base;
+}
+
+function offerHasConfiguredQuantityRules(
+  source: QuantityRestrictionSource | null | undefined,
+) {
+  if (!source) return false;
+  if (exactQuantityLimit(source) != null) return true;
+  if (positiveInteger(source.minQuantity, 1) > 1) return true;
+  if (normalizeGlobalTicketLimit(source.maxQuantity) != null) return true;
+  if (
+    normalizeGlobalTicketLimit(source.multipleOf ?? source.incrementsOf) !=
+    null
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Limit line under a seat or GA stepper: offer rules first, then stepper limits
+ * when they are tighter than open inventory (GA may hide the generic 1–100 default).
+ */
+export function offerDetailRestrictionLabel(
+  group: QuantityCapGroup & RawTicketGroup,
+  limits: QuantityLimits,
+  openInventory: number,
+  eventLimit?: number | null,
+  opts?: { hideUnconstrainedGaDefault?: boolean },
+): string | null {
+  const source = restrictionSourceFromGroup(group);
+  if (offerHasConfiguredQuantityRules(source)) {
+    const exact = exactQuantityLimit(source);
+    if (exact != null && exact > 1) {
+      return seatedOfferRowRestrictionLabel(source);
+    }
+    const orderLimits = seatedOfferOrderLimits(group, eventLimit);
+    const uncapped = offerRestrictionLimits(source, orderLimits) ?? orderLimits;
+    const capped: QuantityLimits = {
+      min: Math.max(uncapped.min, limits.min),
+      max: Math.min(uncapped.max, limits.max),
+      step: uncapped.step,
+      valid:
+        limits.valid &&
+        uncapped.valid &&
+        Math.max(uncapped.min, limits.min) <=
+          Math.min(uncapped.max, limits.max),
+    };
+    if (capped.valid) return quantityRestrictionLabel(capped);
+    if (uncapped.valid) return quantityRestrictionLabel(uncapped);
+    return null;
+  }
+  if (!limits.valid) return null;
+  if (
+    opts?.hideUnconstrainedGaDefault &&
+    isUnconstrainedGaTicketLimit(limits)
+  ) {
+    return null;
+  }
+  if (
+    limits.min > 1 ||
+    limits.step > 1 ||
+    limits.max < openInventory
+  ) {
+    return quantityRestrictionLabel(limits);
+  }
+  return null;
+}
+
+/** Per-seat offer picker: limit line only when the offer sets rules (not the event default cap). */
+export function seatedOfferOrderRestrictionLabel(
+  group: QuantityCapGroup & RawTicketGroup,
+  eventLimit?: number | null,
+): string | null {
+  const source = restrictionSourceFromGroup(group);
+  if (!offerHasConfiguredQuantityRules(source)) return null;
+  const limits = seatedOfferOrderLimits(group, eventLimit);
+  const display = offerRestrictionLimits(source, limits) ?? limits;
+  const exact = exactQuantityLimit(source);
+  if (exact != null && exact > 1) {
+    return seatedOfferRowRestrictionLabel(source);
+  }
+  return quantityRestrictionLabel(display);
+}
+
+export function seatedOfferQuantityAllowed(
+  offerTicketCount: number,
+  group: QuantityCapGroup & RawTicketGroup,
+  eventLimit?: number | null,
+) {
+  const limits = seatedOfferOrderLimits(group, eventLimit);
+  return limits.valid && quantityIsAllowed(offerTicketCount, limits);
+}
+
+function countSeatedNotOnOffer(
+  selected: QuantityCapGroup[],
+  offerKey: string,
+  excludeSeatId?: string | number | null,
+) {
+  return selected.filter((group) => {
+    if (group.GA === true) return false;
+    if (
+      excludeSeatId != null &&
+      String(group.seatId) === String(excludeSeatId)
+    ) {
+      return false;
+    }
+    return selectionOfferKey(group) !== offerKey;
+  }).length;
+}
+
+/** True when some ticket count between `from` and `from + room` satisfies `limits`. */
+function canReachValidOfferCount(
+  from: number,
+  room: number,
+  limits: QuantityLimits,
+) {
+  if (!limits.valid || from > limits.max) return false;
+  const maxPossible = from + room;
+  if (maxPossible < limits.min) return false;
+  for (let n = from; n <= Math.min(maxPossible, limits.max); n++) {
+    if (quantityIsAllowed(n, limits)) return true;
+  }
+  return false;
+}
+
+/**
+ * After putting `seatId` on an offer, can the pick still end up with a valid
+ * order-wide count on that offer (other seats may leave or join that offer).
+ */
+function canReachValidOfferCountForSeatSwitch(
+  selected: QuantityCapGroup[],
+  seatId: string | number,
+  offerKey: string,
+  limits: QuantityLimits,
+) {
+  if (!limits.valid) return false;
+  const seated = selected.filter((g) => g.GA !== true);
+  const seatOnOffer = seated.some(
+    (g) =>
+      String(g.seatId) === String(seatId) &&
+      selectionOfferKey(g) === offerKey,
+  );
+  const countOnOffer = countSeatedTicketsOnOffer(selected, offerKey);
+  if (seatOnOffer) {
+    return quantityIsAllowed(countOnOffer, limits);
+  }
+  if (countOnOffer >= limits.max) return false;
+  const countAfter = countOnOffer + 1;
+  if (limits.min === limits.max && countAfter > limits.max) return false;
+  const otherOnSameOffer = countSeatedTicketsOnOffer(
+    selected,
+    offerKey,
+    seatId,
+  );
+  const roomOffOtherOffers = countSeatedNotOnOffer(selected, offerKey, seatId);
+  const minN = Math.max(0, countAfter - otherOnSameOffer);
+  const maxN = Math.min(limits.max, countAfter + roomOffOtherOffers);
+  for (let n = minN; n <= maxN; n++) {
+    if (quantityIsAllowed(n, limits)) return true;
+  }
+  return false;
+}
+
+/** Subline when a per-seat offer dropdown option is disabled. */
+export function seatedOfferDropdownDisabledHint(
+  selected: QuantityCapGroup[],
+  seatId: string | number,
+  group: QuantityCapGroup & RawTicketGroup,
+  eventLimit?: number | null,
+): string {
+  const source = restrictionSourceFromGroup(group);
+  if (offerHasConfiguredQuantityRules(source)) {
+    const key = selectionOfferKey(group);
+    const limits = seatedOfferOrderLimits(group, eventLimit);
+    const count = countSeatedTicketsOnOffer(selected, key);
+    if (count >= limits.max) return "Limit already reached";
+    return "";
+  }
+  return "";
+}
+
+/**
+ * Whether `seatId` may use `group`: reachable aggregate for that offer and the
+ * whole seated pick stays valid after the assignment.
+ */
+export function seatedOfferSwitchAllowed(
+  selected: QuantityCapGroup[],
+  seatId: string | number,
+  group: QuantityCapGroup & RawTicketGroup,
+  eventLimit?: number | null,
+) {
+  const limits = seatedOfferOrderLimits(group, eventLimit);
+  if (!limits.valid) return false;
+  const key = selectionOfferKey(group);
+  if (
+    !canReachValidOfferCountForSeatSwitch(selected, seatId, key, limits)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function seatedOfferSelectionStatus(
+  selected: QuantityCapGroup[],
+  group: QuantityCapGroup & RawTicketGroup,
+  eventLimit?: number | null,
+) {
+  const key = selectionOfferKey(group);
+  const count = countSeatedTicketsOnOffer(selected, key);
+  const limits = seatedOfferOrderLimits(group, eventLimit);
+  const allowed =
+    limits.valid && quantityIsAllowed(count, limits);
+  return { allowed, count, limits, offerKey: key };
+}
+
+/** Per-seat row note when the offer's ticket count in the order is wrong. */
+export function seatedOfferSelectionNote(
+  limits: QuantityLimits,
+  count: number,
+): string | null {
+  if (!limits.valid || quantityIsAllowed(count, limits)) return null;
+  if (limits.min === limits.max) {
+    const n = limits.min;
+    return `This offer needs exactly ${n} ${n === 1 ? "ticket" : "tickets"} in your order (${count} now)`;
+  }
+  return `${quantityRestrictionLabel(limits)} · ${count} on this offer now`;
+}
+
+export function selectedSeatedPerOfferValid(
+  selected: QuantityCapGroup[],
+  eventLimit?: number | null,
+) {
+  return seatedPerOfferCheckoutRestriction(selected, eventLimit) == null;
+}
+
+export type SeatedPerOfferCheckoutRestriction = {
+  offerName: string;
+  restrictionLabel: string;
+};
+
+/** Restriction copy for checkout when any offer's seat count in the order is invalid. */
+export function seatedPerOfferCheckoutRestriction(
+  selected: QuantityCapGroup[],
+  eventLimit?: number | null,
+): SeatedPerOfferCheckoutRestriction | null {
+  const seated = selected.filter((g) => g.GA !== true);
+  const keys = [...new Set(seated.map(selectionOfferKey))];
+  for (const key of keys) {
+    const sample = seated.find((g) => selectionOfferKey(g) === key);
+    if (!sample) continue;
+    const count = countSeatedTicketsOnOffer(seated, key);
+    const group = sample as QuantityCapGroup & RawTicketGroup;
+    if (!seatedOfferQuantityAllowed(count, group, eventLimit)) {
+      const limits = seatedOfferOrderLimits(group, eventLimit);
+      return {
+        offerName: offerDisplayName(group) ?? "This offer",
+        restrictionLabel: quantityRestrictionLabel(limits),
+      };
+    }
+  }
+  return null;
 }

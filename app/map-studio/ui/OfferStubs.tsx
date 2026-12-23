@@ -8,7 +8,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogIcon, Dia
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/atoms/form";
 import { FieldError } from "@/components/ui/field-error";
+import { FIELD_COPY } from "@/lib/fieldValidation";
 import { offerTitle, type OfferInfo } from "./SeasonSeatmap";
+
+type CodeIssue = null | "required" | "rejected";
+const ACCESS_CODE_REJECTED =
+  "That code didn't open anything. Check it and try again.";
+const ACCESS_CODE_REQUIRED = FIELD_COPY.accessCodeRequired;
 
 /* What the seats are sold as, as one quiet row of chips along the top of the map (it costs the drawer no room): each open offer with its colour dot. The picked one is
    filled with the team colour. A "Have a code?" chip leads the row and opens a small prompt with one field; the offers behind a code are listed too, with a lock
@@ -87,7 +93,7 @@ export function OfferStubs({ offers, selected, onToggle, onAskCode }: { offers: 
 
 /* the code prompt (library parts: Dialog with its icon tile, Label over the large Input, FieldError, Button). The lock tile says where you are: a closed lock while you
    type, red when a code is wrong, and the lock opening in green when it works, with the offer it opened named. The prompt then closes on its own in a beat, or right
-   away when the buyer taps Unlocked or the close control. A wrong code shakes the form. The button is never greyed out: an empty field just gets the focus. */
+   away when the buyer taps Unlocked or the close control. A wrong code shakes the form. The button is never greyed out: an empty submit shows required copy. */
 /* the seat page lends the team colour to the library's success tokens (for its deal badges); in this prompt "it worked" must read as good news, and a red team's
    colour would read as an error, so the library's own green comes back here */
 const LIBRARY_GREEN = {
@@ -99,7 +105,7 @@ export function UnlockCodeDialog({ open, onOpenChange, portal, onUnlock, onOpene
   const still = useReducedMotion() ?? false;
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [wrong, setWrong] = useState(0);
+  const [issue, setIssue] = useState<CodeIssue>(null);
   const [opened, setOpened] = useState<string[] | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const focusCode = () => window.setTimeout(() => input.current?.focus({ preventScroll: true }), 0);
@@ -112,7 +118,7 @@ export function UnlockCodeDialog({ open, onOpenChange, portal, onUnlock, onOpene
   const closeTimer = useRef<number | null>(null);
   const clearCloseTimer = () => { if (closeTimer.current != null) { window.clearTimeout(closeTimer.current); closeTimer.current = null; } };
   useEffect(() => () => clearCloseTimer(), []);
-  const reset = () => { clearCloseTimer(); pendingOpened.current = null; setCode(""); setWrong(0); setOpened(null); setBusy(false); };
+  const reset = () => { clearCloseTimer(); pendingOpened.current = null; setCode(""); setIssue(null); setOpened(null); setBusy(false); };
   const finishUnlock = () => {
     const names = pendingOpened.current;
     if (!names) return;
@@ -125,21 +131,25 @@ export function UnlockCodeDialog({ open, onOpenChange, portal, onUnlock, onOpene
   const submit = async () => {
     if (busy) return;
     if (opened && pendingOpened.current) { closePrompt(); return; }
-    if (!code.trim()) { input.current?.focus(); return; }
+    if (!code.trim()) {
+      setIssue("required");
+      input.current?.focus();
+      return;
+    }
     setBusy(true);
     const names = await onUnlock(code.trim()).catch(() => [] as string[]);
     setBusy(false);
     if (names.length) {
-      buzz(14); setWrong(0); setOpened(names); pendingOpened.current = names;
+      buzz(14); setIssue(null); setOpened(names); pendingOpened.current = names;
       clearCloseTimer();
       closeTimer.current = window.setTimeout(closePrompt, still ? 0 : 280);
     } else {
-      buzz(30); setWrong((n) => n + 1); input.current?.select();
+      buzz(30); setIssue("rejected"); input.current?.select();
       if (!still) void shake.start({ x: [0, -8, 8, -5, 5, 0], transition: { duration: 0.32 } });
     }
   };
-  const tone = opened ? "success" : wrong ? "danger" : "default";
-  const state = opened ? "open" : wrong ? "wrong" : "shut";
+  const tone = opened ? "success" : issue === "rejected" ? "danger" : "default";
+  const state = opened ? "open" : issue === "rejected" ? "wrong" : "shut";
   const pop = still ? { duration: 0 } : { type: "spring" as const, stiffness: 520, damping: 26 };
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) { if (pendingOpened.current) finishUnlock(); else reset(); } }}>
@@ -160,11 +170,13 @@ export function UnlockCodeDialog({ open, onOpenChange, portal, onUnlock, onOpene
         <motion.form animate={shake} className="mt-6 grid gap-1.5" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <Label htmlFor="offer-code">Code</Label>
           <Input ref={input} id="offer-code" size="lg" fullWidth value={code} disabled={!!opened}
-            onChange={(e) => { setCode(e.target.value.toUpperCase()); if (wrong) setWrong(0); }}
-            isInvalid={wrong > 0} isLoading={busy} isValid={!!opened} clearable={!busy && !opened} onClear={() => { setWrong(0); input.current?.focus(); }}
+            onChange={(e) => { setCode(e.target.value.toUpperCase()); if (issue) setIssue(null); }}
+            isInvalid={issue !== null} isLoading={busy} isValid={!!opened} clearable={!busy && !opened} onClear={() => { setIssue(null); input.current?.focus(); }}
             aria-describedby="offer-code-error" placeholder="Enter code" autoCapitalize="characters" autoComplete="one-time-code" autoCorrect="off" spellCheck={false} enterKeyHint="go"
             className="font-medium tracking-[0.06em] placeholder:tracking-normal" />
-          <FieldError id="offer-code-error" isVisible={wrong > 0}>That code didn&apos;t open anything. Check it and try again.</FieldError>
+          <FieldError id="offer-code-error" isVisible={issue !== null}>
+            {issue === "required" ? ACCESS_CODE_REQUIRED : ACCESS_CODE_REJECTED}
+          </FieldError>
           <Button type="submit" size="lg" className="mt-3 w-full" disabled={busy}>{/* Unlocked: tap or X closes right away; a short timer does it too */}
             {busy ? "Checking…" : opened ? <><LockSimpleOpen weight="bold" aria-hidden />Unlocked</> : "Unlock"}
           </Button>

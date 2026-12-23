@@ -5,14 +5,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { recordDemoOrder } from "@/lib/walletDemo";
-import { checkoutHoldError } from "@/lib/mapSelection";
+import { checkoutHoldError, invalidOfferQuantityError } from "@/lib/mapSelection";
 import { cacheBrandingFromEventInfo } from "@/lib/cacheBrandingFromEventInfo";
 import { useAuth } from "@/lib/auth";
 import { liveCheckoutEnabled, placeSeatedEventCart } from "@/lib/eventCart";
 import { rememberCheckoutEventRoute } from "@/lib/orgBrandingCache";
+import { ticketsPageExitPath } from "@/lib/ticketsPageExit";
 import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
-import { warmLiveCheckout } from "@/lib/warmLiveCheckout";
+import {
+  routeAfterPlacingCart,
+  selectionIsComplimentaryWebsiteCart,
+} from "@/lib/complimentaryCheckout";
 import useSeatmapStore from "@/stores/seatmapStore";
+import {
+  DEFAULT_GA_TICKET_LIMIT,
+  DEFAULT_SEATED_TICKET_LIMIT,
+  seatedPerOfferCheckoutRestriction,
+} from "@/lib/ticketQuantityLimits";
+import { checkoutDialogAccentStyle } from "@/lib/checkoutBranding";
+import { onColor } from "@/app/[slug]/teams";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import dynamic from "next/dynamic";
 import { MapVenue, apiPlanKey } from "./SectionLocator";
 import { money } from "@/lib/money";
@@ -48,10 +68,27 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   const checkoutBusyRef = useRef(false);
   const router = useRouter();
   const { ready: authReady, isAuthenticated } = useAuth();
+  const seatedError = useSeatmapStore((s) => s.seatedError);
   const setSeatedError = useSeatmapStore((s) => s.setSeatedError);
-  /* back goes to the page the buyer came from (browse, a team's events), else the team page; stable, because the scene re-sets up its page lock whenever this changes */
-  const leave = useCallback(() => { if (document.referrer.startsWith(window.location.origin) && window.history.length > 1) router.back(); else router.push(`/${team.slug}/`); }, [router, team.slug]);
-  const max = Math.max(1, info.limit);
+  const seatmapDialogAccent = useMemo(() => {
+    const primary = /^#[0-9a-f]{6}$/i.test(info.org.color)
+      ? info.org.color
+      : team.color;
+    return checkoutDialogAccentStyle(primary, team.onColor ?? onColor(primary));
+  }, [info.org.color, team.color, team.onColor]);
+  const leave = useCallback(() => {
+    router.push(
+      ticketsPageExitPath({
+        teamSlug: team.slug ?? info.org.slug,
+        venueSlug: info.venue.slug,
+      }),
+    );
+  }, [info.org.slug, info.venue.slug, router, team.slug]);
+  const max = Math.max(
+    1,
+    info.limit ??
+      (info.gaOnly ? DEFAULT_GA_TICKET_LIMIT : DEFAULT_SEATED_TICKET_LIMIT),
+  );
 
   const seats = useSeatmapStore((s) => s.selectedFromMap);
   const total = useSeatmapStore((s) => s.totalPrice);
@@ -105,6 +142,19 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
 
   const continueToCheckout = useCallback(async () => {
     if (!seats.length) return;
+    const offerRestriction = seatedPerOfferCheckoutRestriction(
+      seats,
+      info.limit ?? max,
+    );
+    if (offerRestriction) {
+      setSeatedError(
+        invalidOfferQuantityError(
+          offerRestriction.restrictionLabel,
+          offerRestriction.offerName,
+        ),
+      );
+      return;
+    }
     if (liveCheckoutEnabled()) {
       if (checkoutBusyRef.current || checkingOut) return;
       checkoutBusyRef.current = true;
@@ -112,21 +162,24 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
       try {
         const { cartId } = await placeSeatedEventCart(checkoutEvent, seats);
         rememberCheckoutEventRoute(info.slug, info.code);
-        if (authReady && isAuthenticated) {
-          await warmLiveCheckout(cartId);
-        }
-        router.push(`/checkout/?cartId=${encodeURIComponent(String(cartId))}`);
+        await routeAfterPlacingCart({
+          cartId,
+          isAuthenticated: Boolean(authReady && isAuthenticated),
+          router,
+          complimentary: selectionIsComplimentaryWebsiteCart(seats),
+        });
       } catch (err) {
         if (axios.isCancel(err)) return;
         const hold = checkoutHoldError(err);
         setSeatedError(hold);
+      } finally {
         checkoutBusyRef.current = false;
         setCheckingOut(false);
       }
       return;
     }
     setScreen("checkout");
-  }, [authReady, checkingOut, checkoutEvent, info.code, info.slug, isAuthenticated, router, seats, setSeatedError]);
+  }, [authReady, checkingOut, checkoutEvent, info.code, info.limit, info.slug, isAuthenticated, max, router, seats, setSeatedError]);
 
   const checkoutOnPay = useCallback(() => {
     void continueToCheckout();
@@ -147,25 +200,38 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   }
 
   return (
-    <div className="ev">
-      <AnimatePresence initial={false}>
-        {screen === "seats" && (
-          <SeasonScene key="scene" team={team} games={[]} n={1} phase={phase} levels={levels} maxSeats={max} origin={ORIGIN} venueName={info.venue.name} venueSlug={info.venue.slug}
-            ticketScheduled={ticketScheduled} ticketScheduledAt={ticketScheduledAt} ticketSoldOut={ticketSoldOut}
-            onBack={leave} onPay={checkoutOnPay}
-            payLabel={liveCheckoutEnabled() ? "Checkout" : "Continue"}
-            payPending={checkingOut}
-            refreshInventory={svg.refreshInventory}
-            eventRecord={svg.eventRecord}
-            {...(player.on ? { mapSlot: player.mapSlot, findSeats: player.findSeats, onParty: player.onParty, onRange: player.onRange } : {})} playerVenue={playerVenue} playerApi={playerApi} onPlayerFailed={() => setPlayerFailed(true)}
-            eventMode={{
-              title: worstTitle ?? info.name, backLabel: "Back", detailsTitle: info.name, detailsText: `${info.day}, ${info.date} · ${info.time}`,
-              /* 2026-11-28 a calm grouped list (GameDetails.tsx): the game, when, the venue, good to know. The game page's photo stage and ticket-shaped facts were too much here. */
-              details: <GameDetails info={info} />,
-            }} />
-        )}
-      </AnimatePresence>
-    </div>
+    <>
+      <div className="ev">
+        <AnimatePresence initial={false}>
+          {screen === "seats" && (
+            <SeasonScene key="scene" team={team} games={[]} n={1} phase={phase} levels={levels} maxSeats={max} origin={ORIGIN} venueName={info.venue.name} venueSlug={info.venue.slug}
+              ticketScheduled={ticketScheduled} ticketScheduledAt={ticketScheduledAt} ticketSoldOut={ticketSoldOut}
+              onBack={leave} onPay={checkoutOnPay}
+              payLabel={liveCheckoutEnabled() ? "Checkout" : "Continue"}
+              payPending={checkingOut}
+              refreshInventory={svg.refreshInventory}
+              eventRecord={svg.eventRecord}
+              {...(player.on ? { mapSlot: player.mapSlot, findSeats: player.findSeats, onParty: player.onParty, onRange: player.onRange } : {})} playerVenue={playerVenue} playerApi={playerApi} onPlayerFailed={() => setPlayerFailed(true)}
+              eventMode={{
+                title: worstTitle ?? info.name, backLabel: "Back", detailsTitle: info.name, detailsText: `${info.day}, ${info.date} · ${info.time}`,
+                /* 2026-11-28 a calm grouped list (GameDetails.tsx): the game, when, the venue, good to know. The game page's photo stage and ticket-shaped facts were too much here. */
+                details: <GameDetails info={info} />,
+              }} />
+          )}
+        </AnimatePresence>
+      </div>
+      <AlertDialog open={!!seatedError} onOpenChange={(o) => { if (!o) setSeatedError(null); }}>
+        <AlertDialogContent size="sm" style={seatmapDialogAccent}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{seatedError?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{seatedError?.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setSeatedError(null)}>{seatedError?.buttonText || "Close"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 

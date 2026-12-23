@@ -2,32 +2,38 @@
 
 import { useState } from "react";
 import { Button as LibButton } from "@/components/ui/button";
-import RedemptionCodeField, {
-  redemptionFieldErrorMessage,
-} from "@/components/molecules/RedemptionCodeField";
+import { Input } from "@/components/ui/input";
 import {
+  FIELD_COPY,
   formString,
   normalizeRedemptionCode,
   redemptionCodeBlurFieldError,
   redemptionCodeSubmitError,
-  type FieldVariant,
+  fieldShowsError,
   type RedemptionCodeFieldError,
 } from "@/lib/fieldValidation";
 
 /** Rejection copy to show, or null once the code is applied. */
 export type PromoRedeemResult = { rejectedMessage: string } | null;
 
+function promoFieldErrorMessage(
+  error: RedemptionCodeFieldError,
+  rejectedMessage: string,
+) {
+  if (error === "required") return FIELD_COPY.promoCodeRequired;
+  if (error === "rejected") return rejectedMessage;
+  if (error === "network") return FIELD_COPY.network;
+  return null;
+}
+
 /**
- * Keeps the typed code and its error local. Checkout re-renders the Stripe
- * Payment Element and the whole order summary, so holding these on the page
- * made each keystroke rebuild all of it.
+ * Checkout promo row: field + Apply + alert under the row. State stays here so
+ * keystrokes do not re-render the Stripe Payment Element on the checkout page.
  */
 export default function PromoCodeForm({
   onRedeem,
-  variant = "dark",
 }: {
   onRedeem: (code: string) => Promise<PromoRedeemResult>;
-  variant?: FieldVariant;
 }) {
   const [code, setCode] = useState("");
   const [fieldError, setFieldError] = useState<RedemptionCodeFieldError>(null);
@@ -45,21 +51,23 @@ export default function PromoCodeForm({
     setSubmitting(true);
     setFieldError(null);
     setRejectedMessage("");
-    const result = await onRedeem(typed);
-    setSubmitting(false);
-    if (result) {
+    try {
+      const result = await onRedeem(typed);
+      if (result) {
+        setFieldError("rejected");
+        setRejectedMessage(result.rejectedMessage);
+      }
+    } catch {
       setFieldError("rejected");
-      setRejectedMessage(result.rejectedMessage);
+      setRejectedMessage(FIELD_COPY.network);
+    } finally {
+      setSubmitting(false);
     }
   };
 
+  const invalid = fieldShowsError(Boolean(fieldError), null);
   const visibleError = fieldError
-    ? redemptionFieldErrorMessage(
-        fieldError,
-        "Promo code",
-        rejectedMessage,
-        null,
-      )
+    ? promoFieldErrorMessage(fieldError, rejectedMessage)
     : null;
 
   return (
@@ -72,30 +80,31 @@ export default function PromoCodeForm({
       }}
     >
       <div className="flex items-end gap-2">
-        <RedemptionCodeField
+        <Input
           id="promo"
           name="promo"
-          label="Promo code"
-          hideLabel
-          suppressError
-          variant={variant}
-          value={code}
-          placeholder="Enter code"
+          type="text"
+          variant="primary"
+          size="lg"
+          fullWidth
+          isInvalid={invalid}
+          autoComplete="off"
+          autoCapitalize="characters"
+          autoCorrect="off"
           enterKeyHint="done"
-          error={fieldError}
-          rejectedMessage={rejectedMessage}
+          value={code}
+          disabled={submitting}
+          placeholder="Enter code"
           className="min-w-0 flex-1"
-          inputStyle="checkout"
-          onChange={(value) => {
-            setCode(value);
+          onChange={(e) => {
+            setCode(e.target.value);
             setFieldError(null);
             setRejectedMessage("");
           }}
-          onBlur={(value) =>
-            setFieldError((current) =>
-              redemptionCodeBlurFieldError(current, value),
-            )
-          }
+          onBlur={(e) => {
+            const value = e.target.value;
+            setFieldError((current) => redemptionCodeBlurFieldError(current, value));
+          }}
         />
         <LibButton
           type="submit"

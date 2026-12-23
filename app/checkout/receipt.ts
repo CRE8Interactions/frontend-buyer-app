@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { eventVenueTimezone, intlTimeZone, type TimezoneLike } from "@/lib/helpers";
 
 /* A receipt is everything about a payment in one place: who sold it, what was bought, what the total is made of, how it was paid and the reference to quote. It is built from the
    order the confirmation already has (no extra request), shown on the page (ReceiptSheet), and drawn to a PDF in the browser, so downloading it needs nothing from a server.
@@ -30,6 +31,79 @@ export type ReceiptData = {
 };
 
 export const SAMPLE_NOTE = "Sample receipt. No order was placed and no payment was made.";
+
+function parseReceiptInstant(value: unknown): Date | null {
+  if (value == null || value === "") return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof value === "string") {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+/** First usable paid/created timestamp on order payloads from the tickets API. */
+export function orderPaidInstant(order: Record<string, unknown>): Date | null {
+  const attrs =
+    order.attributes && typeof order.attributes === "object"
+      ? (order.attributes as Record<string, unknown>)
+      : null;
+  for (const source of [order, attrs].filter(Boolean) as Record<string, unknown>[]) {
+    for (const key of [
+      "createdAt",
+      "updatedAt",
+      "paidAt",
+      "purchaseDate",
+      "completedAt",
+      "created_at",
+      "updated_at",
+    ] as const) {
+      const d = parseReceiptInstant(source[key]);
+      if (d) return d;
+    }
+  }
+  return null;
+}
+
+/** Unwrap `{ order }` / `{ data }` shapes from get-order-by-payment-intent-id. */
+export function normalizeOrderByPaymentIntentPayload(
+  data: unknown,
+): Record<string, unknown> {
+  if (!data || typeof data !== "object") return {};
+  const row = data as Record<string, unknown>;
+  if (row.order && typeof row.order === "object") {
+    return row.order as Record<string, unknown>;
+  }
+  if (row.data && typeof row.data === "object") {
+    const inner = row.data as Record<string, unknown>;
+    if (inner.order && typeof inner.order === "object") {
+      return inner.order as Record<string, unknown>;
+    }
+    return inner;
+  }
+  return row;
+}
+
+/** Receipt meta date line — medium date in venue timezone when valid (no time of day). */
+export function formatReceiptPaidAt(
+  order: Record<string, unknown>,
+  options?: { timeZone?: TimezoneLike; event?: unknown; fallback?: Date },
+): string | undefined {
+  const instant = orderPaidInstant(order) ?? options?.fallback ?? null;
+  if (!instant) return undefined;
+  const tz =
+    intlTimeZone(options?.timeZone) ??
+    intlTimeZone(eventVenueTimezone(options?.event)) ??
+    intlTimeZone(eventVenueTimezone(order.event));
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "medium",
+    ...(tz ? { timeZone: tz } : {}),
+  }).format(instant);
+}
 
 /** the receipt as a plain-text block, for copying into an email or a ticket */
 export const receiptText = (r: ReceiptData) =>

@@ -12,6 +12,15 @@ export const GUEST_CONTACT_COPY = {
     "We could not start your checkout. Please check your details and try again.",
 } as const;
 
+/** GuestStep field copy — checkout contact step (not shared FIELD_COPY). */
+export const GUEST_STEP_COPY = {
+  emailRequired: "We need an email to send your tickets to.",
+  emailInvalid: "That email doesn't look right.",
+  firstNameRequired: "Add a first name.",
+  lastNameRequired: "Add a last name.",
+  namePattern: "Letters only — no digits.",
+} as const;
+
 export function guestContactStartFailed(error: unknown) {
   const status = (error as { response?: { status?: number } } | undefined)
     ?.response?.status;
@@ -55,6 +64,16 @@ export function isGuestEligibleCart(cart: GuestCheckoutCart | null) {
   if (isComplimentaryWebsiteCart(cart)) return false;
   if (cart.package || cart.flex_pack || cart.access_pass_template) return false;
   return Array.isArray(cart.tickets) && cart.tickets.length > 0;
+}
+
+/** Same guest contact on re-submit after Edit — skip intent and SendGrid when unchanged. */
+export function guestBuyersEqual(a: GuestBuyer, b: GuestBuyer): boolean {
+  return (
+    normalizeEmail(a.email) === normalizeEmail(b.email) &&
+    a.firstName.trim() === b.firstName.trim() &&
+    a.lastName.trim() === b.lastName.trim() &&
+    Boolean(a.marketingEmailOptIn) === Boolean(b.marketingEmailOptIn)
+  );
 }
 
 export function parseGuestBuyer(input: {
@@ -132,6 +151,20 @@ export function getGuestCheckoutBuyer(): GuestBuyer {
 
 export function getGuestCheckoutEmail(): string {
   return getGuestCheckoutBuyer().email;
+}
+
+/** Signed-out shoppers who just paid as guests may open checkout success without login. */
+export function guestCheckoutSuccessAllowed(): boolean {
+  return Boolean(getGuestCheckoutBuyer().email);
+}
+
+/** Wallet / my-events links: signed-in shoppers go straight there; others sign in on click. */
+export function checkoutWalletHref(
+  isAuthenticated: boolean,
+  walletPath: string,
+): string {
+  if (isAuthenticated) return walletPath;
+  return `/login/?from=${encodeURIComponent(walletPath)}`;
 }
 
 export function clearGuestCheckout() {

@@ -1,4 +1,5 @@
 import type { GaTier } from "@/app/map-studio/ui/GaStudio";
+import { ticketGroupUnitPrice } from "@/lib/ticketGroupUnitPrice";
 import type { TicketGroup } from "@/stores/filtersStore";
 
 export type CatalogOffer = {
@@ -81,9 +82,7 @@ export function isFanInventorySoldOut(data: unknown): boolean {
 }
 
 function unitPrice(g: TicketGroup) {
-  const raw = Number(g.price);
-  if (g.offer?.freeOffer) return 0;
-  return Number.isFinite(raw) && raw > 0 ? raw : 0;
+  return ticketGroupUnitPrice(g);
 }
 
 /**

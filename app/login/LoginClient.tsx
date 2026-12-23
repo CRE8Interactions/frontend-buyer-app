@@ -16,18 +16,29 @@ import TicketWall from "./TicketWall";
 import { completeDomains, suggestEmail } from "./emailTypo";
 import ThemeSwitch from "./ThemeSwitch";
 import { ArrowLeft, ArrowRight } from "@/components/atoms/icons";
-import {
-  verifyUser,
-  verifyCode,
-  createNewUser,
-  validateEmail,
-} from "@/lib/api";
+import { verifyUser, verifyCode, createNewUser } from "@/lib/api";
+import { validateSubmittedEmail } from "@/lib/submitEmailValidation";
 import { setSession, getLastKnown, isLoggedIn, type AuthSession } from "@/lib/auth";
+import { DOB_INVALID_MESSAGE } from "@/lib/fieldValidation";
 import { namePatternMatch } from "@/lib/helpers";
 import { DEMO_TEAMS, copyFor, teamVars } from "@/lib/teamProfile";
 import { TEAMS } from "@/app/[slug]/teams";
 import TeamWall from "./TeamWall";
-import { COPY, blurDob, blurEmail, blurName, blurPhone, checkDob, checkEmail, checkName, checkPhone, noVerdict, normalizeEmail, statusOf, withRetry } from "./validation";
+import {
+  COPY,
+  blurDob,
+  blurEmail,
+  blurName,
+  blurPhone,
+  checkDob,
+  checkEmail,
+  checkName,
+  checkPhone,
+  loginEmailSubmitFailure,
+  noVerdict,
+  normalizeEmail,
+  statusOf,
+} from "./validation";
 
 const CODE_LENGTH = 6;
 
@@ -73,6 +84,8 @@ export default function LoginClient() {
   const [lastName, setLastName] = useState("");
   const [dob, setDob] = useState("");
   const [keptEmail, setKeptEmail] = useState("");
+  /** Normalized email that already passed validate + POST /verifies; back then resubmit skips both. */
+  const [lastCodeSentEmail, setLastCodeSentEmail] = useState("");
   // errors: `errs` are the local checks (re-run on blur), `apiErrs` are server answers that stay until that field is edited
   const [errs, setErrs] = useState<Record<string, string | null>>({});
   const [apiErrs, setApiErrs] = useState<Record<string, string | null>>({});
@@ -90,8 +103,9 @@ export default function LoginClient() {
   const setApiErr = (k: string, msg: string | null) => setApiErrs((e) => ({ ...e, [k]: msg }));
   /** the message a field shows: a server answer wins until the field is edited */
   const errOf = (k: string) => apiErrs[k] ?? errs[k] ?? null;
-  /** red outline only while the field does not have the cursor (focused, it takes the brand colour) */
-  const outlined = (k: string) => Boolean(errOf(k)) && focused !== k;
+  /** Red outline when invalid; focus keeps the brand ring except for sticky API errors on that field. */
+  const outlined = (k: string) =>
+    Boolean(errOf(k)) && (focused !== k || Boolean(apiErrs[k]));
   const edited = (k: string) => { setErr(k, null); setApiErr(k, null); setFormErr(null); setResent(false); };
   
 
@@ -101,12 +115,15 @@ export default function LoginClient() {
   const sendCode = async (to?: { email?: string; phone?: string }) => {
     setIsSaving(true);
     try {
+      const targetEmail =
+        choice === "email" ? normalizeEmail(to?.email ?? email) : "";
       await verifyUser({
         data: {
           phoneNumber: choice === "email" ? "" : to?.phone ?? phoneNumber ?? "",
-          email: choice === "email" ? to?.email ?? email : "",
+          email: choice === "email" ? targetEmail : "",
         },
       });
+      if (choice === "email" && targetEmail) setLastCodeSentEmail(targetEmail);
       setStep(1);
       return true;
     } catch (err) {
@@ -148,24 +165,24 @@ export default function LoginClient() {
     setErr("email", err);
     if (err) return;
     if (v !== keptEmail && suggestEmail(v)) { setSettled(true); return; } // the suggestion row shows: use it or keep the address first
-    // Backend decision: with an auth token present the email check is skipped (the route answers 500 to a request that carries a token).
-    // Otherwise confirm the address first (POST /registration/validate-email): 200 Valid goes on; 200 Invalid, Risky with a suggestion, and 402 are "invalid";
-    // 400, 500 or any other failure is "technical difficulties" and stays until the field is edited (docs/login-validations.mmd)
+    if (choice === "email" && v && v === lastCodeSentEmail) {
+      setStep(1);
+      return;
+    }
+    // With an auth token present the email check is skipped (the route answers 500 to a request that carries a token).
     setIsSaving(true);
     if (!isLoggedIn()) {
-      try {
-        const data = (await withRetry(() => validateEmail({ email: v }))).data as { verdict?: string; suggestion?: string };
-        if (data?.verdict === "Invalid" || (data?.verdict === "Risky" && data?.suggestion)) {
-          setErr("email", COPY.emailInvalid);
-          setIsSaving(false);
-          return;
-        }
-      } catch (err) {
-        console.warn("[login] address check failed", { endpoint: "POST /registration/validate-email", status: statusOf(err) ?? "no response", err });
-        if (statusOf(err) === 402) setErr("email", COPY.emailInvalid); else setApiErr("email", COPY.technical);
+      const emailResult = await validateSubmittedEmail(v);
+      if (!emailResult.ok) {
+        const { stickyApi, message } = loginEmailSubmitFailure(emailResult.error);
+        if (stickyApi) setApiErr("email", message);
+        else setErr("email", message);
         setIsSaving(false);
         return;
       }
+      setEmail(emailResult.email);
+      await sendCode({ email: emailResult.email });
+      return;
     }
     await sendCode({ email: v });
   };
@@ -229,7 +246,7 @@ export default function LoginClient() {
         setTimeout(() => redirectAfterAuth(fromParam), 1400); // long enough to read "You're in"
         return;
       }
-      if (res.status === 226) setErr("phone", COPY.phoneExists);
+      if (res.status === 226) setApiErr("phone", COPY.phoneExists);
     } catch (err) {
       setFormErr(COPY.technical); // POST /verifies/newUser: anything but 200 or 226 is "technical difficulties"
     } finally {
@@ -307,7 +324,13 @@ export default function LoginClient() {
                     aria-invalid={outlined("email") || undefined}
                     onFocus={() => setFocused("email")}
                     onKeyDown={(e) => { if (ghost && (e.key === "Tab" || e.key === "ArrowRight" || e.key === "End") && !e.shiftKey && (e.currentTarget.selectionStart ?? e.currentTarget.value.length) === e.currentTarget.value.length) { e.preventDefault(); acceptGhost(); } }}
-                    onChange={(e) => { setEmail(e.target.value); edited("email"); }}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      edited("email");
+                      if (normalizeEmail(e.target.value) !== lastCodeSentEmail) {
+                        setLastCodeSentEmail("");
+                      }
+                    }}
                     onBlur={(e) => { setFocused(null); setErr("email", blurEmail(e.target.value)); }} />
                     {ghost && (
                       <span aria-hidden className={`lg-ghost px-4 text-lg`}>
@@ -336,8 +359,8 @@ export default function LoginClient() {
                     </div>
                   )}
                   {errOf("email") && <p className="lg-err" role="alert">{errOf("email")}</p>}
-                  <Button type="submit" size={sz} disabled={isSaving} className="mt-4 w-full disabled:cursor-not-allowed disabled:opacity-40">
-                    {isSaving ? "Sending…" : "Send my code"} <ArrowRight />
+                  <Button type="submit" size={sz} pending={isSaving} className="mt-4 w-full">
+                    {isSaving ? "Sending…" : "Send my code"} {!isSaving ? <ArrowRight /> : null}
                   </Button>
                 </form>
               )}
@@ -395,9 +418,15 @@ export default function LoginClient() {
                     <div>
                       <Label htmlFor="reg-phone">Mobile number</Label>
                       <div className="mt-2" onFocusCapture={() => setFocused("phone")}
-                        onBlurCapture={() => { setFocused(null); setErr("phone", blurPhone(phoneNumber)); }}>
+                        onBlurCapture={() => {
+                          setFocused(null);
+                          const formatErr = blurPhone(phoneNumber);
+                          setErr("phone", formatErr);
+                          if (!formatErr) setApiErr("phone", null);
+                        }}>
                         <PhoneInput id="reg-phone" size={sz} defaultCountry="US" value={phoneNumber}
                           isInvalid={outlined("phone") || undefined}
+                          aria-invalid={outlined("phone") || undefined}
                           onValueChange={(value) => { setPhoneNumber(value); edited("phone"); }} />
                       </div>
                       {errOf("phone") && <p className="lg-err" role="alert">{errOf("phone")}</p>}
@@ -406,16 +435,19 @@ export default function LoginClient() {
                       <Label htmlFor="dob">Date of birth</Label>
                       <div className="mt-2"><DateField size={sz} id="dob" name="dob" autoComplete="bday" max={new Date()} presets={false} numeric captionLayout="dropdown" defaultMonth={new Date(2000, 0)}
                         value={parseDob(dob)} placeholder="MM/DD/YYYY"
+                        showFieldError={false}
+                        invalidFormatMessage={DOB_INVALID_MESSAGE}
                         isInvalid={outlined("dob") || undefined}
                         onFocus={() => setFocused("dob")}
-                        onBlur={() => setFocused(null)}
+                        onTextChange={(v) => { setDob(v); edited("dob"); }}
+                        onBlurText={(v) => { setFocused(null); setDob(v); setErr("dob", blurDob(v)); }}
                         onValueChange={(d) => { const v = d ? toDob(d) : ""; setDob(v); edited("dob"); setErr("dob", blurDob(v)); }} /></div>
                       {errOf("dob") && <p className="lg-err" role="alert">{errOf("dob")}</p>}
                     </div>
                   </div>
                   {formErr && <p className="lg-err" role="alert">{formErr}</p>}
-                  <Button type="submit" size={sz} className="mt-5 w-full disabled:cursor-not-allowed disabled:opacity-40" disabled={isSaving}>
-                    {isSaving ? "Signing up…" : "Continue"} <ArrowRight />
+                  <Button type="submit" size={sz} pending={isSaving} className="mt-5 w-full">
+                    {isSaving ? "Signing up…" : "Continue"} {!isSaving ? <ArrowRight /> : null}
                   </Button>
                   <div className="lg-center"><Button type="button" variant="ghost" size="md" onClick={back}><ArrowLeft /> Back</Button></div>
                 </form>

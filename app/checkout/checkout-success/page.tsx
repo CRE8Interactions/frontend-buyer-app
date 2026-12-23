@@ -1,8 +1,8 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { setLastKnown, useAuth } from "@/lib/auth";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAuth } from "@/lib/auth";
 import Button from "@/components/atoms/Button";
 import { Loader } from "@/components/ui/loader";
 import { Receipt } from "@phosphor-icons/react";
@@ -12,16 +12,45 @@ import { DoneView, useSiteDark } from "../../[slug]/Checkout";
 import { onColor } from "../../[slug]/teams";
 import ThemeFrame from "../../[slug]/ThemeFrame";
 import { brandColor } from "../CheckoutLayout";
+import { checkoutAccentColor } from "@/lib/checkoutBranding";
+import { type LedgerCart } from "@/lib/checkoutLedger";
+import {
+  buildCheckoutSuccessSummaryRows,
+} from "@/lib/checkoutSuccessSummary";
+import { hydrateOrderWithCheckoutPaymentHandoff } from "@/lib/checkoutPaymentMethod";
+import { resolveCheckoutBranding } from "@/lib/fetchCheckoutBranding";
+import {
+  cachedBrandingForCheckout,
+  type BrandingOrgInput,
+  type CachedBranding,
+} from "@/lib/orgBrandingCache";
 import ReceiptSheet from "../ReceiptSheet";
 import { seatLinesOf } from "../seatLines";
-import type { ReceiptData } from "../receipt";
 import {
-  downloadApplePass,
-  downloadGooglePass,
-  getOrderByPaymentIntentId,
-} from "@/lib/api";
+  formatReceiptPaidAt,
+  normalizeOrderByPaymentIntentPayload,
+  type ReceiptData,
+} from "../receipt";
+import { getOrderByPaymentIntentId } from "@/lib/api";
+import CheckoutSuccessPhoneWallet, {
+  useCheckoutSuccessWalletCta,
+} from "@/components/organisms/CheckoutSuccessPhoneWallet";
+import { sheetGlassFooterReservePx } from "@/components/molecules/SheetGlassFooter";
+import type { EventLike } from "@/lib/wallet";
 import { formatCurrency, formatEventWhen, imageUrl, type ApiImage } from "@/lib/helpers";
 import { clearStoredCart, getStoredCart } from "@/lib/cart";
+import {
+  checkoutSuccessPath,
+  completeComplimentaryCheckout,
+} from "@/lib/complimentaryCheckout";
+import {
+  checkoutWalletHref,
+  clearGuestCheckout,
+  guestCheckoutSuccessAllowed,
+  isComplimentaryWebsiteCart,
+} from "@/lib/guestCheckout";
+import { getCart } from "@/lib/api";
+import { countCartItems, setStoredCart } from "@/lib/cart";
 import { hideIntercomLauncher } from "@/lib/intercom";
 import {
   trackCheckoutCompleted,
@@ -31,6 +60,7 @@ import {
 
 type OrderData = {
   id?: string | number;
+  orderId?: string;
   total?: number;
   serviceFee?: number;
   processingFee?: number;
@@ -39,6 +69,8 @@ type OrderData = {
   discountApplied?: number;
   last4?: string;
   createdAt?: string;
+  updatedAt?: string;
+  paidAt?: string;
   cardBrand?: string;
   brand?: string;
   paymentProcessor?: string;
@@ -68,15 +100,19 @@ type OrderData = {
 };
 
 function CheckoutSuccessPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const intentId = searchParams.get("intentId") || "";
+  const pendingCartId = searchParams.get("cartId") || "";
 
   const [loading, setLoading] = useState(true);
   const [order, setOrder] = useState<OrderData | null>(null);
+  const [displayOrder, setDisplayOrder] = useState<OrderData | null>(null);
   const [error, setError] = useState("");
-  const [passMsg, setPassMsg] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
+  const [sessionBranding, setSessionBranding] =
+    useState<CachedBranding | null>(null);
   const { ready: authReady, isAuthenticated } = useAuth();
   const dark = useSiteDark();
   useEffect(() => {
@@ -87,19 +123,12 @@ function CheckoutSuccessPage() {
     return () => mq.removeEventListener("change", read);
   }, []);
 
-  /* an order is the buyer's own: signed out, go to login and come back here */
-  useEffect(() => {
-    if (!authReady || isAuthenticated) return;
-    const from = window.location.pathname + window.location.search;
-    setLastKnown(from);
-    window.location.href = `/login/?from=${encodeURIComponent(from)}`;
-  }, [authReady, isAuthenticated]);
-
   useEffect(() => {
     hideIntercomLauncher();
   }, []);
 
   useEffect(() => {
+    if (!intentId && pendingCartId) return;
     if (!intentId) {
       setError("Missing payment reference.");
       setLoading(false);
@@ -110,9 +139,12 @@ function CheckoutSuccessPage() {
     getOrderByPaymentIntentId(intentId)
       .then((res) => {
         if (cancelled) return;
-        const orderData = res.data as OrderData;
+        const orderData = normalizeOrderByPaymentIntentPayload(
+          res.data,
+        ) as OrderData;
         setOrder(orderData);
         clearStoredCart();
+        if (guestCheckoutSuccessAllowed()) clearGuestCheckout();
 
         const organization = (orderData?.event?.organization ||
           (orderData?.package as { organization?: TrackingOrganization } | null)
@@ -137,7 +169,107 @@ function CheckoutSuccessPage() {
     return () => {
       cancelled = true;
     };
-  }, [intentId]);
+  }, [intentId, pendingCartId]);
+
+  useEffect(() => {
+    if (!order) {
+      setDisplayOrder(null);
+      return;
+    }
+    setDisplayOrder(
+      hydrateOrderWithCheckoutPaymentHandoff(
+        order as Record<string, unknown>,
+        intentId || undefined,
+      ) as OrderData,
+    );
+  }, [order, intentId]);
+
+  useEffect(() => {
+    if (intentId || !pendingCartId) return;
+    if (!authReady) return;
+    if (!isAuthenticated) {
+      const from = `${window.location.pathname}${window.location.search}`;
+      window.location.href = `/login/?from=${encodeURIComponent(from)}`;
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+
+    (async () => {
+      try {
+        const res = await getCart(pendingCartId);
+        const cart = res.data;
+        if (!cart?.id) {
+          if (!cancelled) setError("No cart found. Please select tickets again.");
+          return;
+        }
+        if (!isComplimentaryWebsiteCart(cart)) {
+          router.replace(
+            `/checkout/?cartId=${encodeURIComponent(String(pendingCartId))}`,
+          );
+          return;
+        }
+        const itemCount = countCartItems(cart);
+        if (itemCount > 0) setStoredCart(cart.id, itemCount);
+        const nextIntentId = await completeComplimentaryCheckout(
+          cart.id,
+          cart as LedgerCart,
+        );
+        if (cancelled) return;
+        router.replace(checkoutSuccessPath(nextIntentId));
+      } catch {
+        if (!cancelled) {
+          setError("We could not complete your order. Please try again.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, intentId, isAuthenticated, pendingCartId, router]);
+
+  useEffect(() => {
+    if (!order) {
+      setSessionBranding(null);
+      return;
+    }
+    const brandingCart = {
+      organizationUUID: order.event?.organization?.uuid,
+      event: order.event,
+    };
+    const packageOrg = (order.package as { organization?: BrandingOrgInput } | null)
+      ?.organization;
+    const flexOrg = (order.flex_pack as { organization?: BrandingOrgInput } | null)
+      ?.organization;
+    if (
+      checkoutAccentColor([
+        order.event?.organization,
+        order.access_pass_template?.organization,
+        packageOrg,
+        flexOrg,
+      ])
+    ) {
+      setSessionBranding(null);
+      return;
+    }
+    const hit = cachedBrandingForCheckout(brandingCart);
+    if (hit) {
+      setSessionBranding(hit);
+      return;
+    }
+    let cancelled = false;
+    void resolveCheckoutBranding(brandingCart).then((branding) => {
+      if (!cancelled) setSessionBranding(branding);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [order]);
 
   const event = order?.package
     ? ([...(order.package.events || [])].sort((a, b) =>
@@ -150,74 +282,34 @@ function CheckoutSuccessPage() {
       : order?.event;
 
   const isAccessPass = Boolean(order?.access_pass_template);
-  const accessPassHref = order?.access_pass?.uuid
+  const walletPath = order?.access_pass?.uuid
     ? `/my-events/access-passes/${order.access_pass.uuid}/`
-    : "/my-events/";
+    : "/wallet#tickets";
+  const walletHref = checkoutWalletHref(isAuthenticated, walletPath);
+  const walletLabel = isAccessPass ? "View access pass" : "Go to my wallet";
 
-  const processingFee =
-    Number(
-      order?.estimatedProcessingFee ??
-        order?.processingFee ??
-        (order?.priceObject as { estimatedProcessingFee?: number } | undefined)
-          ?.estimatedProcessingFee ??
-        0,
-    ) || 0;
-
-  const subtotal =
-    Number(order?.total || 0) -
-    processingFee -
-    Number(order?.serviceFee || 0) -
-    Number(order?.salesTax || 0) -
-    Number(order?.discountApplied || 0);
-
-  const isIphone =
-    typeof navigator !== "undefined" &&
-    /iPhone/i.test(navigator.userAgent || "");
-
-  const downloadApple = async () => {
-    if (!event || !order || isAccessPass) return;
-    setPassMsg("");
-    try {
-      const ticket = order.tickets?.[0];
-      const response = await downloadApplePass({ event, obj: ticket || order });
-      const blob = new Blob([response.data], {
-        type: String(
-          response.headers["content-type"] ||
-            "application/vnd.apple.pkpass",
-        ),
-      });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "event.pkpass";
-      a.click();
-      window.URL.revokeObjectURL(url);
-    } catch {
-      setPassMsg("Could not download Apple Wallet pass.");
-    }
-  };
-
-  const downloadGoogle = async () => {
-    if (!event || !order || isAccessPass) return;
-    setPassMsg("");
-    try {
-      const ticket = order.tickets?.[0];
-      const response = await downloadGooglePass({ event, obj: ticket || order });
-      const url =
-        response.data?.url ||
-        response.data?.saveUrl ||
-        response.data?.googlePassUrl;
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
-      else setPassMsg("Google Wallet link unavailable.");
-    } catch {
-      setPassMsg("Could not download Google Wallet pass.");
-    }
-  };
+  const showWalletCta = useCheckoutSuccessWalletCta(order, event as EventLike | undefined);
 
   const title = order?.access_pass_template?.name || order?.flex_pack?.name || order?.package?.name || event?.name || "Your tickets";
   const orgFull = (order?.event?.organization || order?.access_pass_template?.organization || (order?.package as { organization?: unknown } | null | undefined)?.organization || (order?.flex_pack as { organization?: unknown } | null | undefined)?.organization) as
     | { name?: string; slug?: string; image?: ApiImage; branding?: { primaryColor?: string; logo?: ApiImage }; tiname?: string; tincode?: string; display_tin?: boolean } | undefined;
-  const color = brandColor(orgFull?.branding?.primaryColor);
+  const packageOrg = (order?.package as { organization?: BrandingOrgInput } | null)
+    ?.organization;
+  const flexOrg = (order?.flex_pack as { organization?: BrandingOrgInput } | null)
+    ?.organization;
+  const color = brandColor(
+    checkoutAccentColor(
+      [
+        orgFull,
+        event?.organization as BrandingOrgInput | undefined,
+        order?.event?.organization,
+        order?.access_pass_template?.organization,
+        packageOrg,
+        flexOrg,
+      ],
+      sessionBranding,
+    ),
+  );
   const where = isAccessPass
     ? [order?.access_pass_template?.organization?.name, order?.access_pass_template?.venue?.name || event?.venue?.name].filter(Boolean).join(" · ")
     : [formatEventWhen(event?.start as string | undefined, event?.venue?.timezone), event?.venue?.name].filter(Boolean).join(" · ");
@@ -234,22 +326,26 @@ function CheckoutSuccessPage() {
   const venueImg = Array.isArray(event?.venue?.image) ? event?.venue?.image[0] : event?.venue?.image;
   const photo = crests.length ? undefined : imageUrl(event?.image, "") || imageUrl(venueImg, "") || undefined;
 
-  const complimentary = order?.paymentProcessor === "free" || order?.paymentMethodType === "complimentary";
-  const brand = String(order?.cardBrand ?? order?.brand ?? "");
-  const methodLabel = !order ? "" : complimentary ? "Complimentary" : order.last4 ? `${brand ? `${brand.charAt(0).toUpperCase()}${brand.slice(1)} ` : "Card "}ending ${order.last4}` : String(order.paymentMethodType || "Card");
-  const ledger = !order ? [] : [
-    { label: "Subtotal", value: formatCurrency(subtotal) },
-    ...(Number(order.salesTax) > 0 ? [{ label: "Tax", value: formatCurrency(order.salesTax) }] : []),
-    ...(processingFee > 0 ? [{ label: "Processing fee", value: formatCurrency(processingFee) }] : []),
-    ...(Number(order.serviceFee) > 0 ? [{ label: "Service fee", value: formatCurrency(order.serviceFee) }] : []),
-    ...(order.discountApplied ? [{ label: "Promo", value: `-${formatCurrency(order.discountApplied)}` }] : []),
-  ];
-  const summary = !order ? [] : [{ label: "Paid with", value: methodLabel }, ...ledger, { label: "Total", value: formatCurrency(order.total), strong: true }];
+  const orderForSummary = displayOrder ?? order;
+  const summary = !orderForSummary
+    ? []
+    : buildCheckoutSuccessSummaryRows(
+        orderForSummary as Record<string, unknown>,
+        intentId || undefined,
+      );
+  const methodLabel =
+    summary.find((r) => r.label === "Paid with")?.value ?? "";
+  const ledger = summary.filter(
+    (r) => r.label !== "Paid with" && r.label !== "Total",
+  );
+  const merchandiseAmount = ledger[0]?.value;
 
-  const paidDate = order?.createdAt && !Number.isNaN(Date.parse(order.createdAt)) ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(order.createdAt)) : undefined;
-  const receipt: ReceiptData | null = !order ? null : {
-    number: String(order.id ?? intentId),
-    paidAt: paidDate,
+  const receipt: ReceiptData | null = !orderForSummary ? null : {
+    number: String(orderForSummary.orderId ?? orderForSummary.id ?? intentId),
+    paidAt: formatReceiptPaidAt(orderForSummary as Record<string, unknown>, {
+      event: event ?? orderForSummary.event,
+      fallback: new Date(),
+    }),
     seller: orgFull?.name?.trim() || "Blocktickets",
     logo: imageUrl(orgFull?.branding?.logo ?? orgFull?.image, "") || undefined,
     color,
@@ -257,15 +353,15 @@ function CheckoutSuccessPage() {
     title, where: where || undefined,
     items: seated
       ? seatLines.map((l) => ({ title: l.title, note: l.note, amount: formatCurrency(l.amount) }))
-      : [{ title: isAccessPass ? "Access pass" : title, amount: formatCurrency(subtotal) }],
+      : [{ title: isAccessPass ? "Access pass" : title, amount: merchandiseAmount ?? formatCurrency(orderForSummary.total) }],
     rows: ledger,
-    total: formatCurrency(order.total),
+    total: formatCurrency(orderForSummary.total),
     method: methodLabel,
     reference: intentId || undefined,
   };
 
   return (
-    <ThemeFrame color={color} onColor={onColor(color)} gate="none">
+    <ThemeFrame color={color} onColor={onColor(color)} gate="none" nav={false} footer={false}>
       {loading ? (
         <div className="grid min-h-[70svh] place-items-center"><Loader state="composing" label="Confirming your order" /></div>
       ) : error || !order || !receipt ? (
@@ -273,7 +369,9 @@ function CheckoutSuccessPage() {
           <Card variant="secondary" className="mx-auto max-w-lg p-6">
             <Empty>
               <EmptyHeader><EmptyTitle>Order not found</EmptyTitle><EmptyDescription>{error}</EmptyDescription></EmptyHeader>
-              <Button href="/my-events/">Go to my wallet</Button>
+              <Button href={checkoutWalletHref(isAuthenticated, "/wallet#tickets")}>
+                Go to my wallet
+              </Button>
             </Empty>
           </Card>
         </div>
@@ -284,15 +382,18 @@ function CheckoutSuccessPage() {
             more={{ browse: "/browse/", team: orgFull?.slug && orgFull.name ? { name: orgFull.name.trim(), href: `/${orgFull.slug}/` } : undefined }}
             title={seated || !!event?.name && !order.package && !order.flex_pack && !isAccessPass ? "You're going" : isAccessPass ? "Your pass is ready" : order.flex_pack ? "Vouchers are yours" : "You're in"}
             text={isAccessPass ? "Your access pass is in your wallet. Your phone is your ticket." : "Your tickets are in your wallet. Your phone is your ticket."}
-            items={items} summary={summary} walletHref={accessPassHref} walletLabel={isAccessPass ? "View access pass" : "Go to my wallet"}
+            items={items} summary={summary} walletHref={walletHref} walletLabel={walletLabel}
             actions={<Button variant="glass" size="lg" className="w-full" onClick={() => setReceiptOpen(true)}><Receipt weight="bold" aria-hidden />Receipt</Button>}
-            extra={!isAccessPass ? (
-              <div className="grid justify-items-center gap-1">
-                <Button variant="ghost" size="sm" className="max-md:h-11 [--button-bg-hover:rgb(255_255_255/0.14)]" onClick={isIphone ? downloadApple : downloadGoogle}>{isIphone ? "Add to Apple Wallet" : "Add to Google Wallet"}</Button>
-                {passMsg ? <p role="alert" className="text-center text-sm">{passMsg}</p> : null}
-              </div>
-            ) : null}
+            contentPaddingBottom={showWalletCta ? sheetGlassFooterReservePx() : undefined}
           />
+          {event ? (
+            <CheckoutSuccessPhoneWallet
+              order={order}
+              event={event as EventLike}
+              accentColor={color}
+              onAccentColor={onColor(color)}
+            />
+          ) : null}
           <ReceiptSheet receipt={receipt} open={receiptOpen} onOpenChange={setReceiptOpen} narrow={narrow} color={color} onColor={onColor(color)} />
         </>
       )}

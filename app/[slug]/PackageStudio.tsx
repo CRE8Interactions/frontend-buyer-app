@@ -9,6 +9,8 @@ import { Description } from "@/components/ui/description";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { checkoutDialogAccentStyle } from "@/lib/checkoutBranding";
+import { onColor } from "@/app/[slug]/teams";
 import { getPackageFE, placePackageIntoCart } from "@/lib/api";
 import { setStoredCart } from "@/lib/cart";
 import { hideIntercomLauncher } from "@/lib/intercom";
@@ -159,6 +161,11 @@ export default function PackageStudio({
   const resetMapSelection = useSeatmapStore((s) => s.resetMapSelection);
   const seatedError = useSeatmapStore((s) => s.seatedError);
   const setSeatedError = useSeatmapStore((s) => s.setSeatedError);
+  const seatmapDialogAccent = useMemo(
+    () =>
+      checkoutDialogAccentStyle(team.color, team.onColor ?? onColor(team.color)),
+    [team.color, team.onColor],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -422,7 +429,7 @@ export default function PackageStudio({
     </AnimatePresence>
 
       <AlertDialog open={!!seatedError} onOpenChange={(o) => { if (!o) setSeatedError(null); }}>
-        <AlertDialogContent size="sm">
+        <AlertDialogContent size="sm" style={seatmapDialogAccent}>
           <AlertDialogHeader>
             <AlertDialogTitle>{seatedError?.title}</AlertDialogTitle>
             <AlertDialogDescription>{seatedError?.message}</AlertDialogDescription>

@@ -7,7 +7,7 @@ import type { Team } from "@/app/[slug]/teams";
 import { getResaleTickets, getTicketGroups } from "@/lib/api";
 import { isEventSoldOut, isNotYetOnSale, onSaleBadgeLabel } from "@/lib/eventSoldOut";
 import { groupsToGaTiers, normalizeGlobalTicketLimit, parseTicketGroupInventory } from "@/lib/offerCatalog";
-import { DEFAULT_SEATED_TICKET_LIMIT } from "@/lib/ticketQuantityLimits";
+import { eventAdminTicketLimit } from "@/lib/ticketQuantityLimits";
 import { withResaleInventory } from "@/lib/resaleInventory";
 import type { GaTier } from "@/app/map-studio/ui/GaStudio";
 
@@ -41,7 +41,12 @@ export type EventInfo = {
   org: { name: string; logo: string; color: string; /** the organisation's storefront address, when the API gives one */ slug?: string; uuid?: string };
   /** every price an open (not code-locked) offer sells at, lowest first; empty when the API did not say */
   prices: number[]; lockedOffers: number;
-  fees: boolean; limit: number; age: string; soldOut: boolean; summary?: string;
+  fees: boolean;
+  /** Admin global cap per order; null when the event is set to no limit. */
+  limit: number | null;
+  age: string;
+  soldOut: boolean;
+  summary?: string;
   /** tickets are not on sale yet (inventory or event record) */
   scheduled?: boolean;
   /** shopper-facing on-sale time in the venue timezone */
@@ -178,10 +183,7 @@ export async function loadEvent(slug: string, code: string, access: string): Pro
     },
     prices, lockedOffers: catalogOffers.filter((o) => o.isLocked).length,
     fees: ev.includeFees !== false,
-    limit:
-      ev.ticketLimit && ev.globalTicketLimit
-        ? ev.globalTicketLimit
-        : DEFAULT_SEATED_TICKET_LIMIT,
+    limit: eventAdminTicketLimit(ev),
     age, soldOut, scheduled: scheduled || undefined, scheduledAt,
     summary: ev.summary?.trim() || undefined,
     gaOnly: !!ev.seatmap?.ga_only,

@@ -1,87 +1,63 @@
 %% Step 0: login (email)
 
-%% Source: app/login/page.tsx, lib/submitEmailValidation.ts, lib/fieldValidation.ts
+%% Source: app/login/LoginClient.tsx, app/login/validation.ts (COPY + loginEmailSubmitFailure),
+
+%%         lib/fieldValidation.ts, lib/submitEmailValidation.ts
 
 %% API:    blocktickets/tickets/src/api/registration/controllers/registration.js (validateEmail)
 
 %%         blocktickets/tickets/src/api/verify/controllers/verify.js (create → POST /verifies)
 
-%% Blur: optional hint on a non-empty field only. Empty blur is quiet (no required copy). SendGrid is not called.
+%% Shared helper: lib/submitEmailValidation.ts validateSubmittedEmail — result codes only (subgraph below).
 
-%% Submit: validateSubmittedEmail — trim, empty, blocked/syntax, then POST /registration/validate-email.
+%% Login copy: app/login/validation.ts COPY, mapped by checkEmail / blurEmail / loginEmailSubmitFailure.
 
-%% Login maps 400 startFailed to the network banner, not invalid-email copy.
+%% Blur (non-empty): emailBlurInvalid → Email is invalid. Please try again.
 
-%% --- Blur — client hint (non-empty only) ---
-
-%% | Field | Empty blur | Non-empty invalid |
-
-%% | Email | (no error) | Email is invalid. Please try again. |
-
-%% --- Submit — validateSubmittedEmail (before POST /verifies) ---
-
-%% | Step | Empty | Non-empty invalid | API |
-
-%% | Client | Email address is required. | Email is invalid. Please try again. | — |
-
-%% | POST /registration/validate-email | — | 402 Bad email → Email is invalid. Please try again. | 200 Valid → ok |
-
-%% --- POST /registration/validate-email ---
-
-%% | Status | API message / body | Displayed copy |
-
-%% | 200 | SendGrid verdict Valid | (continue to verifyUser) |
-
-%% | 200 | SendGrid verdict Invalid (or Risky with suggestion) | Email is invalid. Please try again. |
-
-%% | 400 | (any) | We're experiencing technical difficulties. Please try again later. |
-
-%% | 402 | Bad email | Email is invalid. Please try again. |
-
-%% | 500 / other | (any other) | We're experiencing technical difficulties. Please try again later. |
-
-%% --- POST /verifies (verifyUser — send OTP) ---
-
-%% | Status | API message / body | Displayed copy |
-
-%% | 200 | verify record created (code omitted) | Continue to Step 1: 6-digit code |
-
-%% | 500 / other | (any other) | We're experiencing technical difficulties. Please try again later. |
+%% Login-only: typo Did you mean; skip validateSubmittedEmail when isLoggedIn().
 
 flowchart TD
   start[Step 0: email] --> typeEmail[Type email]
   typeEmail --> blurField[Blur field]
-  blurField --> blurValidate[emailBlurInvalid]
-  blurValidate --> blurHint[Show inline hint if non-empty invalid]
+  blurField --> blurValidate[emailBlurInvalid via blurEmail]
+  blurValidate --> blurHint[Email is invalid. Please try again.]
   blurHint --> typeEmail
   typeEmail --> sendClick[Submit email]
-  sendClick --> readDom[Read submitted email]
-  readDom --> validate[validateSubmittedEmail]
-  validate --> valFail{Result?}
-  valFail -->|ok| verifyUser[POST /verifies verifyUser]
-  valFail -->|400 / 500 / other| network["We're experiencing technical difficulties. Please try again later."]
+  sendClick --> readDom[FormData + normalizeEmail]
+  readDom --> localCheck[checkEmail — emailSubmitError]
+  localCheck --> localFail{Local ok?}
+  localFail -->|no| localCopy[COPY required or invalid under email]
+  localFail -->|yes| typo{Typo suggestion and not kept?}
+  typo -->|yes| typoUI[Show Did you mean — stay on step 0]
+  typo -->|no| loggedIn{isLoggedIn?}
+  loggedIn -->|yes| verifyUser[POST /verifies]
+  loggedIn -->|no| validate[validateSubmittedEmail]
   verifyUser --> verifyFail{API response?}
-  verifyFail -->|200| nextStep[Continue to Step 1: 6-digit code]
-  verifyFail -->|500| network
-  subgraph blurClientChecks [blur — client check]
-    bNonEmpty{Email non-empty on blur?}
-    bNonEmpty -->|no| bQuiet[No error]
-    bNonEmpty -->|yes| bBlocked{Blocked domain or bad syntax?}
-    bBlocked -->|yes| bInvalid["Email is invalid. Please try again."]
-    bBlocked -->|no| bQuiet
+  verifyFail -->|200| nextStep[Step 1: 6-digit code]
+  verifyFail -->|non-200| loginTechVerify["We're experiencing technical difficulties. Please try again later."]
+  subgraph sharedEmailSubmit [shared — validateSubmittedEmail result codes]
+    vNorm[normalizeEmail]
+    vNorm --> vLocal[emailSubmitError]
+    vLocal --> vLocalFail{required or invalid?}
+    vLocalFail -->|required| vReq[required]
+    vLocalFail -->|invalid| vInv[invalid]
+    vLocalFail -->|no| vSendgrid[POST /registration/validate-email]
+    vSendgrid --> vVerdict{200 body or HTTP?}
+    vVerdict -->|Valid| vOk[ok]
+    vVerdict -->|Invalid or Risky+suggestion| vInv
+    vVerdict -->|402| vInv
+    vVerdict -->|400| vStart[startFailed]
+    vVerdict -->|other| vNet[network]
   end
-  subgraph validateSubmittedEmail [submit — validateSubmittedEmail]
-    vNorm[Trim and lowercase]
-    vNorm --> vEmpty{Empty?}
-    vEmpty -->|yes| vEmailRequired["Email address is required."]
-    vEmpty -->|no| vBlocked{Blocked domain or bad syntax?}
-    vBlocked -->|yes| vEmailInvalid["Email is invalid. Please try again."]
-    vBlocked -->|no| vSendgrid[POST /registration/validate-email]
-    vSendgrid --> vSgStatus{HTTP status?}
-    vSgStatus -->|200 Valid| vOk[ok]
-    vSgStatus -->|200 Invalid or Risky with suggestion| vEmailInvalid
-    vSgStatus -->|402| vEmailInvalid
-    vSgStatus -->|400 / 500 / other| vNetwork["We're experiencing technical difficulties. Please try again later."]
+  validate -.-> vNorm
+  subgraph loginCopy [login messages — loginEmailSubmitFailure / COPY]
+    vReq --> L_required["Email address is required."]
+    vInv --> L_invalid["Email is invalid. Please try again."]
+    vOk --> L_ok[no message — POST /verifies]
+    vStart --> L_technical["We're experiencing technical difficulties. Please try again later."]
+    vNet --> L_technical
   end
-  blurValidate -.-> blurClientChecks
-  validate -.-> validateSubmittedEmail
+  L_required --> loginStay[Stay on step 0 — errs]
+  L_invalid --> loginStay
+  L_technical --> loginSticky[Stay on step 0 — apiErr until edited]
+  L_ok --> verifyUser

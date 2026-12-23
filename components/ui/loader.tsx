@@ -1,8 +1,10 @@
 "use client"
 
 import * as React from "react"
+import { useReducedMotion } from "framer-motion"
 import { cva } from "class-variance-authority"
 import { ThinkingOrb, type OrbState } from "thinking-orbs"
+import { MODE_FRAMES, paintFrame, resolvePreset } from "thinking-orbs/engine"
 import { Spinner } from "@/components/ui/spinner"
 import { useSiteDark } from "@/lib/site-dark"
 import { cn } from "@/lib/utils"
@@ -22,30 +24,72 @@ const loaderVariants = cva("inline-flex items-center justify-center text-sm text
 export type LoaderState = Exclude<OrbState, "weaving" | "shaping">
 type Size = "sm" | "md" | "lg"
 
-/** Mount the canvas after layout so thinking-orbs' intersection observer always starts the RAF loop (not a single static frame). */
-function LiveThinkingOrb(props: React.ComponentProps<typeof ThinkingOrb>) {
-  const hostRef = React.useRef<HTMLSpanElement>(null)
-  const [live, setLive] = React.useState(false)
-  React.useLayoutEffect(() => {
-    let cancelled = false
-    let tries = 0
-    const tick = () => {
-      if (cancelled) return
-      const r = hostRef.current?.getBoundingClientRect()
-      if (r && r.width > 0 && r.height > 0) {
-        setLive(true)
-        return
-      }
-      if (++tries < 90) requestAnimationFrame(tick)
+/** md/lg orbs: same frames as ThinkingOrb, but the loop runs whenever the tab is visible (not gated on intersection — overlays and side panels often miss IO). */
+function LiveThinkingOrb({
+  state,
+  size = 64,
+  speed = 1,
+  theme = "dark",
+}: Pick<React.ComponentProps<typeof ThinkingOrb>, "state" | "size" | "speed" | "theme">) {
+  const canvasRef = React.useRef<HTMLCanvasElement>(null)
+  const reduced = useReducedMotion() ?? false
+  const dark = theme !== "light"
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const dpr = Math.min(2, typeof devicePixelRatio !== "undefined" ? devicePixelRatio : 1)
+    canvas.width = Math.round(size * dpr)
+    canvas.height = Math.round(size * dpr)
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return
+    const { mode, speed: baseSpeed, opts } = resolvePreset(state ?? "working", size)
+    const frameFn = MODE_FRAMES[mode]
+    const effSpeed = baseSpeed * speed
+    const frame = (tSec: number) => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      ctx.clearRect(0, 0, size, size)
+      paintFrame(ctx, frameFn(size, tSec, opts), dark)
     }
-    tick()
+    if (reduced) {
+      frame(0.6)
+      return
+    }
+    let raf = 0
+    let running = false
+    const loop = () => {
+      frame((performance.now() / 1000) * effSpeed)
+      if (running) raf = requestAnimationFrame(loop)
+    }
+    const start = () => {
+      if (running) return
+      running = true
+      raf = requestAnimationFrame(loop)
+    }
+    const stop = () => {
+      running = false
+      cancelAnimationFrame(raf)
+    }
+    const onVis = () => {
+      if (document.visibilityState === "hidden") stop()
+      else start()
+    }
+    document.addEventListener("visibilitychange", onVis)
+    if (document.visibilityState !== "hidden") start()
     return () => {
-      cancelled = true
+      stop()
+      document.removeEventListener("visibilitychange", onVis)
     }
-  }, [])
+  }, [state, size, dark, speed, reduced])
+
   return (
-    <span ref={hostRef} className="inline-grid place-items-center">
-      {live ? <ThinkingOrb paused={false} {...props} /> : <span className="block size-16" aria-hidden />}
+    <span className="inline-grid size-16 place-items-center">
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-hidden
+        style={{ width: size, height: size, display: "block" }}
+      />
     </span>
   )
 }

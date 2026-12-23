@@ -22,11 +22,12 @@ import { Toggle } from "@/components/ui/toggle";
 import useSeatmapStore from "@/stores/seatmapStore";
 import { useImageReady } from "@/hooks/useImageReady";
 import type { TicketGroup } from "@/stores/filtersStore";
-import { money } from "@/lib/money";
+import { listingPrice, money } from "@/lib/money";
+import { ticketGroupUnitPrice } from "@/lib/ticketGroupUnitPrice";
 import { NumberStepper, NumberStepperDecrementButton, NumberStepperGroup, NumberStepperIncrementButton, NumberStepperValue } from "@/components/ui/number-stepper";
 import { GamesList, type Game } from "./SeasonGames";
 import { EASE, Money } from "./SeasonMotion";
-import { togetherAt, seatNumberOf, gaAreaOf, gaListingOf, mapHasAccessible, maxRowCapacity, pickGa, reselect, rowIdOf, besidePick, chooseOffer, applyOfferOnMap, offerTitle, offersOf, offerIdsForNames, mergeOfferSelection, offerNamesForIds, offerNamesFromSearchParams, hydrateTicketingFromSearch, unlockCode, unlockAccessCodes, bestStart, rowListingsFor, toggleInListing, lockedIn, accessibleSectionIds, applyAvailability, groupSeats, hasAccessible, listingsFor, longestRun, pickListing, pickTogether, seatKinds, slideMax, splitListingsFor, getAccessCodeTokens, seatedPartySizeBlockReason, allowedPartySizes, clampListingDetailQty, type Listing, type ListingSort, type PriceRange, type SeatFilter, type SeatKind, type SeatKindInfo } from "./SeasonSeatmap";
+import { togetherAt, seatNumberOf, gaAreaOf, gaEventQuantityCap, gaListingOf, mapHasAccessible, maxRowCapacity, pickGa, reselect, rowIdOf, besidePick, chooseOffer, applyOfferOnMap, offerTitle, offersOf, offerIdsForNames, mergeOfferSelection, offerNamesForIds, offerNamesFromSearchParams, hydrateTicketingFromSearch, unlockCode, unlockAccessCodes, bestStart, rowListingsFor, toggleInListing, lockedIn, accessibleSectionIds, applyAvailability, groupSeats, hasAccessible, listingsFor, longestRun, pickListing, pickTogether, seatKinds, slideMax, splitListingsFor, getAccessCodeTokens, seatedPartySizeBlockReason, allowedPartySizes, clampListingDetailQty, type Listing, type ListingSort, type PriceRange, type SeatFilter, type SeatKind, type SeatKindInfo } from "./SeasonSeatmap";
 import {
   accessCodesFromTokens,
   hasListingQueryFilters,
@@ -43,6 +44,10 @@ import {
   type TicketingFilters,
 } from "@/lib/ticketingQuery";
 import { mergeAccessCodeEntries } from "@/lib/offerCodeAccess";
+import {
+  seatedPerOfferCheckoutRestriction,
+} from "@/lib/ticketQuantityLimits";
+import { invalidOfferQuantityError } from "@/lib/mapSelection";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { appliedFilters, dollars, FilterPanel, FilterRail, KindPicker, type FilterFocus, type FilterRailProps } from "./SeatFilters";
 import { MapVenue, SectionLocator, apiPlanKey } from "./SectionLocator";
@@ -133,7 +138,7 @@ function SeatRow({ g, still, onDrop }: { g: Group; still: boolean; onDrop: () =>
         <span role="img" aria-label="Accessible seating" title="Accessible seating" className="grid size-8 place-items-center rounded-full bg-[#F4BC16] text-[#0B1220]"><Wheelchair weight="bold" className="size-[18px]" aria-hidden /></span>
       ) : null}
       <span className="grid justify-items-end gap-0.5 whitespace-nowrap leading-none tabular-nums">
-        <b className="text-base font-medium tracking-[-0.01em]">{money(g.price)}</b>
+        <b className="text-base font-medium tracking-[-0.01em]">{listingPrice(g.price)}</b>
         <small className="text-sm text-h-foreground/70">{g.count > 1 ? w.many : w.one}</small>
       </span>
       <span className="flex items-center">
@@ -178,7 +183,10 @@ function GaChoice({ name, tiers, party, maxQty, onAdd, onClose }: { name: string
   const included = useFiltersStore((st) => priceIncludes(st.event as Parameters<typeof priceIncludes>[0]));
   const [key, setKey] = useState(tiers[0]?.key ?? "");
   const tier = tiers.find((t) => t.key === key) ?? tiers[0];
-  const max = Math.max(1, Math.min(tier?.available ?? 1, maxQty));
+  const max = Math.max(
+    1,
+    Math.min(tier?.available ?? 1, gaEventQuantityCap()),
+  );
   const [want, setWant] = useState(party);
   const qty = Math.max(1, Math.min(want, max));
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
@@ -237,7 +245,7 @@ const VC_CSS = `
 .vc[data-flat] .vc-box i:not(:nth-child(6)){opacity:0}
 @media(prefers-reduced-motion:reduce){.vc-box{transition:none}}
 `;
-function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay, payLabel, payPending }: { g: Group; total: number; soft?: boolean; pill?: boolean; /** the pick's own page is open above: it already names and shows the place, so the bar is only the total and the way on */ compact?: boolean; onShow?: () => void; onDrop: () => void; onPay: () => void; payLabel: string; payPending: boolean }) {
+function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay, payLabel, payPending, picked }: { g: Group; total: number; soft?: boolean; pill?: boolean; /** the pick's own page is open above: it already names and shows the place, so the bar is only the total and the way on */ compact?: boolean; onShow?: () => void; onDrop: () => void; onPay: () => void; payLabel: string; payPending: boolean; picked: boolean }) {
   const included = useFiltersStore((st) => priceIncludes(st.event as Parameters<typeof priceIncludes>[0]));
   /* the pill over a full-width map carries no plan of its own (the 3D view has one, bottom left). In its place sits one round button that takes the buyer between the map and the view from the seats: it names where it goes ("3D" on the map, "2D" in the view). A custom control: a capsule with a small colourless cube (the text colour, see-through faces) held at a tilt beside the word "3D" (it turns once under the pointer; an endless turn flashed over the map); in the view the cube lies flat as a square beside "2D". CSS only (VC_CSS), transforms and opacity, still under reduced motion. */
   const [seeing, setSeeing] = useState(seatViewIsOpen), [three, setThree] = useState(mapHas3D());
@@ -254,7 +262,7 @@ function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay, pay
   );
   const show = "rounded-[18px] text-left outline-none transition-[background-color,scale] duration-150 [transition-timing-function:var(--e-out)] focus-visible:shadow-[0_0_0_2px_var(--h-focus)] active:scale-[0.985] [@media(hover:hover)]:hover:bg-h-foreground/[0.05]";
   const clear = <Button variant="ghost" size="md" className="shrink-0" aria-label="Clear your pick" onClick={onDrop}>Clear</Button>;
-  const go = <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="min-w-[8.5rem] shrink-0" onClick={onPay} />;
+  const go = <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="min-w-[8.5rem] shrink-0" disabled={!picked} onClick={onPay} />;
   if (pill) return (
     <div data-pill className="flex items-center gap-2">
       {flip ? (
@@ -284,7 +292,7 @@ function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay, pay
         <Money value={total} className="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums" />
       </span>
       <Button variant="secondary" size="md" className="shrink-0" aria-label="Clear your pick" onClick={onDrop}>Clear</Button>
-      <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="shrink-0" onClick={onPay} />
+      <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="shrink-0" disabled={!picked} onClick={onPay} />
     </div>
   );
   /* 2026-11-29 two rows: what and how much (the place with its count and what the price includes, the total across from it), then the two actions side by side */
@@ -305,7 +313,7 @@ function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay, pay
       </div>
       <div className="flex gap-2">
         <Button variant="secondary" size="md" className="shrink-0" aria-label="Clear your pick" onClick={onDrop}>Clear</Button>
-        <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="flex-1" onClick={onPay} />
+        <PayCtaButton label={payLabel} pending={payPending} variant={soft ? "secondary" : "primary"} className="flex-1" disabled={!picked} onClick={onPay} />
       </div>
     </div>
   );
@@ -314,7 +322,7 @@ function PickSummary({ g, total, soft, pill, compact, onShow, onDrop, onPay, pay
 function PickBar({ total, picked, n, groups, still, onDrop, onPay, payLabel, payPending, soft, onShow, pill, compact }: { pill?: boolean; compact?: boolean; soft?: boolean; total: number; picked: number; n: number; groups: Group[]; still: boolean; onDrop: (g: Group) => void; onPay: () => void; payLabel: string; payPending: boolean; /** one-game pages: bring the pick back into view */ onShow?: () => void }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (!picked) setOpen(false); }, [picked]);
-  if (n <= 1 && groups.length === 1 && picked > 0) return <PickSummary g={groups[0]} total={total} soft={soft} pill={pill} compact={compact} onShow={onShow} onDrop={() => onDrop(groups[0])} onPay={onPay} payLabel={payLabel} payPending={payPending} />;
+  if (n <= 1 && groups.length === 1 && picked > 0) return <PickSummary g={groups[0]} total={total} soft={soft} pill={pill} compact={compact} onShow={onShow} onDrop={() => onDrop(groups[0])} onPay={onPay} payLabel={payLabel} payPending={payPending} picked={picked > 0} />;
   return (
     <div className="relative">
       <AnimatePresence>
@@ -543,6 +551,37 @@ function useSiteDark() {
 /** the first seat screen of a page load is the page itself, not something opened from it */
 let sceneOpenedOnce = false;
 
+/** Inventory refresh: `working` / orbits particle swarm (md). Map shows caption; side panel is orb only. */
+function InventoryReloadLoader({
+  caption = false,
+  label = "Reloading inventory",
+}: {
+  caption?: boolean;
+  label?: string;
+}) {
+  return (
+    <Loader
+      size="md"
+      state="working"
+      label={label}
+      caption={caption}
+      className={
+        caption
+          ? "font-semibold tracking-[-0.01em] text-h-foreground [&>span:last-child]:text-h-foreground"
+          : undefined
+      }
+    />
+  );
+}
+
+function SidePanelBusyLoader({ inventory, reloadKey }: { inventory: boolean; reloadKey: number }) {
+  return inventory ? (
+    <InventoryReloadLoader key={`panel-inv-${reloadKey}`} />
+  ) : (
+    <InventoryReloadLoader key="panel-listings" label="Loading listings" />
+  );
+}
+
 export default function SeasonScene({ team, games, n, phase, levels, maxSeats, origin, venueName, venueArt, venueSlug, onBack, onPay, payLabel = "Continue", payPending = false, mapSlot, findSeats, onParty, onRange, eventMode, startParty, playerVenue, playerApi, onPlayerFailed, ticketScheduled, ticketScheduledAt, ticketSoldOut, refreshInventory, eventRecord }: {
   /** the WebGL map player as the map, with the same listings as the SVG map (see PlayerSeatmap.tsx); the venue folder to show, or "default" */
   playerVenue?: string; /** no venue folder: the API's own map for the player to draw (see PlayerSeatmap) */ playerApi?: { map: unknown; art: string }; onPlayerFailed?: () => void;
@@ -633,6 +672,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   /* the code prompt (OfferStubs.tsx): opened from its chip, or by tapping a seat that needs a code */
   const [askCode, setAskCode] = useState<"chip" | "seat" | null>(null);
   const [inventoryReloading, setInventoryReloading] = useState(false);
+  const [inventoryReloadKey, setInventoryReloadKey] = useState(0);
   const inventoryReloadEnd = useRef(0);
   const inventoryReloadMin = useRef(0);
   const inventoryReloadUserPulse = useRef(false);
@@ -643,8 +683,11 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const offerSelKey = (names: string[]) => names.join("\0");
   const pulseInventoryReload = () => {
     if (!mapPaintedRef.current) return;
-    inventoryReloadMin.current = Date.now() + 200;
-    flushSync(() => setInventoryReloading(true));
+    inventoryReloadMin.current = Date.now() + 320;
+    flushSync(() => {
+      setInventoryReloadKey((k) => k + 1);
+      setInventoryReloading(true);
+    });
   };
   const finishInventoryReload = () => {
     const wait = Math.max(0, inventoryReloadMin.current - Date.now());
@@ -1024,6 +1067,23 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
   const freePick = useRef(false);
   useEffect(() => { if (!seats.length) freePick.current = false; }, [seats.length]);
   const total = groups.reduce((a, g) => a + g.price * g.count * n, 0);
+  const pickedCount = groups.reduce((a, g) => a + g.count, 0);
+  const setSeatedError = useSeatmapStore((s) => s.setSeatedError);
+  const tryPay = useCallback(() => {
+    if (pickedCount <= 0) return;
+    const offerRestriction = seatedPerOfferCheckoutRestriction(seats, maxSeats);
+    if (offerRestriction) {
+      setSeatedError(
+        invalidOfferQuantityError(
+          offerRestriction.restrictionLabel,
+          offerRestriction.offerName,
+        ),
+      );
+      return;
+    }
+    setSeatedError(null);
+    onPay();
+  }, [pickedCount, seats, maxSeats, onPay, setSeatedError]);
 
   /* the listings: every place to sit that fits the filters, for the party, in the order chosen; the one holding the seats you picked is marked */
   const setSort = (next: ListingSort) => {
@@ -1098,7 +1158,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       if (!best || l.score < best.score) best = l;
     }
     const bestSid = best?.sectionId != null ? String(best.sectionId) : null;
-    return [...low].map(([sid, price]) => ({ sid, label: dollars(price), best: sid === bestSid }));
+    return [...low].map(([sid, price]) => ({ sid, label: listingPrice(price), best: sid === bestSid }));
   }, [listings]);
   const offerPartySizes = useMemo(
     () => (ready && listed ? allowedPartySizes(filter, maxSeats) : null),
@@ -1242,7 +1302,9 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       l,
       at,
       raw,
-      useFiltersStore.getState().eventTicketLimit ?? maxSeats,
+      l.ga
+        ? useFiltersStore.getState().eventTicketLimit
+        : useFiltersStore.getState().eventTicketLimit ?? maxSeats,
     );
     setDetailQty(q);
     setDetailKey(l.key); setDetailStart(at);
@@ -1454,11 +1516,11 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
     },
     access, setAccess: (v) => { if (v !== access) dismissInventoryReload(); setAccess(v); setNote(""); }, hasAccess: ready && (hasAccessible() || mapHasAccessible()), /* whenever the venue has wheelchair spaces; none on sale is said in the list */
     kinds, setKinds: (v) => { if (v.join("|") !== kindsKey) dismissInventoryReload(); setKinds(v); setNote(""); }, kindOptions,
-    stepper: !!eventMode, note, find: () => { const ok = findSeats ? findSeats(party, range) : pickTogether(party, range, filter); setNote(ok ? "" : `No ${party === 1 ? "seat" : `${party} seats together`}${range || kinds.length || access ? " with those filters" : ""}.`); }, onPay, payLabel, payPending,
+    stepper: !!eventMode, note, find: () => { const ok = findSeats ? findSeats(party, range) : pickTogether(party, range, filter); setNote(ok ? "" : `No ${party === 1 ? "seat" : `${party} seats together`}${range || kinds.length || access ? " with those filters" : ""}.`); }, onPay: tryPay, payLabel, payPending,
   };
   const drop = (g: { section: string; row: string; price: number; ga?: boolean }) => g.ga
     ? useSeatmapStore.setState((st) => ({ selectedFromMap: st.selectedFromMap.filter((x) => !(x.GA === true && String(x.sectionName || x.sectionNumber) === g.section && x.price === g.price)) }))
-    : seats.filter((s: TicketGroup) => String(s.sectionName || s.sectionNumber) === g.section && String(s.rowName || s.rowNumber) === g.row && s.price === g.price).forEach((s) => unselectSeat(s.seatId ?? s.id ?? "", s));
+    : seats.filter((s: TicketGroup) => String(s.sectionName || s.sectionNumber) === g.section && String(s.rowName || s.rowNumber) === g.row && ticketGroupUnitPrice(s) === g.price).forEach((s) => unselectSeat(s.seatId ?? s.id ?? "", s));
   const from = `${origin.x}px ${origin.y}px`;
   const unit = eventMode && !eventMode.season ? "per seat" : "a game";
   /* tapping a listing puts its seats in the selection and the map flies to them; on a phone the sheet drops to rest so the map is what you see */
@@ -1475,7 +1537,9 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
       detail,
       st,
       q,
-      useFiltersStore.getState().eventTicketLimit ?? maxSeats,
+      detail.ga
+        ? useFiltersStore.getState().eventTicketLimit
+        : useFiltersStore.getState().eventTicketLimit ?? maxSeats,
     );
     setDetailQty(next);
     setDetailStart(st);
@@ -1634,7 +1698,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
             ) : (
               <motion.div key="map" className="absolute inset-0" initial={still || !mapPainted ? false : { opacity: 0, filter: "blur(8px)" }} animate={{ opacity: 1, filter: "blur(0px)" }} transition={{ duration: 0.45, ease: EASE }}>
                 {mapEarly && (playerVenue === "pending" || !themeKnown ? null : playerVenue !== undefined ? (
-                  <PlayerSeatmap venue={playerVenue} api={playerApi} onLoadFailed={onPlayerFailed} onMapReady={() => setPlayerFrameReady(true)} theme={dark ? "dark" : "light"} onSeatPick={pickFromMap} onBlockedSeat={blockedTap} onSeatView={onSeatView} party={anyQty ? 1 : party} photoVenue={venueSlug} covered={sheet && deck === "full"} sheetHidden={!sheet && snap === "mini"} deckH={sheet && deckH ? deckH : undefined} pins={sheet && !secFilter ? pins : undefined} insets={{ top: (ready && offerList.length > 1 && !offersInDrawer ? 50 : 0) + (sheet ? headB + 4 : 0), bottom: sheet ? deckCover(deck, vh, safe, !!pickCard) : snap === "mini" && seats.length > 0 ? 50 : 0 }} team={team.color} onLockedSeat={() => setAskCode("seat")} tall={false} onView={setViewSecs} onSectionCleared={() => setSecFilter(null)} onContinue={sheet ? onPay : undefined} pickTotal={money(total)} />
+                  <PlayerSeatmap venue={playerVenue} api={playerApi} onLoadFailed={onPlayerFailed} onMapReady={() => setPlayerFrameReady(true)} theme={dark ? "dark" : "light"} onSeatPick={pickFromMap} onBlockedSeat={blockedTap} onSeatView={onSeatView} party={anyQty ? 1 : party} photoVenue={venueSlug} covered={sheet && deck === "full"} sheetHidden={!sheet && snap === "mini"} deckH={sheet && deckH ? deckH : undefined} pins={sheet && !secFilter ? pins : undefined} insets={{ top: (ready && offerList.length > 1 && !offersInDrawer ? 50 : 0) + (sheet ? headB + 4 : 0), bottom: sheet ? deckCover(deck, vh, safe, !!pickCard) : snap === "mini" && seats.length > 0 ? 50 : 0 }} team={team.color} onLockedSeat={() => setAskCode("seat")} tall={false} onView={setViewSecs} onSectionCleared={() => setSecFilter(null)} onContinue={sheet ? tryPay : undefined} pickTotal={listingPrice(total)} />
                 ) : mapDataReady ? (
                   <InteractiveSeatmap className="h-full w-full !rounded-none !border-0 !bg-transparent" lookupsMode="external" accent={team.color} selectedColor="#16A34A" hoverGroup={hoverGroup} pageOwnsChoices onBlockedSeat={blockedTap} onSeatPick={pickFromMap} onUnlockOffer={onUnlockOfferFromMap} onUnlockOfferApplied={onUnlockOfferAppliedFromSeat} dismissUnlockTipRef={dismissSeatUnlockTip} inset={inset} focusInset={focusInset} glassChrome pins={access ? accessibleSectionIds() : undefined} pricePins={SHOW_PRICE_PINS && listed && !mapSlot ? pricePins : undefined} activeSection={hoverSec ?? (detail?.sectionId != null ? String(detail.sectionId) : null)} onPinHover={setHoverSec} onPinSelect={(sid) => narrowToSection(sid)} onSectionCleared={() => setSecFilter(null)} sectionPreview={(name) => sectionPreviewSrc(venueSlug, name)} seatPictures={(section) => <Pictures venueSlug={venueSlug} section={section} />} />
                 ) : null)}
@@ -1645,9 +1709,12 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
                 ) : null}
                 <AnimatePresence>
                   {inventoryReloading && mapPainted ? (
-                    <motion.div key="inv-reload" role="status" aria-live="polite" className="pointer-events-none absolute inset-0 z-[2] grid place-items-center backdrop-blur-md bg-[color-mix(in_oklab,var(--h-surface)_40%,transparent)] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#fff_25%,transparent)]"
+                    <motion.div key="inv-reload" className="pointer-events-none absolute inset-0 z-[2]"
                       initial={false} animate={{ opacity: 1 }} exit={still ? undefined : { opacity: 0 }} transition={{ duration: still ? 0 : 0.12 }}>
-                      <p className="text-[15px] font-semibold tracking-[-0.01em] text-h-foreground">Reloading inventory</p>
+                      <div aria-hidden className="absolute inset-0 backdrop-blur-md bg-[color-mix(in_oklab,var(--h-surface)_40%,transparent)] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#fff_25%,transparent)]" />
+                      <div className="relative grid size-full place-items-center">
+                        <InventoryReloadLoader key={`map-inv-${inventoryReloadKey}`} caption />
+                      </div>
                     </motion.div>
                   ) : null}
                 </AnimatePresence>
@@ -1726,15 +1793,15 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
           </>
         ) : (
           <div ref={dock} className="pointer-events-none absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 grid justify-items-center md:bottom-4">
-            <Dock c={cmd} total={total} picked={groups.reduce((a, g) => a + g.count, 0)} /* tickets, GA counted by quantity */ still={still} narrow={narrow} groups={groups} onDrop={drop} />
+            <Dock c={cmd} total={total} picked={pickedCount} still={still} narrow={narrow} groups={groups} onDrop={drop} />
           </div>
         )}
       </motion.div>
       {/* until the seats and listings have come — or inventory is refreshing — the side panel shows the orb */}
       {listed && ((phase !== "ready" && phase !== "error") || urlUnlockPending || inventoryReloading) ? (
         sheet
-          ? <div aria-hidden className="fixed inset-x-0 bottom-0 z-40 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><Loader size="md" label={inventoryReloading ? "Reloading inventory" : "Loading listings"} caption={false} /></div>
-          : <section aria-hidden className="relative z-20 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><Loader size="md" label={inventoryReloading ? "Reloading inventory" : "Loading listings"} caption={false} /></section>
+          ? <div aria-busy="true" className="fixed inset-x-0 bottom-0 z-40 grid place-items-center rounded-t-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]" style={{ height: deckCover("peek", vh, safe) }}><motion.div key={inventoryReloading ? `peek-inv-${inventoryReloadKey}` : "peek-listings"} layout={false} initial={false} className="grid size-16 place-items-center"><SidePanelBusyLoader inventory={inventoryReloading} reloadKey={inventoryReloadKey} /></motion.div></div>
+          : <section aria-busy="true" className="relative z-20 grid w-[400px] shrink-0 self-stretch place-items-center rounded-[32px] bg-[color-mix(in_oklab,var(--h-surface-secondary)_50%,var(--h-surface))] [:root[data-nt=light]_&]:bg-[color-mix(in_oklab,#000_5%,var(--h-surface))]"><motion.div key={inventoryReloading ? `panel-inv-${inventoryReloadKey}` : "panel-listings"} layout={false} initial={false} className="grid size-16 place-items-center"><SidePanelBusyLoader inventory={inventoryReloading} reloadKey={inventoryReloadKey} /></motion.div></section>
       ) : null}
       {listed && ready && !urlUnlockPending && !inventoryReloading ? (
             <MapVenue.Provider value={playerVenue && !["api", "pending"].includes(playerVenue) ? playerVenue : apiPlanKey()}>
@@ -1755,7 +1822,7 @@ export default function SeasonScene({ team, games, n, phase, levels, maxSeats, o
                 topRow={offersInDrawer || (sheet && deck === "full") ? offerRow : null}
                 accessEmpty={access && ready && !hasAccessible()} onAccessOff={() => cmd.setAccess(false)}
                 footerShown={seats.length > 0}
-                footer={<PickBar total={total} picked={groups.reduce((a, g) => a + g.count, 0)} /* tickets, GA counted by quantity */ n={n} groups={groups} still={still} onDrop={(g) => { drop(g); setDetailKey(null); }} onPay={onPay} payLabel={payLabel} payPending={payPending} onShow={showPick} pill={!sheet && snap === "mini"} compact={sheet ? pageOpen : !!detail && snap !== "mini"} />}
+                footer={<PickBar total={total} picked={pickedCount} n={n} groups={groups} still={still} onDrop={(g) => { drop(g); setDetailKey(null); }} onPay={tryPay} payLabel={payLabel} payPending={payPending} onShow={showPick} pill={!sheet && snap === "mini"} compact={sheet ? pageOpen : !!detail && snap !== "mini"} />}
               />
             </MapVenue.Provider>
             ) : null}

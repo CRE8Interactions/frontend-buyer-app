@@ -16,12 +16,10 @@ import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, Dr
 import { usePhoneKinds, type PhoneKind } from "@/hooks/usePhoneKinds";
 import { useWalletKinds } from "@/lib/useShowCode";
 import { demoLog } from "@/lib/walletDemo";
+import WalletBadgeButton, { NAME } from "@/components/molecules/WalletBadgeButton";
 import { cn } from "@/lib/utils";
 
-const NAME: Record<PhoneKind, string> = { apple: "Apple Wallet", google: "Google Wallet" };
-const BADGE: Record<PhoneKind, string> = { apple: "/wallet/add-to-apple-wallet.svg", google: "/wallet/add-to-google-wallet.svg" };
-/** Intrinsic ratios of the official files, so width is always derived from height. */
-const RATIO: Record<PhoneKind, number> = { apple: 110.095 / 34.016, google: 199 / 55 };
+const WALLET_NAME: Record<PhoneKind, string> = NAME;
 
 /** Provided by the signed-in ticket page: adding really downloads the pass (kind, how many) instead of the demo's pretend send. It rejects with a message when it fails. */
 export const LiveWallet = createContext<((k: PhoneKind, count: number) => Promise<void>) | null>(null);
@@ -39,7 +37,7 @@ function useWalletAdd(count: number, force?: PhoneKind) {
     setBusy(k);
     setError(null);
     if (live) {
-      live(k, n).catch((e: unknown) => setError(e instanceof Error ? e.message : `Could not add this ticket to ${NAME[k]}. Please try again.`)).finally(() => setBusy(null));
+      live(k, n).catch((e: unknown) => setError(e instanceof Error ? e.message : `Could not add this ticket to ${WALLET_NAME[k]}. Please try again.`)).finally(() => setBusy(null));
       return;
     }
     setTimeout(() => {
@@ -47,7 +45,7 @@ function useWalletAdd(count: number, force?: PhoneKind) {
       const fail = (window as unknown as { __walletDemo?: { failWallet?: boolean } }).__walletDemo?.failWallet;
       demoLog("phone-wallet", { wallet: k, count: n, outcome: fail ? "error" : "added" });
       if (fail) {
-        setError(n > 1 ? `Could not add these tickets to ${NAME[k]}. Try again, or add them one at a time.` : `Could not add this ticket to ${NAME[k]}. Please try again.`);
+        setError(n > 1 ? `Could not add these tickets to ${WALLET_NAME[k]}. Try again, or add them one at a time.` : `Could not add this ticket to ${WALLET_NAME[k]}. Please try again.`);
         return;
       }
       toast(n > 1 ? `${n} tickets sent to your phone wallet` : "Ticket sent to your phone wallet");
@@ -68,32 +66,19 @@ export default function WalletBadges({ count = 1, wallet, className }: { count?:
   return (
     <div className={className}>
       <div className="flex items-center">
-        <button
-          type="button"
+        <WalletBadgeButton
+          kind={k}
+          busy={busy === k}
           disabled={busy !== null}
-          aria-label={`Add to ${NAME[k]}`}
-          aria-haspopup={many ? "dialog" : undefined}
           onClick={() => (many ? setAsk(true) : add(k, 1))}
-          style={{ aspectRatio: RATIO[k] }}
-          className={cn(
-            "relative block shrink-0 cursor-pointer rounded-[10px] outline-none h-no-highlight transform-gpu [touch-action:manipulation] select-none [-webkit-touch-callout:none]",
-            "h-12",
-            "[transition:transform_250ms_ease,filter_150ms_var(--e-out),opacity_150ms_var(--e-out)] motion-reduce:[transition:none]",
-            "[@media(hover:hover)]:hover:brightness-110 active:[transform:scale(0.97)] focus-visible:h-focus-ring",
-            "disabled:cursor-progress disabled:opacity-60",
-          )}
-        >
-          {/* the file is the button face: nothing is drawn over it */}
-          <img src={BADGE[k]} alt="" draggable={false} className="block size-full select-none" />
-          {busy === k && <span className="sr-only" role="status">Adding</span>}
-        </button>
+        />
       </div>
       {error && <p role="alert" className="mt-3 text-[13px] text-destructive">{error}</p>}
       {many && (
         <Drawer open={ask} onOpenChange={setAsk}>
           <DrawerContent>
             <DrawerHeader>
-              <DrawerTitle>Add tickets to {NAME[k]}</DrawerTitle>
+              <DrawerTitle>Add tickets to {WALLET_NAME[k]}</DrawerTitle>
               <DrawerDescription>This order has {count} tickets. Add this one, or all of them.</DrawerDescription>
             </DrawerHeader>
             <DrawerFooter className="pb-[calc(16px+env(safe-area-inset-bottom,0px))]">

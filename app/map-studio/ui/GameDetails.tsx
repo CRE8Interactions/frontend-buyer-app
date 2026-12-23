@@ -26,7 +26,15 @@ export default function GameDetails({ info }: { info: EventInfo }) {
   const facts = [
     { Icon: DeviceMobile, title: "Mobile tickets", text: "In your wallet, scanned at the gate." },
     { Icon: Tag, title: info.fees ? "All-in prices" : "Fees at checkout", text: info.fees ? "Taxes and fees are in the price." : "You see the total before you pay." },
-    { Icon: UsersThree, title: `Up to ${info.limit} an order`, text: "Seats you pick together stay together." },
+    ...(info.limit != null
+      ? [
+          {
+            Icon: UsersThree,
+            title: `Up to ${info.limit} an order`,
+            text: "Seats you pick together stay together.",
+          },
+        ]
+      : []),
     ...(info.age ? [{ Icon: IdentificationBadge, title: info.age, text: "Who can come to this one." }] : []),
   ];
   /* the lineup is the event's attractions from the API (in admin order); with none, the two sides. Home and Away are said only for the two sides. */

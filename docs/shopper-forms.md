@@ -13,7 +13,7 @@ Every validated shopper text field — email, phone, names, date of birth, acces
 - **Submit or Enter:** re-check every field from the form, whether or not blur already ran. Empty required fields show required copy. Typed-but-wrong fields show invalid copy.
 - **API rejections** (wrong access code, rejected promo): the server message stays visible on blur until the shopper edits the field. Connection problems behave the same way. An existing-phone rejection does not: leaving the phone field re-runs the format check and clears that message when the number is valid.
 
-Shared rules and copy live in `lib/fieldValidation.ts`. Login flowcharts are in `docs/login-validations.mmd`, `docs/code-validations.mmd`, and `docs/create-account-validations.mmd`. Guest checkout contact is in `docs/guest-contact-validations.mmd`. Checkout payment is in `docs/payment-validations.mmd`. Promo code is in `docs/promo-code-validations.mmd`.
+Shared rules and copy live in `lib/fieldValidation.ts`. Login flowcharts are in `docs/login-validations.mmd`, `docs/code-validations.mmd`, and `docs/create-account-validations.mmd`. Guest checkout is in `docs/guest-checkout-validations.mmd`. Checkout payment is in `docs/payment-validations.mmd`. Promo code is in `docs/promo-code-validations.mmd`. Map and GA access-code unlock is in `docs/access-code-validations.mmd`.
 
 Buttons still grey out when something operational is in the way: a request already in progress, an action that already succeeded, payment not ready, sold out, or no tickets selected. Apply also stays disabled with no promo code, and transfer Next stays disabled with no recipient email.
 
@@ -47,16 +47,16 @@ Shoppers enter first name, last name, phone, and date of birth. The email from s
 - Names only accept letters, spaces, apostrophes, and hyphens while typing.
 - **First / last name:** empty blur is quiet. A filled name with illegal characters shows “Letters only — no digits.” on blur. Empty or whitespace-only submit shows “First name is required.” / “Last name is required.”
 - **Phone:** empty blur is quiet. A partial or invalid number shows “Phone number is not valid. Please try again” on blur. Empty submit shows “Phone number is required.”
-- **Date of birth:** empty blur is quiet. A filled but invalid or future date shows the format / incorrect-date copy on blur. Empty submit shows “Date of birth is required.”
-- **Sign up** / Enter re-checks every field from the form. Nothing is sent until names, phone, and date of birth all pass.
+- **Date of birth:** `DateField` in numeric **MM/DD/YYYY** (calendar cannot pick a future day). Empty blur is quiet; whitespace-only counts as empty. A filled but invalid or future date shows “Date of birth is incorrect. Make sure it is in the correct format: MM/DD/YYYY” on blur — not the generic DateField hint. Submit shows “Date of birth is required.” only when there are no digits; visible but invalid text never shows required and incorrect at once.
+- **Sign up** / Enter re-checks every field: names from `FormData`, phone and date of birth from React state (kept in sync while typing). Nothing is sent until names, phone, and date of birth all pass.
 - Success signs them in. A phone that already belongs to an account shows the existing-phone message.
 
 ## Guest checkout
 
-Shoppers type email, first name, and last name, then **Continue to payment** or Enter. Flowchart: `docs/guest-contact-validations.mmd`.
+Shoppers type email, first name, and last name, then **Continue to payment** or Enter. Flowchart: `docs/guest-checkout-validations.mmd`.
 
-- **Email:** same blur and submit rules as sign-in — empty blur is quiet; invalid email on blur or submit uses “Email is invalid. Please try again.”; empty submit uses “Email address is required.”
-- **Names:** empty blur is quiet. A filled name with illegal characters shows “Letters only — no digits.” on blur. Empty or whitespace-only submit shows “First name is required.” / “Last name is required.”
+- **Email:** empty blur is quiet; invalid email on blur or submit uses “That email doesn’t look right.”; empty submit uses “We need an email to send your tickets to.”
+- **Names:** empty blur is quiet (illegal characters never enter the field while typing). Empty or whitespace-only submit shows “Add a first name.” / “Add a last name.”; pattern submit shows “Letters only — no digits.”
 - A 400 from email check or payment start stays on this form: “We could not start your checkout. Please check your details and try again.”
 - Success continues into payment.
 
@@ -93,19 +93,20 @@ Name, email, phone, and address each open a **Save** box. This is not a validate
 
 ## Promo code
 
-Shoppers type a code at checkout and press **Apply** or Enter. Flowchart: `docs/promo-code-validations.mmd`.
+Shoppers type a code at checkout and press **Apply** (or Enter once a code is in the field). Flowchart: `docs/promo-code-validations.mmd`.
 
-- Apply is disabled when the field is empty. Empty blur is quiet.
+- Apply is disabled when the field is empty; empty blur is quiet and no required message is shown.
 - A rejected code shows the server message and asks them to try again. That rejection stays on blur until the shopper edits the field.
 - A valid code shows the discount on the order. **Pay** still waits on Stripe and any required donation.
 
 ## Access code
 
-Shoppers type a code to unlock a seating zone and press **Unlock seats** / **Unlock offer** or Enter.
+Shoppers type a code to unlock locked offers on the seat map (**Unlock** / Enter), from the “Have a code?” dialog or the locked-seat card, or on a GA tier (**Unlock**). Flowchart: `docs/access-code-validations.mmd`.
 
-- Empty blur is quiet. Empty submit shows “Access code is required.”
-- A code that does not match shows “That code didn't match. Check with the event for the right one.” That rejection stays on blur until the shopper edits the field.
-- A matching code unlocks those seats or offers. Checking stays disabled only while a check is in progress.
+- Empty blur is quiet. **Unlock** stays enabled when the field is empty; empty submit shows “Please enter an access code.” and focuses the field.
+- A code that does not open any offer shows “That code didn't open anything. Check it and try again.” That rejection stays on blur until the shopper edits the field.
+- A matching code unlocks those offers and refreshes inventory. **Unlock** is disabled only while a check is in progress (“Checking…”).
+- GA demo tiers compare to an embedded code; live GA tiers may send the typed code via `?code=` instead of inline rejection.
 
 ## Seat-delivery menu
 

@@ -25,7 +25,6 @@ import {
   dropUserCart,
   getCart,
   getPaymentIntent,
-  processFreeOrder,
   processOrder,
   redeemPromoCode,
   removePromoCode,
@@ -44,7 +43,9 @@ import { checkoutMarketingOrganization } from "@/lib/marketingOptIn";
 import MarketingOptIn from "@/components/molecules/MarketingOptIn";
 import PromoCodeForm from "@/components/molecules/PromoCodeForm";
 import {
+  promoAppliedDisplayLabel,
   promoSummaryLabel,
+  saveCheckoutPromoLabelSnapshot,
   showCheckoutPromoCode,
 } from "@/lib/checkoutPromo";
 import { promoCodeRedeemDisplayMessage } from "@/lib/fieldValidation";
@@ -60,8 +61,11 @@ import {
 } from "@/lib/fundraisingCheckout";
 import {
   GUEST_CONTACT_COPY,
+  GUEST_STEP_COPY,
   guestContactStartFailed,
+  isComplimentaryWebsiteCart,
   isGuestEligibleCart,
+  guestBuyersEqual,
   parseGuestBuyer,
   setGuestCheckoutBuyer,
   type GuestBuyer,
@@ -69,23 +73,35 @@ import {
 } from "@/lib/guestCheckout";
 import { validateSubmittedEmail } from "@/lib/submitEmailValidation";
 import {
+  emailSubmitError,
   FIELD_COPY,
   nameFieldError,
-  requiredCopy,
+  normalizeEmail,
   type EmailFieldError,
 } from "@/lib/fieldValidation";
 import type { GuestDetails, GuestFieldError } from "../[slug]/GuestStep";
-import { ledgerOf, type LedgerRow } from "@/lib/checkoutLedger";
+import {
+  cardDetailsFromPaymentElements,
+  cardDetailsFromPaymentIntent,
+  paymentMethodIdFromPaymentIntent,
+  persistCheckoutPaymentHandoff,
+} from "@/lib/checkoutPaymentMethod";
+import {
+  ledgerOf,
+  saveCheckoutLedgerSnapshot,
+  type LedgerCart,
+  type LedgerRow,
+} from "@/lib/checkoutLedger";
 import {
   formatCurrency,
   formatEventWhen,
   imageUrl,
   isCartExpiredResponse,
   isCartGoneResponse,
-  isZeroFeeCompFlexPackCart,
 } from "@/lib/helpers";
 import { setLastKnown, useAuth } from "@/lib/auth";
 import { clearStoredCart, countCartItems, getStoredCart, setStoredCart } from "@/lib/cart";
+import { complimentaryCheckoutSuccessUrl } from "@/lib/complimentaryCheckout";
 import { hideIntercomLauncher } from "@/lib/intercom";
 import {
   injectMetaPixel,
@@ -165,19 +181,6 @@ type CartData = {
   [key: string]: unknown;
 };
 
-function isComplimentaryWebsiteCart(cart: CartData | null) {
-  if (!cart) return false;
-  if (cart.flex_pack && isZeroFeeCompFlexPackCart(cart.flex_pack)) return true;
-  if (cart.flex_pack || cart.package || cart.access_pass_template) return false;
-  const tickets = cart.tickets || [];
-  if (!tickets.length) return false;
-  return tickets.every((t) => {
-    if (t.free === true) return true;
-    const o = t.offer as { freeOffer?: boolean } | undefined;
-    return Boolean(o && typeof o === "object" && o.freeOffer === true);
-  });
-}
-
 const checkoutHydrateInFlight = new Set<string>();
 
 function checkoutMetaPixelId(
@@ -250,6 +253,7 @@ function chargeTotalOf(cart: CartData, donation = 0) {
    the promo code, and the pay call the scene reaches through `apiRef`. It tells the page what the total is as a promo changes it. */
 function CheckoutPaymentForm({
   intentId,
+  clientSecret,
   cart,
   donationChargeTotal = 0,
   donationRequirementMet,
@@ -262,8 +266,13 @@ function CheckoutPaymentForm({
   showMarketingOptIn = false,
   organizationName,
   optInMessage,
+  connectedAccountId = null,
+  stripeUsesConnectedAccount = false,
 }: {
   intentId: string;
+  clientSecret: string;
+  connectedAccountId?: string | null;
+  stripeUsesConnectedAccount?: boolean;
   cart: CartData;
   donationChargeTotal?: number;
   donationRequirementMet: boolean;
@@ -345,6 +354,13 @@ function CheckoutPaymentForm({
       setDiscountedPrice(res.data?.promoPricingDetails?.discountedPrice);
       setOriginalTotal(res.data?.promoPricingDetails?.originalPrice);
       setPromoDetails(res.data);
+      const details = res.data?.promoPricingDetails as
+        | { name?: string; code?: string }
+        | undefined;
+      saveCheckoutPromoLabelSnapshot(
+        intentId,
+        promoAppliedDisplayLabel(details?.name, details?.code),
+      );
       return null;
     } catch (err: unknown) {
       return { rejectedMessage: promoCodeRedeemDisplayMessage(err) };
@@ -373,6 +389,14 @@ function CheckoutPaymentForm({
     if (isRefreshingIntent) return { ok: false, message: "Updating your total. Try again in a moment." };
     if (!stripe || !elements) return { ok: false, message: "The payment form is not ready yet. Try again in a moment." };
     try {
+      const { error: submitError } = await elements.submit();
+      if (submitError) {
+        return {
+          ok: false,
+          message: submitError.message || "Check your card details and try again.",
+        };
+      }
+      const fromElements = await cardDetailsFromPaymentElements(stripe, elements);
       await processOrder(
         buildProcessOrderRequest(
           cart,
@@ -380,9 +404,46 @@ function CheckoutPaymentForm({
           showMarketingOptIn ? marketingEmailOptIn : undefined,
         ),
       );
-      const { error } = await stripe.confirmPayment({ elements, confirmParams: { return_url: window.location.href }, redirect: "if_required" });
+      const { error, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        confirmParams: { return_url: window.location.href },
+        redirect: "if_required",
+      });
       if (error) return { ok: false, message: error.message || "Card declined" };
+      let card = fromElements.snapshot;
+      if (!card?.last4) {
+        const fromPi = await cardDetailsFromPaymentIntent(
+          stripe,
+          paymentIntent,
+          clientSecret,
+        );
+        if (fromPi) card = { ...card, ...fromPi };
+      }
+      const paymentMethodId =
+        fromElements.paymentMethodId ??
+        paymentMethodIdFromPaymentIntent(paymentIntent);
+      const handoff = {
+        card,
+        paymentMethodId,
+        stripeUsesConnectedAccount,
+        connectedAccountId,
+      };
+      persistCheckoutPaymentHandoff(intentId, handoff);
+      const piId = paymentIntent?.id;
+      if (piId && piId !== intentId) {
+        persistCheckoutPaymentHandoff(piId, handoff);
+      }
+      if (isDiscountApplied && promoDiscountAmount > 0) {
+        saveCheckoutPromoLabelSnapshot(
+          intentId,
+          promoAppliedDisplayLabel(
+            promoPricing?.name,
+            promoPricing?.code ?? promoDiscountLabel,
+          ),
+        );
+      }
       sessionStorage.setItem("order", JSON.stringify({ id: cart.id }));
+      saveCheckoutLedgerSnapshot(intentId, cart as LedgerCart);
       return { ok: true };
     } catch (err: unknown) {
       if (isCartExpiredResponse(err)) {
@@ -391,7 +452,25 @@ function CheckoutPaymentForm({
       }
       return { ok: false, message: "Unable to complete purchase. Please try again." };
     }
-  }, [cart, donationRequirementMet, elements, intentId, isRefreshingIntent, marketingEmailOptIn, onExpired, showMarketingOptIn, stripe]);
+  }, [
+    cart,
+    donationRequirementMet,
+    elements,
+    clientSecret,
+    intentId,
+    isDiscountApplied,
+    isRefreshingIntent,
+    marketingEmailOptIn,
+    onExpired,
+    promoDiscountAmount,
+    promoDiscountLabel,
+    promoPricing?.code,
+    promoPricing?.name,
+    showMarketingOptIn,
+    stripe,
+    connectedAccountId,
+    stripeUsesConnectedAccount,
+  ]);
 
   useEffect(() => {
     apiRef.current = { touch: () => { void elements?.submit(); }, submit };
@@ -423,8 +502,7 @@ function CheckoutPaymentForm({
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-h-surface-secondary py-3 pl-4 pr-3">
               <span className="grid">
                 <b className="text-sm font-semibold">
-                  {(promoDetails?.promoPricingDetails as { code?: string } | undefined)
-                    ?.code || "Promo"}
+                  {promoSummaryLabel(promoDiscountLabel)}
                 </b>
                 <small className="text-sm text-h-muted">Promo code applied</small>
               </span>
@@ -443,10 +521,7 @@ function CheckoutPaymentForm({
               <Label htmlFor="promo" className={labelCls}>
                 Promo code
               </Label>
-              <PromoCodeForm
-                onRedeem={redeemPromo}
-                variant={dark ? "dark" : "light"}
-              />
+              <PromoCodeForm onRedeem={redeemPromo} />
             </div>
           )}
         </div>
@@ -481,6 +556,9 @@ function CheckoutPage() {
   const [stripeAccountContext, setStripeAccountContext] = useState<
     string | null | undefined
   >(undefined);
+  const [paymentConnectedAccountId, setPaymentConnectedAccountId] = useState<
+    string | null
+  >(null);
   const [fundraisingCampaign, setFundraisingCampaign] = useState<Record<
     string,
     unknown
@@ -508,6 +586,7 @@ function CheckoutPage() {
   const paymentContextRef = useRef<{
     connectedAccountId?: string | null;
   } | null>(null);
+  const stripeLoadedAccountRef = useRef<string | "__platform__" | null>(null);
 
   useEffect(() => {
     hideIntercomLauncher();
@@ -549,14 +628,17 @@ function CheckoutPage() {
     } finally {
       setLeaveOpen(false);
       setDropCartPending(false);
+      setExpiredOpen(false);
       setLeavingCheckout(true);
-      if (typeof window !== "undefined" && window.history.length > 1) {
-        router.back();
-      } else {
-        router.push(checkoutStartOverPath(cartRef.current));
-      }
+      router.push(checkoutStartOverPath(cartRef.current ?? cart));
     }
-  }, [dropCartPending, ensureCheckoutCartDropped, leavingCheckout, router]);
+  }, [
+    cart,
+    dropCartPending,
+    ensureCheckoutCartDropped,
+    leavingCheckout,
+    router,
+  ]);
 
   const handleStartOver = useCallback(async () => {
     if (dropCartPending || leavingCheckout) return;
@@ -588,9 +670,12 @@ function CheckoutPage() {
   const buildStripe = async (connectedAccountID: string | null) => {
     const key = process.env.NEXT_PUBLIC_STRIPE_KEY;
     if (!key) return;
+    const accountKey = connectedAccountID?.trim() || "__platform__";
+    if (stripeLoadedAccountRef.current === accountKey) return;
     const stripeObj = connectedAccountID
       ? await loadStripe(key, { stripeAccount: connectedAccountID })
       : await loadStripe(key);
+    stripeLoadedAccountRef.current = accountKey;
     setStripe(stripeObj);
   };
 
@@ -643,10 +728,10 @@ function CheckoutPage() {
   const guestEmailSubmitError = useCallback(
     (error: EmailFieldError | "network" | "startFailed"): GuestFieldError => {
       if (error === "required") {
-        return { field: "email", message: FIELD_COPY.emailRequired };
+        return { field: "email", message: GUEST_STEP_COPY.emailRequired };
       }
       if (error === "invalid") {
-        return { field: "email", message: FIELD_COPY.invalidEmail };
+        return { field: "email", message: GUEST_STEP_COPY.emailInvalid };
       }
       if (error === "network") {
         return { field: "email", message: FIELD_COPY.network };
@@ -663,14 +748,14 @@ function CheckoutPage() {
       if (firstIssue === "pattern" || lastIssue === "pattern") {
         return {
           field: firstIssue === "pattern" ? "firstName" : "lastName",
-          message: FIELD_COPY.namePattern,
+          message: GUEST_STEP_COPY.namePattern,
         };
       }
       if (firstIssue === "required") {
-        return { field: "firstName", message: requiredCopy("First name") };
+        return { field: "firstName", message: GUEST_STEP_COPY.firstNameRequired };
       }
       if (lastIssue === "required") {
-        return { field: "lastName", message: requiredCopy("Last name") };
+        return { field: "lastName", message: GUEST_STEP_COPY.lastNameRequired };
       }
       return { field: "form", message: GUEST_CONTACT_COPY.startFailed };
     },
@@ -682,14 +767,33 @@ function CheckoutPage() {
       if (!cartRef.current) return false;
       setGuestSubmitting(true);
       setGuestSubmitError(null);
-      const emailResult = await validateSubmittedEmail(details.email);
-      if (!emailResult.ok) {
-        setGuestSubmitting(false);
-        setGuestSubmitError(guestEmailSubmitError(emailResult.error));
-        return false;
+
+      const previous = guestBuyerRef.current;
+      const emailUnchanged =
+        Boolean(previous) &&
+        normalizeEmail(details.email) === normalizeEmail(previous!.email);
+
+      let normalizedEmail: string;
+      if (emailUnchanged) {
+        const localEmailError = emailSubmitError(details.email);
+        if (localEmailError) {
+          setGuestSubmitting(false);
+          setGuestSubmitError(guestEmailSubmitError(localEmailError));
+          return false;
+        }
+        normalizedEmail = normalizeEmail(details.email);
+      } else {
+        const emailResult = await validateSubmittedEmail(details.email);
+        if (!emailResult.ok) {
+          setGuestSubmitting(false);
+          setGuestSubmitError(guestEmailSubmitError(emailResult.error));
+          return false;
+        }
+        normalizedEmail = emailResult.email;
       }
+
       const buyer = parseGuestBuyer({
-        email: emailResult.email,
+        email: normalizedEmail,
         firstName: details.firstName,
         lastName: details.lastName,
         marketingEmailOptIn: details.marketing,
@@ -699,6 +803,12 @@ function CheckoutPage() {
         setGuestSubmitError(guestNameSubmitError(details));
         return false;
       }
+
+      if (previous && guestBuyersEqual(previous, buyer) && clientSecret) {
+        setGuestSubmitting(false);
+        return true;
+      }
+
       guestBuyerRef.current = buyer;
       try {
         await loadPaymentIntent(
@@ -735,6 +845,7 @@ function CheckoutPage() {
       }
     },
     [
+      clientSecret,
       fundraisingCampaign,
       fundraisingSelection,
       guestEmailSubmitError,
@@ -784,6 +895,7 @@ function CheckoutPage() {
         paymentContextRef.current = {
           connectedAccountId: warm.paymentConnectedAccountId,
         };
+        setPaymentConnectedAccountId(warm.paymentConnectedAccountId ?? null);
         if (!warm.cartOnly) {
           setStripeAccountContext(warm.stripeAccountContext);
         }
@@ -835,16 +947,9 @@ function CheckoutPage() {
         if (warm) {
           const cartData = warm.cart as CartData;
 
-          if (isComplimentaryWebsiteCart(cartData)) {
+          if (isComplimentaryWebsiteCart(cartData as GuestCheckoutCart)) {
             clearCheckoutWarm();
-            const processRes = await processFreeOrder({ cartId: cartData.id });
-            sessionStorage.setItem(
-              "order",
-              JSON.stringify({ id: processRes.data?.id }),
-            );
-            router.replace(
-              `/checkout/checkout-success/?intentId=${encodeURIComponent(processRes.data?.paymentIntentId)}`,
-            );
+            router.replace(complimentaryCheckoutSuccessUrl(cartData.id));
             return;
           }
 
@@ -860,6 +965,10 @@ function CheckoutPage() {
           setLoadError("No cart found. Please select tickets again.");
           return;
         }
+        if (isComplimentaryWebsiteCart(cartData as GuestCheckoutCart)) {
+          router.replace(complimentaryCheckoutSuccessUrl(cartData.id));
+          return;
+        }
         if (!isAuthenticated && !isGuestEligibleCart(cartData as GuestCheckoutCart)) {
           sendToLogin();
           return;
@@ -871,18 +980,6 @@ function CheckoutPage() {
           setStoredCart(cartData.id || cartId, itemCount);
         } else {
           clearStoredCart();
-        }
-
-        if (isComplimentaryWebsiteCart(cartData)) {
-          const processRes = await processFreeOrder({ cartId: cartData.id });
-          sessionStorage.setItem(
-            "order",
-            JSON.stringify({ id: processRes.data?.id }),
-          );
-          router.replace(
-            `/checkout/checkout-success/?intentId=${encodeURIComponent(processRes.data?.paymentIntentId)}`,
-          );
-          return;
         }
 
         const eventData = cartData.package
@@ -923,6 +1020,7 @@ function CheckoutPage() {
               : eventData?.organization?.test_connected_account_id;
 
         paymentContextRef.current = { connectedAccountId };
+        setPaymentConnectedAccountId(connectedAccountId ?? null);
 
         let resolvedCampaign: Record<string, unknown> | null = null;
         try {
@@ -1166,14 +1264,23 @@ function CheckoutPage() {
             : undefined,
           form: ({ apiRef, onComplete, onProgress }) =>
             clientSecret && stripe && elementsOptions && checkoutCart ? (
-              <Elements key={`${clientSecret}-${dark ? "d" : "l"}`} stripe={stripe} options={elementsOptions}>
+              <Elements
+                key={`${clientSecret}-${dark ? "d" : "l"}-${stripeAccountContext ?? "platform"}`}
+                stripe={stripe}
+                options={elementsOptions}
+              >
                 <CheckoutPaymentForm
-                  intentId={intentId} cart={checkoutCart} donationChargeTotal={donationPricing.totalCharge}
+                  intentId={intentId}
+                  clientSecret={clientSecret}
+                  cart={checkoutCart}
+                  donationChargeTotal={donationPricing.totalCharge}
                   donationRequirementMet={donationRequirementMet} isRefreshingIntent={isRefreshingIntent} onExpired={handleCartExpired}
                   apiRef={apiRef} onComplete={onComplete} onProgress={onProgress} onSummary={setSummary}
                   showMarketingOptIn={isAuthenticated}
                   organizationName={marketingOrg?.name}
                   optInMessage={marketingOrg?.opt_in_message}
+                  connectedAccountId={paymentConnectedAccountId}
+                  stripeUsesConnectedAccount={typeof stripeAccountContext === "string"}
                 />
               </Elements>
             ) : (

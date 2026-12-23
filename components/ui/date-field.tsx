@@ -87,11 +87,23 @@ function DateField({
   captionLayout,
   defaultMonth,
   numeric,
+  showFieldError = true,
+  invalidFormatMessage = "Enter a date like 06/14/2026 or Jun 14",
+  onTextChange,
+  onBlurText,
   ...props
 }: Common & {
   value?: Date | undefined
   defaultValue?: Date
   onValueChange?: (d: Date | undefined) => void
+  /** When false, keep the invalid border but let the parent show copy (e.g. login DOB rules). */
+  showFieldError?: boolean
+  /** Shown when typed text cannot be parsed (login uses `DOB_INVALID_MESSAGE` from `fieldValidation`). */
+  invalidFormatMessage?: string
+  /** Fires as the person types in the text field. */
+  onTextChange?: (text: string) => void
+  /** Fires when the field blurs after commit is attempted, with the visible text. */
+  onBlurText?: (text: string) => void
   /** Earliest and latest selectable day. */
   min?: Date
   max?: Date
@@ -124,12 +136,26 @@ function DateField({
     setError(null)
   }
   const finish = () => {
-    if (!text.trim()) return commit(undefined)
+    if (!text.trim()) {
+      commit(undefined)
+      onBlurText?.("")
+      return
+    }
     const d = parseDate(text)
-    if (!d) return setError("Enter a date like 06/14/2026 or Jun 14")
-    if (!inRange(d)) return setError(min && d < startOfDay(min) ? `Pick ${longFmt.format(min)} or later` : `Pick ${longFmt.format(max!)} or earlier`)
+    if (!d) {
+      setError(invalidFormatMessage)
+      onBlurText?.(text)
+      return
+    }
+    if (!inRange(d)) {
+      setError(min && d < startOfDay(min) ? `Pick ${longFmt.format(min)} or later` : `Pick ${longFmt.format(max!)} or earlier`)
+      onBlurText?.(text)
+      return
+    }
     commit(d)
-    setText(show(d))
+    const formatted = show(d)
+    setText(formatted)
+    onBlurText?.(formatted)
   }
   const disabled = (d: Date) => !inRange(d)
   const pick = (d: Date | undefined) => {
@@ -154,7 +180,12 @@ function DateField({
               isInvalid={props.isInvalid || error != null}
               onFocus={(e) => { setFocused(true); props.onFocus?.(e) }}
               onBlur={(e) => { setFocused(false); finish(); props.onBlur?.(e) }}
-              onChange={(e) => { setText(numeric ? maskDate(e.target.value) : e.target.value); if (error) setError(null) }}
+              onChange={(e) => {
+                const next = numeric ? maskDate(e.target.value) : e.target.value
+                setText(next)
+                onTextChange?.(next)
+                if (error) setError(null)
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") { e.preventDefault(); finish() }
                 if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true) }
@@ -183,7 +214,7 @@ function DateField({
           ) : null}
         </PopoverContent>
       </Popover>
-      {error ? <FieldError>{error}</FieldError> : null}
+      {showFieldError && error ? <FieldError>{error}</FieldError> : null}
     </>
   )
 }

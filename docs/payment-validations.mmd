@@ -1,6 +1,8 @@
 %% Checkout — POST /payment/intent and POST /orders/process
 
-%% Source: app/checkout/page.tsx, lib/checkoutPaymentErrors.ts
+%% Source: app/checkout/page.tsx (CheckoutPaymentForm.submit), app/[slug]/CheckoutScene.tsx
+
+%%         (TearToPay onAttempt / torn, payError), lib/helpers.ts (cart response helpers)
 
 %% API:    blocktickets POST /payment/intent
 
@@ -8,15 +10,19 @@
 
 %%         Stripe Payment Element (confirmPayment)
 
-%% Guest contact is documented in docs/guest-contact-validations.mmd.
+%% Guest contact and guest intent are documented in docs/guest-checkout-validations.mmd.
 
 %% Promo code is documented in docs/promo-code-validations.mmd.
 
-%% Intent is created for a signed-in shopper on checkout load, or after guest
+%% Signed-in shoppers get POST /payment/intent on checkout load. Guests get intent after
 
-%% contact succeeds. Pay stays disabled until Stripe reports complete.
+%% guest contact succeeds. Until clientSecret exists, the payment panel shows Loading payment.
 
-%% Checkout does not call elements.submit() — that rejects confirmPayment.
+%% Tear stub: disabled only when the hold clock has expired. Incomplete card: tear runs onAttempt,
+
+%% calls elements.submit() (touch), Stripe marks fields — stub does not tear. Complete card: tear
+
+%% runs processOrder then confirmPayment. Errors show in a danger Note under the form, not a modal.
 
 %% --- Checkout load (before intent) ---
 
@@ -26,69 +32,74 @@
 
 %% | Missing event on a ticket cart | Intent cannot be created | Unable to load checkout. Please try again. |
 
+%% | Logged out, cart not guest-eligible | — | Redirect to login (no payment step) |
+
 %% --- POST /payment/intent ---
 
 %% | Status | API meaning | Displayed copy |
 
-%% | 200 | clientSecret + paymentIntentId | Show Stripe Payment Element |
+%% | 200 | clientSecret + paymentIntentId | Stripe Payment Element (CheckoutScene payment step) |
 
-%% | 404 / 410 | Cart missing or abandoned | (leave checkout — cart gone) |
+%% | 404 / 410 | Cart missing or abandoned | Cart expired popup — Your reserved tickets were released. Please select tickets again. |
 
 %% | 500 / other | (any other) | Unable to load checkout. Please try again. |
 
-%% --- Pay — POST /orders/process then stripe.confirmPayment ---
+%% --- Pay — TearToPay → POST /orders/process → stripe.confirmPayment ---
 
-%% Pay is disabled until Stripe onChange.complete is true, Stripe is ready,
+%% Card number / expiry / CVC are validated by Stripe, not shopper field helpers.
 
-%% and any required fundraising donation is satisfied.
+%% CheckoutPaymentForm.submit order: guards when Stripe or intent refresh is not ready,
 
-%% Card number / expiry / CVC are validated by Stripe, not by shopper field helpers.
+%% then processOrder, then confirmPayment (redirect if_required).
 
-%% Process API errors (except 410) show in the Card declined popup.
+%% 410 on process calls onExpired (cart expired popup) and may surface copy below the form.
 
-%% 410 opens the Cart expired popup — the same one as the hold countdown.
-
-%% A Stripe throw has no response body; copy is the Stripe message or Card declined.
+%% Other process failures do not read API error.message — one generic line below the form.
 
 %% | Step | Source | Displayed copy |
 
-%% | POST /orders/process 410 | Cart timed out | Cart expired popup — Your reserved tickets were released. Please select tickets again. |
+%% | onAttempt: guest step not done | CheckoutScene needGuest | Tear blocked (stay on guest step) |
 
-%% | POST /orders/process other (has response) | {error.message} when present | Card declined modal: API message |
+%% | onAttempt: hold expired | TearToPay disabled | Tear blocked |
 
-%% | POST /orders/process other (has response) | (no message) | Card declined modal: Unable to complete purchase. Please try again. |
+%% | onAttempt: card incomplete | elements.submit via touch | Stripe field validation (no payError yet) |
 
-%% | stripe.confirmPayment error | Stripe message | Card declined modal: Stripe message, or Card declined |
+%% | onAttempt: api not ready | CheckoutScene | The card form is not ready yet. Try again in a moment. |
 
-%% | PaymentIntent requires_payment_method or canceled | Poll / confirm | Card declined |
+%% | submit: intent refreshing | CheckoutPaymentForm | Updating your total. Try again in a moment. |
 
-%% | PaymentIntent still not succeeded after 15s | Poll timeout | Payment is still processing. Please wait a moment. |
+%% | submit: Stripe not ready | CheckoutPaymentForm | The payment form is not ready yet. Try again in a moment. |
+
+%% | POST /orders/process 410 | Cart timed out | Cart expired popup — Your reserved tickets were released. Please select tickets again.; may also show Your cart expired, so nothing was charged. in the Note |
+
+%% | POST /orders/process other | (any failure) | Unable to complete purchase. Please try again. (danger Note) |
+
+%% | stripe.confirmPayment error | Stripe message | Stripe message, or Card declined (danger Note) |
+
+%% | Payment succeeded | confirmPayment ok | Navigate to checkout success |
 
 flowchart TD
   start[Checkout] --> hasCart{Cart?}
   hasCart -->|missing| noCart["No cart found. Please select tickets again."]
-  hasCart -->|ok| createIntent[POST /payment/intent]
+  hasCart -->|ok| createIntent[POST /payment/intent when signed in or after guest ok]
   createIntent --> intentFail{API response?}
   intentFail -->|200| payForm[Stripe Payment Element]
-  intentFail -->|404 / 410| cartGone[Leave checkout — cart gone]
+  intentFail -->|404 / 410| cartExpired["Cart expired popup — Your reserved tickets were released. Please select tickets again."]
   intentFail -->|other| loadError["Unable to load checkout. Please try again."]
-  payForm --> stripeComplete{Stripe complete?}
-  stripeComplete -->|no| payDisabled[Pay disabled]
-  stripeComplete -->|yes| payEnabled[Pay enabled]
-  payEnabled --> payClick[Pay]
-  payClick --> process[POST /orders/process]
+  payForm --> tear[Tear to pay]
+  tear --> attempt{onAttempt ok?}
+  attempt -->|guest / expired / not ready| tearBlock[Tear blocked or payError Note]
+  attempt -->|card incomplete| stripeTouch[elements.submit — Stripe marks fields]
+  attempt -->|card complete| torn[CheckoutPaymentForm.submit]
+  torn --> ready{Stripe ready and not refreshing?}
+  ready -->|no| payNote["Note under form — ready or updating copy"]
+  ready -->|yes| process[POST /orders/process]
   process --> processFail{API response?}
-  processFail -->|410| cartExpired["Cart expired — Your reserved tickets were released. Please select tickets again."]
-  processFail -->|other with message| processApi["API message"]
-  processFail -->|other no message| unable["Unable to complete purchase. Please try again."]
+  processFail -->|410| cartExpired
+  processFail -->|other| unable["Unable to complete purchase. Please try again."]
   processFail -->|ok| confirm[stripe.confirmPayment]
   confirm --> confirmFail{Result?}
   confirmFail -->|Stripe error| stripeMsg["Stripe message or Card declined"]
-  confirmFail -->|requires_payment_method / canceled| declined["Card declined"]
-  confirmFail -->|still processing after 15s| stillProcessing["Payment is still processing. Please wait a moment."]
-  confirmFail -->|succeeded| success[Checkout success]
-  stripeMsg --> declineModal[Card declined modal]
-  declined --> declineModal
-  stillProcessing --> declineModal
-  processApi --> declineModal
-  unable --> declineModal
+  confirmFail -->|ok| success[Checkout success]
+  stripeMsg --> payNote
+  unable --> payNote

@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   clampQuantity,
   DEFAULT_SEATED_TICKET_LIMIT,
+  limitsFromGaTier,
+  countSeatedTicketsOnOffer,
   limitsFromTicketGroup,
+  offerSelectionKey,
+  offerDetailRestrictionLabel,
+  seatedOfferDropdownDisabledHint,
+  seatedOfferOrderRestrictionLabel,
+  seatedOfferSwitchAllowed,
+  seatedPerOfferCheckoutRestriction,
+  selectedSeatedPerOfferValid,
   offerRestrictionLimits,
   partyQuantityChoices,
   quantitiesForLimits,
@@ -494,5 +503,367 @@ describe("quantityRestrictionLabel", () => {
     expect(
       quantityRestrictionLabel({ min: 2, max: 4, step: 2, valid: true }),
     ).toBe("2–4 per order · Increments of 2");
+  });
+});
+
+describe("limitsFromGaTier", () => {
+  it("uses tier inventory instead of only the lead ticket group's row count", () => {
+    const lead = {
+      GA: true,
+      availableCount: 1,
+      listing: { quantity: 1 },
+      offer: { name: "Standard" },
+    };
+    const limits = limitsFromGaTier(
+      { cartGroup: lead, available: 48 },
+      DEFAULT_SEATED_TICKET_LIMIT,
+    );
+    expect(limits.max).toBeGreaterThan(1);
+    expect(quantityIsAllowed(4, limits)).toBe(true);
+  });
+});
+
+describe("limitsFromTicketGroup GA", () => {
+  it("does not lock quantity to resale listing.quantity on GA groups", () => {
+    const group = {
+      GA: true,
+      availableCount: 48,
+      listing: { quantity: 1 },
+      offer: { name: "Standard" },
+    };
+    const limits = limitsFromTicketGroup(group, DEFAULT_SEATED_TICKET_LIMIT);
+    expect(limits.max).toBeGreaterThan(1);
+    expect(quantityIsAllowed(4, limits)).toBe(true);
+  });
+});
+
+describe("offerDetailRestrictionLabel", () => {
+  it("matches seated and GA offer limit copy", () => {
+    const group = { offer: { limit: 2 }, GA: true };
+    const limits = { min: 2, max: 2, step: 1, valid: true };
+    expect(offerDetailRestrictionLabel(group, limits, 48)).toBe("Exact of 2");
+    expect(
+      offerDetailRestrictionLabel(group, limits, 48, null, {
+        hideUnconstrainedGaDefault: true,
+      }),
+    ).toBe("Exact of 2");
+  });
+
+  it("caps configured min–max label to row stepper limits", () => {
+    const group = { offer: { minQuantity: 2, maxQuantity: 6 } };
+    const limits = { min: 2, max: 5, step: 1, valid: true };
+    expect(offerDetailRestrictionLabel(group, limits, 5)).toBe(
+      "2–5 per order",
+    );
+  });
+
+  it("caps stepped label to row inventory", () => {
+    const group = { offer: { minQuantity: 2, multipleOf: 4 } };
+    const limits = { min: 2, max: 8, step: 4, valid: true };
+    expect(offerDetailRestrictionLabel(group, limits, 8)).toBe(
+      "2–8 per order · Increments of 4",
+    );
+  });
+});
+
+describe("seatedOfferDropdownDisabledHint", () => {
+  const std2 = {
+    offer: { id: "std2", name: "standard 2", minQuantity: 2, maxQuantity: 4, multipleOf: 2 },
+    seatId: "a",
+  };
+  const std = { offer: { id: "std", name: "Standard" }, seatId: "b" };
+
+  it("uses limit copy for disabled restricted options", () => {
+    const picked = [
+      { ...std2, seatId: "6" },
+      { ...std2, seatId: "7" },
+    ];
+    const atMax = [0, 1, 2, 3].map((n) => ({
+      ...std2,
+      seatId: String(5 + n),
+    }));
+    expect(
+      seatedOfferSwitchAllowed(atMax, "9", { ...std2, seatId: "9" }),
+    ).toBe(false);
+    expect(
+      seatedOfferDropdownDisabledHint(atMax, "9", { ...std2, seatId: "9" }),
+    ).toBe("Limit already reached");
+    expect(
+      seatedOfferDropdownDisabledHint(
+        picked,
+        "8",
+        { ...std2, seatId: "8" },
+      ),
+    ).toBe("");
+  });
+});
+
+describe("seatedOfferOrderRestrictionLabel", () => {
+  it("hides copy when the offer sets no quantity rules", () => {
+    expect(
+      seatedOfferOrderRestrictionLabel({ offer: { name: "Standard" } }),
+    ).toBeNull();
+    expect(
+      seatedOfferOrderRestrictionLabel(
+        { offer: { name: "Standard" } },
+        19,
+      ),
+    ).toBeNull();
+  });
+
+  it("shows copy when the offer sets rules", () => {
+    expect(
+      seatedOfferOrderRestrictionLabel({
+        offer: { limit: 2 },
+      }),
+    ).toBe("Exact of 2");
+    expect(
+      seatedOfferOrderRestrictionLabel({
+        offer: { minQuantity: 2, maxQuantity: 5 },
+      }),
+    ).toBe("2–5 per order");
+  });
+});
+
+describe("seated per-offer totals", () => {
+  const pairOffer = {
+    offer: { id: "pair", minQuantity: 2, maxQuantity: 2 },
+    seatId: "a",
+  };
+  const stdOffer = {
+    offer: { id: "std", minQuantity: 1, maxQuantity: 19 },
+    seatId: "b",
+  };
+
+  it("counts seats on the same offer key", () => {
+    const key = offerSelectionKey(pairOffer);
+    const selected = [
+      { ...pairOffer, seatId: "1" },
+      { ...pairOffer, seatId: "2" },
+      stdOffer,
+    ];
+    expect(countSeatedTicketsOnOffer(selected, key)).toBe(2);
+    expect(countSeatedTicketsOnOffer(selected, key, "1")).toBe(1);
+  });
+
+  it("allows stepped offers when aggregate count can still reach a valid total", () => {
+    const stepped = {
+      offer: { id: "s2", minQuantity: 2, maxQuantity: 4, multipleOf: 2 },
+      seatId: "a",
+    };
+    const three = [0, 1, 2].map((n) => ({
+      offer: { id: "std" },
+      seatId: String(5 + n),
+    }));
+    expect(
+      seatedOfferSwitchAllowed(three, "6", { ...stepped, seatId: "6" }),
+    ).toBe(true);
+    const allStepped = [
+      { ...stepped, seatId: "5" },
+      { ...stepped, seatId: "6" },
+      { ...stepped, seatId: "7" },
+    ];
+    expect(
+      seatedOfferSwitchAllowed(allStepped, "5", {
+        ...stepped,
+        seatId: "5",
+      }),
+    ).toBe(false);
+    expect(selectedSeatedPerOfferValid(allStepped)).toBe(false);
+  });
+
+  it("allows exact-2 when enough seats are picked, not when only one seat is", () => {
+    const oneSeat = [{ ...stdOffer, seatId: "1" }];
+    expect(
+      seatedOfferSwitchAllowed(oneSeat, "1", { ...pairOffer, seatId: "1" }),
+    ).toBe(false);
+    const twoStandard = [
+      { ...stdOffer, seatId: "12" },
+      { ...stdOffer, seatId: "13" },
+    ];
+    expect(
+      seatedOfferSwitchAllowed(
+        twoStandard,
+        "13",
+        { ...pairOffer, seatId: "13" },
+      ),
+    ).toBe(true);
+    const fourStandard = [0, 1, 2, 3].map((n) => ({
+      ...stdOffer,
+      seatId: String(6 + n),
+    }));
+    expect(
+      seatedOfferSwitchAllowed(
+        fourStandard,
+        "7",
+        { ...pairOffer, seatId: "7" },
+      ),
+    ).toBe(true);
+    const twoOnPair = [
+      { ...pairOffer, seatId: "1" },
+      { ...pairOffer, seatId: "2" },
+    ];
+    expect(
+      seatedOfferSwitchAllowed(twoOnPair, "11", { ...pairOffer, seatId: "11" }),
+    ).toBe(false);
+  });
+
+  it("requires exactly two seats on an exact-2 offer before checkout", () => {
+    const oneOnPair = [{ ...pairOffer, seatId: "1" }];
+    expect(selectedSeatedPerOfferValid(oneOnPair)).toBe(false);
+    expect(seatedPerOfferCheckoutRestriction(oneOnPair)).toEqual({
+      offerName: "This offer",
+      restrictionLabel: "2 per order",
+    });
+    const named = [
+      {
+        offer: { id: "std2", name: "standard 2", limit: 2 },
+        seatId: "1",
+      },
+    ];
+    expect(seatedPerOfferCheckoutRestriction(named)).toEqual({
+      offerName: "standard 2",
+      restrictionLabel: "2 per order",
+    });
+    const twoOnPair = [
+      { ...pairOffer, seatId: "1" },
+      { ...pairOffer, seatId: "2" },
+    ];
+    expect(selectedSeatedPerOfferValid(twoOnPair)).toBe(true);
+  });
+
+  it("allows standard 2 on seat 8 when only seat 6 has it yet", () => {
+    const std2 = {
+      offer: { id: "std2", name: "standard 2", minQuantity: 2, maxQuantity: 4, multipleOf: 2 },
+      seatId: "a",
+    };
+    const std = { offer: { id: "std" }, seatId: "b" };
+    const picked = [
+      { ...std2, seatId: "6" },
+      { ...std, seatId: "7" },
+      { ...std, seatId: "8" },
+    ];
+    expect(
+      seatedOfferSwitchAllowed(picked, "8", { ...std2, seatId: "8" }),
+    ).toBe(true);
+    expect(
+      seatedOfferSwitchAllowed(picked, "7", { ...std2, seatId: "7" }),
+    ).toBe(true);
+  });
+
+  it("allows standard 2 on middle seat when ends have it but total can reach two", () => {
+    const std2 = {
+      offer: { id: "std2", name: "standard 2", minQuantity: 2, maxQuantity: 4, multipleOf: 2 },
+      seatId: "a",
+    };
+    const std = { offer: { id: "std" }, seatId: "b" };
+    const picked = [
+      { ...std2, seatId: "6" },
+      { ...std, seatId: "7" },
+      { ...std2, seatId: "8" },
+    ];
+    expect(
+      seatedOfferSwitchAllowed(picked, "7", { ...std2, seatId: "7" }),
+    ).toBe(true);
+    expect(selectedSeatedPerOfferValid(picked)).toBe(true);
+  });
+
+  it("disables standard 2 when order-wide count exceeds the offer max", () => {
+    const std2 = {
+      offer: { id: "std2", name: "standard 2", minQuantity: 2, maxQuantity: 4, multipleOf: 2 },
+      seatId: "a",
+    };
+    const picked = [5, 6, 7, 8, 9].map((n) => ({ ...std2, seatId: String(n) }));
+    expect(selectedSeatedPerOfferValid(picked)).toBe(false);
+    for (const seatId of ["5", "7", "9"]) {
+      expect(
+        seatedOfferSwitchAllowed(picked, seatId, { ...std2, seatId }),
+      ).toBe(false);
+      expect(
+        seatedOfferDropdownDisabledHint(picked, seatId, { ...std2, seatId }),
+      ).toBe("Limit already reached");
+    }
+  });
+
+  it("keeps standard 2 enabled when this seat already uses it", () => {
+    const std2 = {
+      offer: { id: "std2", name: "standard 2", minQuantity: 2, maxQuantity: 4, multipleOf: 2 },
+      seatId: "a",
+    };
+    const std = { offer: { id: "std" }, seatId: "b" };
+    const picked = [
+      { ...std2, seatId: "6" },
+      { ...std, seatId: "7" },
+      { ...std2, seatId: "8" },
+    ];
+    expect(
+      seatedOfferSwitchAllowed(picked, "8", { ...std2, seatId: "8" }),
+    ).toBe(true);
+    expect(
+      seatedOfferSwitchAllowed(picked, "6", { ...std2, seatId: "6" }),
+    ).toBe(true);
+  });
+
+  it("allows Standard while stepped offer is below minimum until checkout", () => {
+    const std2 = {
+      offer: { id: "std2", minQuantity: 2, maxQuantity: 4, multipleOf: 2 },
+    };
+    const std = { offer: { id: "std" } };
+    const picked = [
+      { ...std2, seatId: "5" },
+      { ...std, seatId: "6" },
+    ];
+    expect(selectedSeatedPerOfferValid(picked)).toBe(false);
+    expect(
+      seatedOfferSwitchAllowed(picked, "6", { ...std, seatId: "6" }),
+    ).toBe(true);
+    expect(
+      seatedOfferSwitchAllowed(picked, "6", { ...std2, seatId: "6" }),
+    ).toBe(true);
+    expect(
+      seatedOfferSwitchAllowed(picked, "5", { ...std, seatId: "5" }),
+    ).toBe(true);
+  });
+
+  it("validates exact-2 with limit field and mixed three-seat assignment", () => {
+    const std2 = { offer: { id: "std2", limit: 2 }, seatId: "a" };
+    const std = { offer: { id: "std" }, seatId: "b" };
+    const mixed = [
+      { ...std2, seatId: "10" },
+      { ...std, seatId: "11" },
+      { ...std2, seatId: "12" },
+    ];
+    expect(selectedSeatedPerOfferValid(mixed)).toBe(true);
+    expect(
+      seatedOfferSwitchAllowed(mixed, "11", { ...std2, seatId: "11" }),
+    ).toBe(false);
+    expect(
+      seatedOfferSwitchAllowed(mixed, "10", { ...std, seatId: "10" }),
+    ).toBe(true);
+    expect(
+      seatedOfferSwitchAllowed(mixed, "11", { ...std, seatId: "11" }),
+    ).toBe(true);
+    const allStd2 = [0, 1, 2].map((n) => ({
+      ...std2,
+      seatId: String(20 + n),
+    }));
+    expect(selectedSeatedPerOfferValid(allStd2)).toBe(false);
+  });
+
+  it("ignores GA rows when validating seated per-offer totals", () => {
+    const ga = { GA: true, offer: { id: "ga" }, seatId: "ga-1", quantity: 5 };
+    const twoOnPair = [
+      { ...pairOffer, seatId: "1" },
+      { ...pairOffer, seatId: "2" },
+    ];
+    expect(selectedSeatedPerOfferValid([ga, ...twoOnPair])).toBe(true);
+  });
+
+  it("passes when only unrestricted seated offers are selected", () => {
+    const three = [0, 1, 2].map((n) => ({
+      ...stdOffer,
+      seatId: String(n),
+    }));
+    expect(selectedSeatedPerOfferValid(three)).toBe(true);
   });
 });

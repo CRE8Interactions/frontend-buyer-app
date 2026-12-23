@@ -14,6 +14,7 @@ export const FIELD_COPY = {
   codeIncorrect: "Code is incorrect. Please try again",
   accessCodeIncorrect:
     "That code didn't match. Check with the event for the right one.",
+  accessCodeRequired: "Please enter an access code.",
   promoCodeRequired: "Enter a promo code.",
   phoneRequired: "Phone number is required.",
   phoneInvalid: "Phone number is not valid. Please try again",
@@ -322,6 +323,19 @@ export function dobSubmitError(value: string): DobFieldError {
   const next = formatDobInput(value);
   if (!next) return "required";
   if (!isValidDob(next)) return "invalid";
+  return null;
+}
+
+/** Blur copy for DOB: empty is quiet; typed-but-invalid uses `DOB_INVALID_MESSAGE`. */
+export function dobBlurMessage(value: string): string | null {
+  return dobBlurError(value) === "invalid" ? DOB_INVALID_MESSAGE : null;
+}
+
+/** Submit copy for DOB: required vs incorrect format (`DOB_*_MESSAGE`). */
+export function dobSubmitMessage(value: string): string | null {
+  const issue = dobSubmitError(value);
+  if (issue === "required") return DOB_REQUIRED_MESSAGE;
+  if (issue === "invalid") return DOB_INVALID_MESSAGE;
   return null;
 }
 

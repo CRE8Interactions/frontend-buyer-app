@@ -1,21 +1,125 @@
-%% Platform routes: each node is path then the component that renders.
+%% Platform routes — marketing, auth, account, delivery, internal previews
+
+%% Source: app/page.tsx, app/browse, app/search, app/login, app/wallet, app/settings/*,
+
+%%         app/my-*, app/concept, app/sell-with-us, app/our-story, app/case-study,
+
+%%         app/t/*, app/tickets/*, policy pages, app/map-studio/*
+
+%% Storefront purchase URLs: docs/storefront-routes.mmd. Checkout: docs/checkout-routes.mmd.
+
+%% --- All platform app pages (page.tsx) ---
+
+%% | Path | Page export | Notes |
+
+%% | / | Home | Marketing landing |
+
+%% | /browse | BrowsePage → BrowseStudio | Event discovery |
+
+%% | /search | SearchPage | |
+
+%% | /our-story | OurStoryPage | |
+
+%% | /sell-with-us | SellPage | |
+
+%% | /case-study/:slug | case study page | |
+
+%% | /concept | ConceptLanding | Marketing concept (noindex layout) |
+
+%% | /privacy-policy | Page | Policies |
+
+%% | /terms-conditions | Page | |
+
+%% | /purchase-policy | Page | |
+
+%% | /cookies-policy | Page | |
+
+%% | /disclaimer | Page | |
+
+%% | /login | LoginPage → LoginClient | |
+
+%% | /wallet | WalletPage → Wallet | |
+
+%% | /my-tickets | TeamAccountPage | |
+
+%% | /my-listings | MyListingsPage | |
+
+%% | /my-transfers | MyTransfersPage | |
+
+%% | /my-collectables | MyCollectablesPage | |
+
+%% | /settings | SettingsPage | |
+
+%% | /settings/personal-details | PersonalDetailsPage | |
+
+%% | /settings/login-security | LoginSecurityPage | |
+
+%% | /settings/payment-information | PaymentInformationPage | |
+
+%% | /settings/withdraw-invoices | WithdrawInvoicesPage | |
+
+%% | /settings/withdraw-invoices/invoice/:id | InvoiceDetailPage | |
+
+%% | /t/:token | SmsTicketsPage → SmsTickets | |
+
+%% | /tickets/:token | re-export SmsTicketsPage | Same handler as /t/:token |
+
+%% | /map-studio | MapStudioIndex | noindex; dev index |
+
+%% | /map-studio/season | SeasonDemoPage | noindex; season checkout demo |
+
+%% | /map-studio/ga | GaStudioPage | noindex; GA studio demo |
+
+%% | /map-studio/:slug/:shortcode | MapStudioPage | noindex; copy of event tickets UI |
+
+%% app/my-events/ and app/my-packages/ have layouts only (no page.tsx yet).
 
 flowchart TD
-  home["/ → app/page.tsx"]
-  browse["/browse → BrowseHome"]
-  search["/search → SearchPage"]
-  login["/login → LoginPage"]
-  signOut["/sign-out → SignOut"]
-  story["/our-story → MarketingPage"]
-  sell["/sell → SellWithUs"]
-  caseStudy["/case-study/:slug → MarketingPage"]
-  design["/design-system → MarketingPage"]
-  privacy["/privacy-policy → Policies"]
-  terms["/terms-conditions → Policies"]
-  purchase["/purchase-policy → Policies"]
-  cookies["/cookies-policy → Policies"]
-  disclaimer["/disclaimer → Policies"]
-  survey["/s/:token → PublicSurveyClient"]
-  unsub["/s/unsubscribe → SurveyUnsubscribeClient"]
-  smsShort["/t/:token → SmsTicketsClient"]
-  smsLong["/tickets/:token → SmsTicketsClient"]
+  subgraph marketing [Marketing]
+    home["/ → Home"]
+    browse["/browse → BrowseStudio"]
+    search["/search"]
+    story["/our-story"]
+    sell["/sell-with-us"]
+    caseStudy["/case-study/:slug"]
+    concept["/concept"]
+    privacy["/privacy-policy"]
+    terms["/terms-conditions"]
+    purchase["/purchase-policy"]
+    cookies["/cookies-policy"]
+    disclaimer["/disclaimer"]
+  end
+
+  subgraph auth [Auth]
+    login["/login → LoginClient"]
+  end
+
+  subgraph account [Account]
+    wallet["/wallet → Wallet"]
+    myTickets["/my-tickets"]
+    myListings["/my-listings"]
+    myTransfers["/my-transfers"]
+    myCollectables["/my-collectables"]
+    settings["/settings"]
+    settings --> settingsPersonal["personal-details"]
+    settings --> settingsSecurity["login-security"]
+    settings --> settingsPay["payment-information"]
+    settings --> settingsInvoices["withdraw-invoices"]
+    settingsInvoices --> settingsInvoice["invoice/:id"]
+  end
+
+  subgraph delivery [Delivery]
+    smsShort["/t/:token → SmsTickets"]
+    smsLong["/tickets/:token"]
+  end
+
+  subgraph mapStudio [Map studio preview noindex]
+    msIndex["/map-studio"]
+    msSeason["/map-studio/season"]
+    msGa["/map-studio/ga"]
+    msEvent["/map-studio/:slug/:shortcode"]
+  end
+
+  browse --> storefront["storefront-routes.mmd"]
+  login --> wallet
+  login --> settings

@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import CartButton from "@/components/organisms/CartButton";
 import WalletMenu from "@/components/organisms/WalletMenu";
 import { Loader } from "@/components/ui/loader";
-import { displayName, useAuth, setLastKnown } from "@/lib/auth";
+import { displayName, signOutToBrowse, useAuth, setLastKnown } from "@/lib/auth";
 import Button from "@/components/atoms/Button";
 
 /**
@@ -23,7 +23,7 @@ export default function AppShell({
   requireAuth?: boolean;
   hideHeader?: boolean;
 }) {
-  const { user, ready, isAuthenticated, logout } = useAuth();
+  const { user, ready, isAuthenticated } = useAuth();
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -86,8 +86,7 @@ export default function AppShell({
                   <WalletMenu
                     user={menuUser}
                     onLogout={() => {
-                      logout();
-                      window.location.href = "/";
+                      signOutToBrowse();
                     }}
                   />
                 ) : (

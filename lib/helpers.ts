@@ -54,6 +54,36 @@ export const toIanaTimezone = (timezone?: TimezoneLike) => {
   return ABBR_TO_IANA[timezone.toUpperCase()] ?? timezone;
 };
 
+/** IANA zone safe for `Intl.DateTimeFormat` (maps API abbr like EDT → America/New_York). */
+export function intlTimeZone(timezone?: TimezoneLike): string | undefined {
+  const iana = toIanaTimezone(timezone);
+  if (!iana) return undefined;
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone: iana });
+    return iana;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Venue timezone from event or order payloads (flat or Strapi nested). */
+export function eventVenueTimezone(event: unknown): TimezoneLike {
+  if (!event || typeof event !== "object") return undefined;
+  const e = event as Record<string, unknown>;
+  const venue = e.venue;
+  if (!venue || typeof venue !== "object") return undefined;
+  const v = venue as Record<string, unknown>;
+  if (v.timezone != null) return v.timezone as TimezoneLike;
+  const data = v.data;
+  if (data && typeof data === "object") {
+    const attrs = (data as Record<string, unknown>).attributes;
+    if (attrs && typeof attrs === "object") {
+      return (attrs as Record<string, unknown>).timezone as TimezoneLike;
+    }
+  }
+  return undefined;
+}
+
 /** Comp/sponsorship flex packs: package price $0 and no voucher fees. */
 export const isZeroFeeCompFlexPackCart = (
   flexPack?: { price?: unknown; gameTickets?: unknown } | null,

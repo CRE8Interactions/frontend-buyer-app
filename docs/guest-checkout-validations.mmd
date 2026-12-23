@@ -1,0 +1,80 @@
+%% Guest checkout — "Where should we send your tickets?" (GuestStep)
+
+%% Source: app/[slug]/GuestStep.tsx, app/checkout/page.tsx (confirmGuestBuyer, guestEmailSubmitError),
+
+%%         lib/guestCheckout.ts (GUEST_STEP_COPY, GUEST_CONTACT_COPY),
+
+%%         lib/fieldValidation.ts (FIELD_COPY.network), lib/submitEmailValidation.ts
+
+%% API:    blocktickets POST /registration/validate-email
+
+%%         blocktickets POST /payment/intent (after this form ok)
+
+%% Shared helper: validateSubmittedEmail — result codes only (subgraph below).
+
+%% Guest copy: GUEST_STEP_COPY, GUEST_CONTACT_COPY, FIELD_COPY.network via guestEmailSubmitError.
+
+%% GuestStep client gate (before validateSubmittedEmail): lighter email regex + GUEST_STEP_COPY on Continue.
+
+%% Re-submit after Edit: if guestBuyersEqual previous and clientSecret exists — skip intent and SendGrid.
+
+%% If only name/marketing changed — local emailSubmitError only, no POST /registration/validate-email.
+
+%% Names: nameFieldError / GUEST_STEP_COPY. Intent errors: see payment-intent branches below.
+
+flowchart TD
+  typeFields[Type email, first name, last name] --> blurField[Blur]
+  subgraph blurValidations [blur — GuestStep UI]
+    bWhich{Which field?}
+    bWhich -->|email| bEmailEmpty{Non-empty?}
+    bEmailEmpty -->|no| bQuiet[No error]
+    bEmailEmpty -->|yes| bEmailOk{GuestStep syntax ok?}
+    bEmailOk -->|no| bEmailInvalid["That email doesn't look right."]
+    bEmailOk -->|yes| bQuiet
+    bWhich -->|first or last name| bNameEmpty{Non-empty?}
+    bNameEmpty -->|no| bQuiet
+    bNameEmpty -->|yes| bNameKept[Illegal characters never entered]
+    bNameKept --> bQuiet
+  end
+  blurField -.-> blurValidations
+  typeFields --> continue[Continue to payment]
+  continue --> clientGate{All three pass GuestStep local check?}
+  clientGate -->|no| clientErrors[Under field: GUEST_STEP_COPY]
+  clientErrors --> stay[Stay on this form]
+  clientGate -->|yes| validateEmail[validateSubmittedEmail]
+  subgraph sharedEmailSubmit [shared — validateSubmittedEmail result codes]
+    sNorm[normalizeEmail]
+    sNorm --> sLocal[emailSubmitError]
+    sLocal --> sLocalFail{required or invalid?}
+    sLocalFail -->|required| sReq[required]
+    sLocalFail -->|invalid| sInv[invalid]
+    sLocalFail -->|no| sSg[POST /registration/validate-email]
+    sSg --> sVerdict{200 body or HTTP?}
+    sVerdict -->|Valid| sOk[ok]
+    sVerdict -->|Invalid or Risky+suggestion| sInv
+    sVerdict -->|402| sInv
+    sVerdict -->|400| sStart[startFailed]
+    sVerdict -->|other| sNet[network]
+  end
+  validateEmail -.-> sNorm
+  subgraph guestCopy [guest messages — guestEmailSubmitError]
+    sReq --> G_required["We need an email to send your tickets to."]
+    sInv --> G_invalid["That email doesn't look right."]
+    sOk --> G_ok[no message — parseGuestBuyer]
+    sStart --> G_startFailed["We could not start your checkout. Please check your details and try again."]
+    sNet --> G_network["We're experiencing technical difficulties. Please try again later."]
+  end
+  G_required --> guestEmailField[Under email field]
+  G_invalid --> guestEmailField
+  G_network --> guestEmailField
+  G_startFailed --> guestFormAlert[Form alert]
+  G_ok --> parseBuyer[parseGuestBuyer — nameFieldError]
+  parseBuyer --> nameFail{Name issues?}
+  nameFail -->|first required| firstReq["Add a first name."]
+  nameFail -->|last required| lastReq["Add a last name."]
+  nameFail -->|pattern| nameInvalid["Letters only — no digits."]
+  nameFail -->|ok| intent[POST /payment/intent]
+  intent --> intentFail{API response?}
+  intentFail -->|400| G_startFailed
+  intentFail -->|404 / 410| cartExpired["Dialog: Your reserved tickets were released. Please select tickets again."]
+  intentFail -->|other| loadError["Unable to load checkout. Please try again."]

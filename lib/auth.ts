@@ -45,6 +45,16 @@ export function clearSession() {
   sessionStorage.removeItem(USER_KEY);
 }
 
+export const LOGOUT_LANDING_PATH = "/browse/";
+
+/** Clear JWT session, demo cookie, and open browse (every log-out path should use this). */
+export function signOutToBrowse() {
+  clearSession();
+  if (typeof window === "undefined") return;
+  document.cookie = "bt-session=; path=/; max-age=0; samesite=lax";
+  window.location.assign(LOGOUT_LANDING_PATH);
+}
+
 export function getToken(): string | undefined {
   return getSession()?.jwt;
 }
@@ -94,6 +104,9 @@ export function useAuth() {
   const logout = () => {
     clearSession();
     setSessionState(null);
+    if (typeof document !== "undefined") {
+      document.cookie = "bt-session=; path=/; max-age=0; samesite=lax";
+    }
   };
 
   const refresh = () => setSessionState(getSession());
