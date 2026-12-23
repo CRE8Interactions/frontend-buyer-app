@@ -36,7 +36,24 @@ function display(value: string | undefined, country: CountryCode) {
   return new AsYouType(country).input(value.replace(/^\+\d+/, (m) => (m === `+${getCountryCallingCode(country)}` ? "" : m)))
 }
 
-function PhoneInput({ value, defaultValue, onValueChange, defaultCountry = "US", onCountryChange, size = "md", className, onBlur, onFocus, placeholder, ...props }: PhoneInputProps) {
+const suppressInnerInvalid =
+  "[&_[data-slot=input]]:border-transparent [&_[data-slot=input]]:bg-transparent [&_[data-slot=input]]:shadow-none [&_[data-slot=input]]:focus:shadow-none [&_[data-slot=input]]:aria-invalid:shadow-none [&_[data-slot=input]]:aria-invalid:bg-transparent"
+
+/** One invalid ring around the flag and number (matches Input invalid for the same variant). */
+function compositeInvalid(variant: InputProps["variant"]) {
+  if (variant === "bordered") {
+    return cn(
+      "rounded-[12px] bg-h-danger-soft text-h-danger shadow-[inset_0_0_0_1px_var(--h-danger)] focus-within:shadow-[inset_0_0_0_1px_var(--h-danger),0_0_0_2px_color-mix(in_oklab,var(--h-danger)_20%,transparent)]",
+      suppressInnerInvalid,
+    )
+  }
+  return cn(
+    "rounded-[12px] [--field-invalid:0_0_0_1px_var(--h-danger)] [--field-invalid-focus:0_0_0_2px_var(--h-danger)] [--input-bg-focus:var(--h-field-focus)] bg-(--input-bg-focus) shadow-(--field-invalid) focus-within:shadow-(--field-invalid-focus)",
+    suppressInnerInvalid,
+  )
+}
+
+function PhoneInput({ value, defaultValue, onValueChange, defaultCountry = "US", onCountryChange, size = "md", className, onBlur, onFocus, placeholder, isInvalid, variant, ...props }: PhoneInputProps) {
   const initial = defaultValue ?? value
   const [inner, setInner] = React.useState<string | undefined>(defaultValue)
   const current = value !== undefined ? value : inner
@@ -90,12 +107,20 @@ function PhoneInput({ value, defaultValue, onValueChange, defaultCountry = "US",
 
   const pad = size === "sm" || size === "md" ? "pl-[4.25rem]" : "pl-[4.75rem]"
   return (
-    <div data-slot="phone-input" className="relative w-full">
+    <div
+      data-slot="phone-input"
+      data-invalid={isInvalid ? "true" : undefined}
+      className={cn("relative w-full", isInvalid && compositeInvalid(variant))}
+    >
       <Select value={country} onValueChange={(c) => pick(c as CountryCode)} disabled={props.disabled}>
         <SelectTrigger
           aria-label="Country"
           size={typeof size === "number" ? "md" : size}
-          className={cn("absolute inset-y-0 left-0 z-10 h-full! w-auto gap-1.5 rounded-r-none bg-transparent px-3 shadow-none hover:bg-transparent focus-visible:bg-transparent", size === "lg" && "px-4")}
+          className={cn(
+            "absolute inset-y-0 left-0 z-10 h-full! w-auto gap-1.5 rounded-r-none bg-transparent px-3 shadow-none hover:bg-transparent focus-visible:bg-transparent",
+            size === "lg" && "px-4",
+            isInvalid && "text-h-danger",
+          )}
         >
           <SelectValue><Flag country={country} /></SelectValue>
         </SelectTrigger>
@@ -114,10 +139,12 @@ function PhoneInput({ value, defaultValue, onValueChange, defaultCountry = "US",
         type="tel"
         inputMode="tel"
         autoComplete="tel-national"
+        variant={variant}
         size={size}
+        isInvalid={isInvalid}
         value={text}
         placeholder={placeholder ?? new AsYouType(country).input(country === "US" ? "2125551234" : "")}
-        className={cn(pad, className)}
+        className={cn(pad, className, isInvalid && "bg-transparent shadow-none focus:shadow-none")}
         onFocus={(e) => {
           focused.current = true
           onFocus?.(e)

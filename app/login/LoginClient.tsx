@@ -103,8 +103,9 @@ export default function LoginClient() {
   const setApiErr = (k: string, msg: string | null) => setApiErrs((e) => ({ ...e, [k]: msg }));
   /** the message a field shows: a server answer wins until the field is edited */
   const errOf = (k: string) => apiErrs[k] ?? errs[k] ?? null;
-  /** red outline only while the field does not have the cursor (focused, it takes the brand colour) */
-  const outlined = (k: string) => Boolean(errOf(k)) && focused !== k;
+  /** Red outline when invalid; focus keeps the brand ring except for sticky API errors on that field. */
+  const outlined = (k: string) =>
+    Boolean(errOf(k)) && (focused !== k || Boolean(apiErrs[k]));
   const edited = (k: string) => { setErr(k, null); setApiErr(k, null); setFormErr(null); setResent(false); };
   
 
@@ -245,7 +246,7 @@ export default function LoginClient() {
         setTimeout(() => redirectAfterAuth(fromParam), 1400); // long enough to read "You're in"
         return;
       }
-      if (res.status === 226) setErr("phone", COPY.phoneExists);
+      if (res.status === 226) setApiErr("phone", COPY.phoneExists);
     } catch (err) {
       setFormErr(COPY.technical); // POST /verifies/newUser: anything but 200 or 226 is "technical difficulties"
     } finally {
@@ -417,9 +418,15 @@ export default function LoginClient() {
                     <div>
                       <Label htmlFor="reg-phone">Mobile number</Label>
                       <div className="mt-2" onFocusCapture={() => setFocused("phone")}
-                        onBlurCapture={() => { setFocused(null); setErr("phone", blurPhone(phoneNumber)); }}>
+                        onBlurCapture={() => {
+                          setFocused(null);
+                          const formatErr = blurPhone(phoneNumber);
+                          setErr("phone", formatErr);
+                          if (!formatErr) setApiErr("phone", null);
+                        }}>
                         <PhoneInput id="reg-phone" size={sz} defaultCountry="US" value={phoneNumber}
                           isInvalid={outlined("phone") || undefined}
+                          aria-invalid={outlined("phone") || undefined}
                           onValueChange={(value) => { setPhoneNumber(value); edited("phone"); }} />
                       </div>
                       {errOf("phone") && <p className="lg-err" role="alert">{errOf("phone")}</p>}
