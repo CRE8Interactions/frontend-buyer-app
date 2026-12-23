@@ -14,6 +14,8 @@ import {
   offerMaxQuantity,
   quantityIsAllowed,
   quantityRestrictionLabel,
+  seatedOfferOrderLimits,
+  seatedOfferSwitchAllowed,
 } from "@/lib/ticketQuantityLimits";
 import type {
   SeatmapBackground,
@@ -347,7 +349,29 @@ const useSeatmapStore = create<SeatmapState>((set, get) => ({
   },
 
   setSeatOffer: (seatId, ticketGroup) => {
+    const eventLimit =
+      get().eventTicketLimit ?? useFiltersStore.getState().eventTicketLimit;
+    if (
+      !seatedOfferSwitchAllowed(
+        get().selectedFromMap,
+        seatId,
+        ticketGroup,
+        eventLimit,
+      )
+    ) {
+      const source = ticketGroup.offer || ticketGroup.package;
+      set({
+        seatedError: invalidOfferQuantityError(
+          quantityRestrictionLabel(
+            seatedOfferOrderLimits(ticketGroup, eventLimit),
+          ),
+          source?.name,
+        ),
+      });
+      return;
+    }
     set((state) => ({
+      seatedError: null,
       selectedFromMap: state.selectedFromMap.map((g) => {
         if (g.GA === true || String(g.seatId) !== String(seatId)) return g;
         const offer = (ticketGroup?.offer || ticketGroup?.package) as TicketGroup["offer"];

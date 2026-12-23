@@ -52,10 +52,14 @@ export function maxTicketLimitError(limit: number, offerName?: string | null) {
   };
 }
 
-export function invalidOfferQuantityError(restrictionLabel: string) {
+export function invalidOfferQuantityError(
+  restrictionLabel: string,
+  offerName?: string | null,
+) {
+  const who = offerName?.trim() || "This offer";
   return {
     title: "Invalid ticket quantity",
-    message: `This offer requires ${restrictionLabel}. Please change your selection.`,
+    message: `${who} requires ${restrictionLabel}. Please change your selection.`,
     buttonText: "Close",
     leaveMap: false,
   };

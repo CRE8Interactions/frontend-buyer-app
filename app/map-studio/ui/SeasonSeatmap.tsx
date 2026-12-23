@@ -39,10 +39,14 @@ import {
 import { createSeatLookupTables, createSectionLookupTable, type SeatmapBackground, type SeatmapMapping } from "@/lib/seatmapLookups";
 import {
   clampQuantity,
+  DEFAULT_GA_TICKET_LIMIT,
   DEFAULT_SEATED_TICKET_LIMIT,
+  eventAdminTicketLimit,
+  limitsFromGaTier,
   limitsFromTicketGroup,
   partyQuantityChoices,
   quantityIsAllowed,
+  offerDetailRestrictionLabel,
   quantityRestrictionRangeLabel,
   normalizeGlobalTicketLimit,
   type QuantityLimits,
@@ -117,7 +121,7 @@ export function installSeats(i: {
   st.setSectionLookupTable(i.sectionLookup);
   const f = useFiltersStore.getState();
   f.setEvent(i.event);
-  f.setEventTicketLimit(i.maxSeats);
+  f.setEventTicketLimit(eventAdminTicketLimit(i.event));
 }
 
 /** The full seat tables the map was installed with (every seat, whatever a filter hides), for a map that is not the SVG one. */
@@ -450,7 +454,8 @@ function runQuantityAllowed(
 
 /** Open seats side by side around `start` in this listing (live lookup + the buyer's picks). */
 export function openSeatsTogetherInListing(l: Listing, start: number): number {
-  if (l.exact || l.ga) return l.ids.length;
+  if (l.ga) return Math.max(1, l.ga?.available ?? l.open ?? 1);
+  if (l.exact) return l.ids.length;
   const st = useSeatmapStore.getState();
   const live = st.seatLookupTable;
   const mineIds = new Set(st.selectedFromMap.map((g) => String(g.seatId)));
@@ -464,6 +469,56 @@ export function openSeatsTogetherInListing(l: Listing, start: number): number {
   return b - a + 1;
 }
 
+/** Admin event cap for GA; seated party `maxSeats` must not lower this on mixed maps. */
+export function gaEventQuantityCap(): number {
+  return eventQuantityCap(
+    normalizeGlobalTicketLimit(useFiltersStore.getState().eventTicketLimit) ??
+      DEFAULT_GA_TICKET_LIMIT,
+  );
+}
+
+/** Offer rules ∩ tier inventory left ∩ event cap for one GA tier. */
+export function gaTierQuantityLimits(tier: GaTier): QuantityLimits {
+  const eventCap = gaEventQuantityCap();
+  const left = tier.available;
+  const base = limitsFromGaTier(
+    {
+      cartGroup: tier.group as Record<string, unknown>,
+      available: left,
+    },
+    eventCap,
+  );
+  if (!base.valid) return base;
+  let max = Math.min(base.max, left, eventCap);
+  max = Math.floor(max / base.step) * base.step;
+  return { ...base, max, valid: base.min <= max };
+}
+
+/** GA detail stepper: offer rules ∩ tier inventory left ∩ event cap. */
+export function gaListingQuantityLimits(
+  listing: Listing,
+  tierKey?: string,
+): QuantityLimits {
+  const tiers = gaTiersOf(listing.sectionId);
+  if (!tiers.length) {
+    const eventCap = gaEventQuantityCap();
+    const left = Math.max(0, listing.ga?.available ?? listing.open ?? 0);
+    const max = Math.max(1, Math.min(left, eventCap));
+    return { min: 1, max, step: 1, valid: left > 0 };
+  }
+  const held = useSeatmapStore
+    .getState()
+    .selectedFromMap.find(
+      (g) => g.GA === true && String(g.sectionId) === String(listing.sectionId),
+    );
+  const heldKey = held
+    ? String(held.offer?.id ?? held.offer?.name ?? "ga")
+    : undefined;
+  const tier =
+    tiers.find((t) => t.key === (tierKey ?? heldKey)) ?? tiers[0];
+  return gaTierQuantityLimits(tier);
+}
+
 /** Min, max, and step for the opened listing's quantity stepper (offer limits ∩ contiguous row ∩ event cap). */
 export function listingStepperLimits(
   l: Listing,
@@ -473,7 +528,8 @@ export function listingStepperLimits(
   const eventCap = eventQuantityCap(
     normalizeGlobalTicketLimit(globalMax) ?? DEFAULT_SEATED_TICKET_LIMIT,
   );
-  const g = l.ga ? null : activeLookup()[l.ids[0]];
+  if (l.ga) return gaListingQuantityLimits(l, undefined);
+  const g = activeLookup()[l.ids[0]];
   if (!g) {
     const rowCap = Math.max(1, Math.floor(together));
     const max = Math.min(rowCap, eventCap);
@@ -487,12 +543,49 @@ export function listingStepperLimits(
   return { min: limits.min, max, step: limits.step, valid };
 }
 
+/** Limit copy under the seated listing stepper. */
+export function listingDetailOfferLimitLine(
+  l: Listing,
+  together: number,
+  globalMax?: number | null,
+): string | null {
+  if (l.ga) return null;
+  const g = activeLookup()[l.ids[0]];
+  if (!g) return null;
+  const limits = listingStepperLimits(l, together, globalMax);
+  return offerDetailRestrictionLabel(
+    g as TicketGroup,
+    limits,
+    together,
+    globalMax,
+  );
+}
+
+/** Limit copy under the GA stepper (same rules as seated). */
+export function gaDetailOfferLimitLine(
+  tier: GaTier | undefined,
+  limits: QuantityLimits,
+  left: number,
+): string | null {
+  if (!tier) return null;
+  return offerDetailRestrictionLabel(
+    tier.group as TicketGroup,
+    limits,
+    left,
+    gaEventQuantityCap(),
+    { hideUnconstrainedGaDefault: true },
+  );
+}
+
 export function clampListingDetailQty(
   l: Listing,
   start: number,
   q: number,
   globalMax?: number | null,
 ): number {
+  if (l.ga) {
+    return clampQuantity(q, gaListingQuantityLimits(l, undefined));
+  }
   const together = openSeatsTogetherInListing(l, start);
   const limits = listingStepperLimits(l, together, globalMax);
   if (!limits.valid) return Math.max(1, Math.min(q, together));
@@ -973,6 +1066,7 @@ export function seatOffers(seatId: string): SeatOffer[] {
   const out = new Map<string, SeatOffer>();
   for (const g of cache.groups) {
     if (g.GA !== false || g.price == null || isLocked(g) || g.offer?.id == null) continue;
+    if (!seatOk(g, mapFilter)) continue;
     if (![g.seatId, ...((g as { seatIds?: unknown[] }).seatIds ?? [])].some((x) => x != null && String(x) === seatId)) continue;
     const k = String(g.offer.id), was = out.get(k);
     const unit = ticketGroupUnitPrice(g);
@@ -1338,7 +1432,13 @@ export function gaListingsFor(
             (!respectOffers ||
               quantityIsAllowed(
                 nn,
-                limitsFromTicketGroup(t.group as TicketGroup, globalMax),
+                limitsFromGaTier(
+                  {
+                    cartGroup: t.group as Record<string, unknown>,
+                    available: t.available,
+                  },
+                  globalMax,
+                ),
               )),
         ),
     )
@@ -1370,7 +1470,19 @@ export function pickGa(l: Listing, n: number, tierKey?: string, refocus = true) 
   if (!tier) return;
   st.resetMapSelection();
   const q = Math.max(1, Math.min(n, tier.available));
-  st.selectGASeats([{ ...tier.group, GA: true, quantity: q, seatId: `ga:${a.sectionId}`, sectionId: a.sectionId, sectionName: a.name, rowName: "", price: tier.price }]);
+  st.selectGASeats([
+    {
+      ...tier.group,
+      GA: true,
+      quantity: q,
+      availableCount: tier.available,
+      seatId: `ga:${a.sectionId}`,
+      sectionId: a.sectionId,
+      sectionName: a.name,
+      rowName: "",
+      price: tier.price,
+    },
+  ]);
   if (refocus) st.requestFocusSection(a.sectionId);
 }
 

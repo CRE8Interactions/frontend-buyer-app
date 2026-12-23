@@ -6,6 +6,7 @@ import { getEventByShortCode, getSeatmapByShortCode, getTicketGroups } from "@/l
 import { createSeatLookupTables, createSectionLookupTable, type SeatmapBackground, type SeatmapMapping } from "@/lib/seatmapLookups";
 import { priceLevelsFromSeatLookup, priceLevelsFromTicketGroups } from "@/lib/ticketGroupPriceLevels";
 import { ticketGroupUnitPrice } from "@/lib/ticketGroupUnitPrice";
+import { eventAdminTicketLimit } from "@/lib/ticketQuantityLimits";
 import useFiltersStore, { type TicketGroup } from "@/stores/filtersStore";
 import useSeatmapStore from "@/stores/seatmapStore";
 
@@ -58,7 +59,7 @@ export function installSeats(i: {
   st.setSectionLookupTable(i.sectionLookup);
   const f = useFiltersStore.getState();
   f.setEvent(i.event);
-  f.setEventTicketLimit(i.maxSeats);
+  f.setEventTicketLimit(eventAdminTicketLimit(i.event));
 }
 
 /** The price levels the map is coloured by: each real price with the seats still open at it, from the seat table the map was installed with. */

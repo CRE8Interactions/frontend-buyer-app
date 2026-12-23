@@ -13,6 +13,7 @@ import {
 } from "@/lib/complimentaryCheckout";
 import { useRouter } from "next/navigation";
 import { FIELD_COPY } from "@/lib/fieldValidation";
+import { DEFAULT_GA_TICKET_LIMIT } from "@/lib/ticketQuantityLimits";
 import { verifyOfferAccessCode } from "@/lib/offerUnlock";
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -157,7 +158,7 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
   }, [info]);
 
   const total = useSeatmapStore((s) => s.totalPrice);
-  const max = Math.max(1, info.limit);
+  const max = Math.max(1, info.limit ?? DEFAULT_GA_TICKET_LIMIT);
 
   const picked = tiers.map((t) => ({ t, q: qty[t.id] ?? 0 })).filter((x) => x.q > 0);
   const count = picked.reduce((n, x) => n + x.q, 0);
@@ -322,7 +323,7 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
       <section className="pg-two mt-4" aria-label="Tickets">
         <div className="grid min-w-0 content-start">
           <section id="tickets" aria-labelledby="tickets-h" className="scroll-mt-28">
-            <h2 className="pg-h2" id="tickets-h">Choose your tickets<small>Up to {max} per order</small></h2>
+            <h2 className="pg-h2" id="tickets-h">Choose your tickets{info.limit != null ? <small>Up to {info.limit} per order</small> : null}</h2>
             {tiers.length ? (
             <ul className="ga-rows m-0 grid list-none p-0" onPointerMove={glow} onPointerDown={tap} onPointerUp={untap} onPointerCancel={untap}>
               {tiers.map((t, i) => (

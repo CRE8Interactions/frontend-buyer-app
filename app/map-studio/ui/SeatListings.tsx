@@ -23,17 +23,20 @@ import { listingPrice, money } from "@/lib/money";
 import {
   clampQuantity,
   DEFAULT_SEATED_TICKET_LIMIT,
-  limitsFromGaTier,
+  seatedOfferOrderRestrictionLabel,
+  seatedOfferOrderLimits,
   normalizeGlobalTicketLimit,
   quantityIsAllowed,
   quantityRestrictionLabel,
+  seatedOfferDropdownDisabledHint,
+  seatedOfferSwitchAllowed,
   type QuantityLimits,
 } from "@/lib/ticketQuantityLimits";
 import useFiltersStore from "@/stores/filtersStore";
 import { floatHost } from "@/components/organisms/InteractiveSeatmap/FloatingCard";
 import { Loader } from "@/components/ui/loader";
 import { Skeleton } from "@/components/ui/skeleton";
-import { alsoSoldAs, gaTiersOf, listingStepperLimits, offerTitle, openSeatsTogetherInListing, seatNumberOf, seatOffers, seatRange, seatsAt, slideMax, type Listing, type ListingSort } from "./SeasonSeatmap";
+import { alsoSoldAs, gaDetailOfferLimitLine, gaListingQuantityLimits, gaTierQuantityLimits, gaTiersOf, listingDetailOfferLimitLine, listingStepperLimits, offerTitle, openSeatsTogetherInListing, seatNumberOf, seatOffers, seatRange, seatsAt, slideMax, type GaTier, type Listing, type ListingSort } from "./SeasonSeatmap";
 import SheetGlassFooter, { SHEET_GLASS_FOOT } from "@/components/molecules/SheetGlassFooter";
 
 /* The listings: every place to sit that fits the filters, as a list to go with the map, for the people who buy from a list and not from a map. Each one shows the venue's own picture of the
@@ -455,9 +458,16 @@ export function Pictures({ venueSlug, section, tall, onViewSeat, seat }: { venue
 /* Each picked seat can be bought as its own ticket type: two seats together, one at the Veteran price and one standard. It shows only when a picked seat is sold as more than one
    open type; the price of each type is on its choice, and the total follows. */
 function SeatOffers() {
-  const picks = useSeatmapStore((st) => st.selectedFromMap), setSeatOffer = useSeatmapStore((st) => st.setSeatOffer);
+  const picks = useSeatmapStore((st) => st.selectedFromMap);
+  const setSeatOffer = useSeatmapStore((st) => st.setSeatOffer);
+  const eventLimit = useFiltersStore((s) => s.eventTicketLimit);
   /* every seat picked (a split pick across rows and an "any number" pick too), not only those of the listing on show */
-  const rows = picks.filter((g) => g.GA !== true).map((g) => { const id = String(g.seatId); return { id, cur: g, opts: seatOffers(id) }; });
+  const rows = picks
+    .filter((g) => g.GA !== true)
+    .map((g) => {
+      const id = String(g.seatId);
+      return { id, cur: g, opts: seatOffers(id) };
+    });
   if (!rows.some((r) => r.opts.length > 1)) return null;
   return (
     <section aria-label="Ticket type for each seat" className="grid gap-2">
@@ -465,15 +475,120 @@ function SeatOffers() {
       <ul className="m-0 grid list-none gap-1.5 p-0">
         {rows.map((r) => {
           const cur = String(r.cur!.offer?.id ?? "");
+          const selectedOpt = r.opts.find((x) => String(x.id) === cur);
+          const curRestriction = selectedOpt
+            ? seatedOfferOrderRestrictionLabel(selectedOpt.group, eventLimit)
+            : null;
           return (
-            <li key={r.id} className="flex min-w-0 items-center justify-between gap-3 rounded-[16px] bg-h-default px-3.5 py-2">
-              <span className="shrink-0 text-[15px] text-h-foreground/65">Seat {seatNumberOf(r.id)}</span>
-              {r.opts.length > 1 ? (
-                <Select value={cur} onValueChange={(v) => { const o = r.opts.find((x) => String(x.id) === v); if (o) setSeatOffer(r.id, o.group); }}>
-                  <SelectTrigger size="sm" className="min-w-0 max-w-[70%] gap-1.5" aria-label={`Ticket type for seat ${seatNumberOf(r.id)}`}><span className="min-w-0 truncate"><SelectValue /></span></SelectTrigger>
-                  <SelectContent position="popper" align="end" sideOffset={6}>{r.opts.map((o) => <SelectItem key={String(o.id)} value={String(o.id)}>{o.name} · {listingPrice(o.price)}</SelectItem>)}</SelectContent>
-                </Select>
-              ) : <span className="min-w-0 truncate text-[15px] font-medium">{offerTitle(r.cur!.offer?.name?.trim() || "Standard")}</span>}
+            <li
+              key={r.id}
+              className="rounded-[16px] bg-h-default px-3.5 py-2"
+            >
+              <div
+                className={`flex min-w-0 justify-between gap-3 ${curRestriction ? "items-start" : "items-center"}`}
+              >
+                <span className="shrink-0 text-[15px] text-h-foreground/65">
+                  Seat {seatNumberOf(r.id)}
+                </span>
+                {r.opts.length > 1 ? (
+                  <Select
+                    value={cur}
+                    onValueChange={(v) => {
+                      const o = r.opts.find((x) => String(x.id) === v);
+                      if (
+                        o &&
+                        seatedOfferSwitchAllowed(
+                          picks,
+                          r.id,
+                          o.group,
+                          eventLimit,
+                        )
+                      ) {
+                        setSeatOffer(r.id, o.group);
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className={
+                        curRestriction
+                          ? "h-auto max-w-[78%] items-center gap-2 px-3 py-2.5 whitespace-normal data-[size=sm]:h-auto md:h-auto md:data-[size=sm]:h-auto"
+                          : "min-w-0 max-w-[70%] gap-1.5"
+                      }
+                      aria-label={`Ticket type for seat ${seatNumberOf(r.id)}`}
+                    >
+                      {selectedOpt ? (
+                        <span className="grid min-w-0 gap-1 text-start">
+                          <span className="min-w-0 text-sm font-medium leading-snug [overflow-wrap:anywhere]">
+                            {selectedOpt.name} · {listingPrice(selectedOpt.price)}
+                          </span>
+                          {curRestriction ? (
+                            <span className="text-[12px] font-normal leading-snug text-h-foreground/65">
+                              {curRestriction}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : (
+                        <SelectValue />
+                      )}
+                    </SelectTrigger>
+                    <SelectContent
+                      position="popper"
+                      align="end"
+                      sideOffset={6}
+                    >
+                      {r.opts.map((o) => {
+                        const allowed = seatedOfferSwitchAllowed(
+                          picks,
+                          r.id,
+                          o.group,
+                          eventLimit,
+                        );
+                        const restriction = seatedOfferOrderRestrictionLabel(
+                          o.group,
+                          eventLimit,
+                        );
+                        const disabledHint = seatedOfferDropdownDisabledHint(
+                          picks,
+                          r.id,
+                          o.group,
+                          eventLimit,
+                        );
+                        const subline = !allowed
+                          ? restriction
+                            ? disabledHint
+                              ? `${restriction} · ${disabledHint}`
+                              : restriction
+                            : disabledHint || null
+                          : restriction;
+                        return (
+                          <SelectItem
+                            key={String(o.id)}
+                            value={String(o.id)}
+                            disabled={!allowed}
+                            textValue={`${o.name} ${listingPrice(o.price)}${subline ? ` ${subline}` : ""}`}
+                          >
+                            <span className="grid min-w-0 gap-0.5 py-0.5">
+                              <span>
+                                {o.name} · {listingPrice(o.price)}
+                              </span>
+                              {subline ? (
+                                <span className="text-[12px] font-normal text-h-foreground/65">
+                                  {subline}
+                                </span>
+                              ) : null}
+                            </span>
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <span className="min-w-0 truncate text-[15px] font-medium">
+                    {offerTitle(r.cur!.offer?.name?.trim() || "Standard")}
+                  </span>
+                )}
+              </div>
             </li>
           );
         })}
@@ -499,6 +614,10 @@ function Detail({ l, listings, party, unit, venueSlug, start, onSlide, onQty, on
   const limits = useMemo(
     () => listingStepperLimits(l, together, eventCap),
     [l.key, together, eventCap],
+  );
+  const offerLimitLine = useMemo(
+    () => listingDetailOfferLimitLine(l, together, eventCap),
+    [l, together, eventCap],
   );
   const held = l.ga ? Math.max(1, Math.min(party, l.ga.available)) : l.exact ? l.ids.length : Math.max(1, party);
   const displayQty = limits.valid ? clampQuantity(held, limits) : held;
@@ -566,7 +685,7 @@ function Detail({ l, listings, party, unit, venueSlug, start, onSlide, onQty, on
         <div className="flex items-center justify-between gap-3">
           <span className="grid min-w-0 gap-0.5">
             <b className="text-[17px] font-semibold leading-tight tracking-[-0.015em] tabular-nums" aria-live="polite">{l.ga ? (displayQty === 1 ? "1 ticket" : `${displayQty} tickets`) : l.any ? (minePicked.length ? `Seats ${seatRange(minePicked.map((id) => Number(seatNumberOf(id))))}` : "Pick your seats") : l.parts ? `${displayQty} seats` : `Seats ${seatsAt(l, displayQty, start)}`}</b>
-            <small className="text-sm font-medium text-h-foreground/80">{l.ga ? `No assigned seat · ${l.ga.available <= 10 ? `only ${l.ga.available} left` : `${l.ga.available} left`}` : l.any ? (minePicked.length ? `${minePicked.length} picked · ${l.open} open in this row` : `Tap any seats in this row, together or apart · ${l.open} open`) : reducedFrom ? `No ${reducedFrom} together here · ${l.open} open in this row` : limits.valid && (limits.min > 1 || limits.step > 1 || limits.max < together) ? `${quantityRestrictionLabel(limits)} · ${together} open in this row` : `${together} open in this row`}</small>
+            <small className="text-sm font-medium text-h-foreground/80">{l.ga ? `No assigned seat · ${l.ga.available <= 10 ? `only ${l.ga.available} left` : `${l.ga.available} left`}` : l.any ? (minePicked.length ? `${minePicked.length} picked · ${l.open} open in this row` : `Tap any seats in this row, together or apart · ${l.open} open`) : reducedFrom ? `No ${reducedFrom} together here · ${l.open} open in this row` : offerLimitLine ? `${offerLimitLine} · ${together} open in this row` : `${together} open in this row`}</small>
           </span>
           {onQty && limits.valid && (l.ga || (!l.exact && !l.any)) && Math.min(l.ga ? l.ga.available : l.open, together) > 1 ? (
             <Qty value={displayQty} min={limits.min} max={limits.max} limits={limits} onChange={(n) => onQty(clampQuantity(n, limits))} />
@@ -634,6 +753,33 @@ function Detail({ l, listings, party, unit, venueSlug, start, onSlide, onQty, on
   );
 }
 
+function gaTierChoiceRows(tiers: GaTier[], qty: number) {
+  return tiers.map((t) => {
+    const limits = gaTierQuantityLimits(t);
+    const allowed = limits.valid && quantityIsAllowed(qty, limits);
+    const restriction = gaDetailOfferLimitLine(t, limits, t.available);
+    const blocked =
+      allowed || !limits.valid
+        ? null
+        : `Not available at ${qty} ${qty === 1 ? "ticket" : "tickets"}`;
+    return { tier: t, limits, allowed, restriction, blocked };
+  });
+}
+
+function adjacentGaTierKey(
+  rows: ReturnType<typeof gaTierChoiceRows>,
+  currentKey: string,
+  step: -1 | 1,
+) {
+  const n = rows.length;
+  let i = rows.findIndex((r) => r.tier.key === currentKey);
+  for (let tried = 0; tried < n; tried++) {
+    i = (i + step + n) % n;
+    if (rows[i]?.allowed) return rows[i].tier.key;
+  }
+  return null;
+}
+
 /* A general-admission area, opened. There is no seat to pick, so the one decision is how many: the stepper comes first, glowing once in the
    team colour as the panel opens so the eye lands there. When the area sells more than one kind of ticket (normally it does not) the kinds sit right under the
    stepper as a choice list; the chosen one sets the price and how many can be had. The picture of the area comes last. */
@@ -644,25 +790,30 @@ function GaDetail({ l, party, unit, venueSlug, maxQty = 8, onQty, onTier }: { l:
   const heldKey = held ? String(held.offer?.id ?? held.offer?.name ?? "ga") : "";
   const tier = tiers.find((t) => t.key === heldKey) ?? tiers[0];
   const price = tier?.price ?? l.price;
-  const eventLimit = useFiltersStore((s) => s.eventTicketLimit);
-  const eventCap =
-    normalizeGlobalTicketLimit(eventLimit) ??
-    normalizeGlobalTicketLimit(maxQty) ??
-    DEFAULT_SEATED_TICKET_LIMIT;
   const left = tier?.available ?? l.ga?.available ?? 0;
-  const limits = useMemo(() => {
-    const base = tier
-      ? limitsFromGaTier({ cartGroup: tier.group as Record<string, unknown> }, eventCap)
-      : { min: 1, max: eventCap, step: 1, valid: true };
-    if (!base.valid) return base;
-    let max = Math.min(base.max, left, eventCap);
-    max = Math.floor(max / base.step) * base.step;
-    return { ...base, max, valid: base.min <= max };
-  }, [tier, left, eventCap]);
+  const limits = useMemo(
+    () => gaListingQuantityLimits(l, heldKey || undefined),
+    [l, heldKey],
+  );
   const qty = limits.valid
     ? clampQuantity(Number(held?.quantity) || party, limits)
-    : Math.max(1, Math.min(Number(held?.quantity) || party, left, maxQty));
+    : Math.max(1, Math.min(Number(held?.quantity) || party, left, limits.max));
   const few = left <= 10 ? `Only ${left} left` : null;
+  const offerLimitLabel = useMemo(
+    () => gaDetailOfferLimitLine(tier, limits, left),
+    [tier, limits, left],
+  );
+  const tierRows = useMemo(
+    () => gaTierChoiceRows(tiers, qty),
+    [tiers, qty],
+  );
+  useEffect(() => {
+    if (!onTier || tierRows.length <= 1) return;
+    const cur = tierRows.find((r) => r.tier.key === heldKey);
+    if (!cur || cur.allowed) return;
+    const fallback = tierRows.find((r) => r.allowed);
+    if (fallback) onTier(fallback.tier.key);
+  }, [tierRows, heldKey, onTier, tierRows.length]);
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 px-3 pb-3">
       <Pictures venueSlug={venueSlug} section={l.section} />{/* the picture first, as on a seat's sheet (a GA area has no seat to see the view from) */}
@@ -689,6 +840,11 @@ function GaDetail({ l, party, unit, venueSlug, maxQty = 8, onQty, onTier }: { l:
           <span className="grid min-w-0 gap-0.5">
             <b className="text-[17px] font-semibold leading-tight tracking-[-0.015em]">How many tickets?</b>
             <small className="text-[13px] text-h-foreground/65">No assigned seat</small>
+            {offerLimitLabel ? (
+              <small className="text-sm font-medium text-h-foreground/80">
+                {offerLimitLabel}
+              </small>
+            ) : null}
           </span>
           <Qty value={qty} min={limits.min} max={limits.max} limits={limits} onChange={onQty ? (n) => onQty(clampQuantity(n, limits)) : undefined} disabled={!onQty} />
         </div>
@@ -696,20 +852,63 @@ function GaDetail({ l, party, unit, venueSlug, maxQty = 8, onQty, onTier }: { l:
         {/* the ticket types, as the seat page's own cards: the name in full ink (it is the choice), the price beside it, a round mark that fills in the team colour,
             and the chosen card ringed in it. A radio group, so arrows move between them. */}
         {tiers.length > 1 ? (
-          <div className="grid gap-2" role="radiogroup" aria-labelledby={`ga-type-${l.key}`}
-            onKeyDown={(e) => { const i = tiers.findIndex((t) => t.key === tier?.key), d = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0; if (!d) return; e.preventDefault(); const n = tiers[(i + d + tiers.length) % tiers.length]; onTier?.(n.key); (e.currentTarget.querySelector(`[data-key="${CSS.escape(n.key)}"]`) as HTMLElement | null)?.focus(); }}>
+          <div
+            className="grid gap-2"
+            role="radiogroup"
+            aria-labelledby={`ga-type-${l.key}`}
+            onKeyDown={(e) => {
+              const d =
+                e.key === "ArrowDown" || e.key === "ArrowRight"
+                  ? 1
+                  : e.key === "ArrowUp" || e.key === "ArrowLeft"
+                    ? -1
+                    : 0;
+              if (!d || !tier?.key) return;
+              e.preventDefault();
+              const nextKey = adjacentGaTierKey(
+                tierRows,
+                tier.key,
+                d > 0 ? 1 : -1,
+              );
+              if (!nextKey) return;
+              onTier?.(nextKey);
+              (
+                e.currentTarget.querySelector(
+                  `[data-key="${CSS.escape(nextKey)}"]`,
+                ) as HTMLElement | null
+              )?.focus();
+            }}
+          >
             <span className="px-1 text-[13px] font-medium text-h-foreground/65" id={`ga-type-${l.key}`}>Ticket type</span>
-            {tiers.map((t) => {
+            {tierRows.map(({ tier: t, allowed, restriction, blocked }) => {
               const on = t.key === tier?.key;
+              const note = blocked ?? restriction;
               return (
-                <button key={t.key} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} data-key={t.key} onClick={() => onTier?.(t.key)}
-                  className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[18px] px-3.5 py-3 text-left outline-none transition-[box-shadow,background-color,scale] duration-150 [transition-timing-function:var(--e-out)] focus-visible:shadow-[0_0_0_2px_var(--h-focus)] active:scale-[0.985] ${on
+                <button
+                  key={t.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-disabled={allowed ? undefined : true}
+                  disabled={!allowed}
+                  tabIndex={on && allowed ? 0 : -1}
+                  data-key={t.key}
+                  title={blocked ?? undefined}
+                  onClick={() => {
+                    if (allowed) onTier?.(t.key);
+                  }}
+                  className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[18px] px-3.5 py-3 text-left outline-none transition-[box-shadow,background-color,scale,opacity] duration-150 [transition-timing-function:var(--e-out)] focus-visible:shadow-[0_0_0_2px_var(--h-focus)] ${allowed ? "active:scale-[0.985]" : "cursor-not-allowed opacity-45"} ${on && allowed
                     ? "bg-[color-mix(in_oklab,var(--t,var(--green))_14%,transparent)] shadow-[inset_0_0_0_1.5px_var(--t,var(--green))]"
-                    : "bg-h-foreground/[0.06] shadow-[inset_0_0_0_1.5px_transparent] [@media(hover:hover)]:hover:bg-h-foreground/[0.09] [:root[data-nt=light]_&]:bg-black/[0.035]"}`}>
-                  <span aria-hidden className={`grid size-5 place-items-center rounded-full transition-colors duration-150 ${on ? "bg-[var(--t,var(--green))] text-[var(--on-t,#fff)]" : "shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--h-foreground)_30%,transparent)]"}`}>{on ? <Check weight="bold" className="size-3" /> : null}</span>
+                    : "bg-h-foreground/[0.06] shadow-[inset_0_0_0_1.5px_transparent] [@media(hover:hover)]:enabled:hover:bg-h-foreground/[0.09] [:root[data-nt=light]_&]:bg-black/[0.035]"}`}
+                >
+                  <span aria-hidden className={`grid size-5 place-items-center rounded-full transition-colors duration-150 ${on && allowed ? "bg-[var(--t,var(--green))] text-[var(--on-t,#fff)]" : "shadow-[inset_0_0_0_1.5px_color-mix(in_oklab,var(--h-foreground)_30%,transparent)]"}`}>{on && allowed ? <Check weight="bold" className="size-3" /> : null}</span>
                   <span className="grid min-w-0 gap-0.5">
                     <span className="text-[15px] font-semibold leading-snug text-h-foreground [overflow-wrap:anywhere]">{t.name}</span>
-                    {t.available <= 10 ? <span className="text-[13px] text-h-foreground/65">Only {t.available} left</span> : null}
+                    {note ? (
+                      <span className="text-[13px] text-h-foreground/65 [overflow-wrap:anywhere]">{note}</span>
+                    ) : t.available <= 10 ? (
+                      <span className="text-[13px] text-h-foreground/65">Only {t.available} left</span>
+                    ) : null}
                   </span>
                   <b className="text-[16px] font-semibold tabular-nums tracking-[-0.015em]">{listingPrice(t.price)}</b>
                 </button>

@@ -216,7 +216,7 @@ describe("loadEvent (tickets page)", () => {
     expect(info?.limit).toBe(19);
   });
 
-  it("uses the seated default order cap when the event has no global limit", async () => {
+  it("has no admin order cap when the event has no global limit", async () => {
     vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = fetchUrl(input);
       if (url.includes("/events/offers")) {
@@ -243,10 +243,7 @@ describe("loadEvent (tickets page)", () => {
       return mockFetchJson({}, false);
     });
     const { loadEvent } = await import("./event");
-    const { DEFAULT_SEATED_TICKET_LIMIT } = await import(
-      "@/lib/ticketQuantityLimits"
-    );
     const info = await loadEvent("icedogs", "abc12", "0");
-    expect(info?.limit).toBe(DEFAULT_SEATED_TICKET_LIMIT);
+    expect(info?.limit).toBeNull();
   });
 });
