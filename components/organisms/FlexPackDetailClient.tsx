@@ -12,7 +12,8 @@ import Button from "@/components/atoms/Button";
 import { ArrowRight } from "@/components/atoms/icons";
 import { getFlexPack, placeFlexPackIntoCart } from "@/lib/api";
 import { useAuth, setLastKnown } from "@/lib/auth";
-import { setStoredCart } from "@/lib/cart";
+import { setCheckoutLoaderItemCount, setStoredCart } from "@/lib/cart";
+import { rememberCheckoutFlexPackPath } from "@/lib/checkoutStartOver";
 import {
   formatCurrency,
   formatEventWhen,
@@ -96,7 +97,12 @@ export default function FlexPackDetailClient({
         (res.data as { id?: string | number; cartId?: string | number })?.id ??
         (res.data as { cartId?: string | number })?.cartId;
       if (cartId != null) {
-        setStoredCart(cartId, Number(flexPack.gameTickets || 0) || 1);
+        rememberCheckoutFlexPackPath(
+          window.location.pathname + window.location.search,
+        );
+        const vouchers = Number(flexPack.gameTickets || 0) || 1;
+        setCheckoutLoaderItemCount(vouchers);
+        setStoredCart(cartId, vouchers);
         window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
         return;
       }
@@ -123,7 +129,13 @@ export default function FlexPackDetailClient({
   const tint = flexPack ? deckColour(flexPack.description, flexPack.name) ?? { t: "#b3202a", t2: "#e8584f", on: "#fff" } : { t: "#b3202a", t2: "#e8584f", on: "#fff" };
   const shown = Math.min(Math.max(count, 2), 8);
   const description = flexPack?.description && flexPack.description !== "None" ? flexPack.description : "";
-  const label = flexPack?.isSoldOut ? "Sold out" : buying ? "Adding…" : isAuthenticated ? "Add to cart" : "Log in to buy";
+  const label = flexPack?.isSoldOut
+    ? "Sold out"
+    : buying
+      ? "Adding…"
+      : isAuthenticated
+        ? "Add to cart"
+        : "Log in to buy";
   const steps = [
     ["Buy the pack", "One purchase, one price, and every voucher is yours to use."],
     ["Pick the games later", "Choose any game in the window when you know your plans."],
@@ -242,8 +254,8 @@ export default function FlexPackDetailClient({
                 <div className="flex justify-between gap-4"><dt className="text-ink2">Vouchers</dt><dd className="font-semibold tabular-nums">{count}</dd></div>
                 {windowLabel && <div className="flex justify-between gap-4"><dt className="text-ink2">Valid</dt><dd className="text-right font-semibold">{windowLabel}</dd></div>}
               </dl>
-              <Button onClick={buy} disabled={buying || flexPack.isSoldOut} className="mt-6 w-full disabled:cursor-not-allowed disabled:opacity-40">
-                {label} {!flexPack.isSoldOut && <ArrowRight />}
+              <Button onClick={buy} disabled={buying || flexPack.isSoldOut} pending={buying} className="mt-6 w-full disabled:cursor-not-allowed disabled:opacity-40">
+                {label} {!flexPack.isSoldOut && !buying && <ArrowRight />}
               </Button>
               {error && (
                 <p className="mt-4 text-[14px] text-destructive" role="alert">

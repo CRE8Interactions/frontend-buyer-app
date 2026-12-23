@@ -36,8 +36,15 @@ import type { CachedBranding } from "@/lib/orgBrandingCache";
 import { buildProcessOrderRequest } from "@/lib/checkoutProcessOrder";
 import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
 import {
+  checkoutExpiredDescription,
+  checkoutHoldTimerCopy,
+  checkoutLeaveDescription,
+  checkoutLoadingLabel,
+  checkoutSecuringLabel,
+  checkoutSceneExpiredCopy,
   checkoutStartOverLabel,
   checkoutStartOverPath,
+  type CheckoutStartOverCart,
 } from "@/lib/checkoutStartOver";
 import { checkoutMarketingOrganization } from "@/lib/marketingOptIn";
 import MarketingOptIn from "@/components/molecules/MarketingOptIn";
@@ -99,6 +106,7 @@ import {
   isCartExpiredResponse,
   isCartGoneResponse,
 } from "@/lib/helpers";
+import { parseFlexPackPrice } from "@/lib/flexPackFees";
 import { setLastKnown, useAuth } from "@/lib/auth";
 import { clearStoredCart, countCartItems, getStoredCart, setStoredCart } from "@/lib/cart";
 import { complimentaryCheckoutSuccessUrl } from "@/lib/complimentaryCheckout";
@@ -579,8 +587,20 @@ function CheckoutPage() {
   );
   const [sessionBranding, setSessionBranding] =
     useState<CachedBranding | null>(null);
+  const [clientReady, setClientReady] = useState(false);
 
   const cartRef = useRef<CartData | null>(null);
+  /** Cart shape for loader captions only — never infer product type from session return paths. */
+  const cartForLoaderCaption = useMemo((): CheckoutStartOverCart | null => {
+    const live = cart ?? cartRef.current;
+    if (live) return live as CheckoutStartOverCart;
+    if (!clientReady) return null;
+    const id = cartIdFromQuery ?? getStoredCart()?.cartId;
+    if (id == null) return null;
+    return (readCheckoutWarm(String(id))?.cart as CheckoutStartOverCart) ?? null;
+  }, [cart, cartIdFromQuery, clientReady]);
+
+  const cartForMessaging = cartForLoaderCaption;
   const guestBuyerRef = useRef<GuestBuyer | null>(null);
   const eventRef = useRef<CartData["event"]>(null);
   const paymentContextRef = useRef<{
@@ -590,6 +610,10 @@ function CheckoutPage() {
 
   useEffect(() => {
     hideIntercomLauncher();
+  }, []);
+
+  useEffect(() => {
+    setClientReady(true);
   }, []);
 
   const dropCartFlightRef = useRef<Promise<void> | null>(null);
@@ -1196,7 +1220,15 @@ function CheckoutPage() {
   const lines: Line[] = (() => {
     if (!cart) return [];
     if (cart.access_pass_template) return [{ key: "pass", title: cart.access_pass_template.name || "Access pass", note: [cart.access_pass_template.venue?.name, cart.access_pass_template.organization?.name].filter(Boolean).join(" · ") || "Access pass", amount: Number(cart.access_pass_template.price || cart.total || 0) }];
-    if (cart.flex_pack) return [{ key: "flex", title: cart.flex_pack.name || "Flex pack", note: `${cart.flex_pack.gameTickets ?? ""} vouchers, any game`.trim(), amount: Number(cart.total || 0) }];
+    if (cart.flex_pack) {
+      const vouchers = Number(cart.flex_pack.gameTickets ?? 0);
+      return [{
+        key: "flex",
+        title: cart.flex_pack.name || "Flex pack",
+        note: `${vouchers} vouchers, any game`.trim(),
+        amount: parseFlexPackPrice(cart.flex_pack),
+      }];
+    }
     const out: Line[] = [];
     const seated: TicketGroup[] = [];
     const ga = new Map<string, { n: number; amount: number }>();
@@ -1234,7 +1266,11 @@ function CheckoutPage() {
       state={loading ? "loading" : loadError ? "error" : "ready"}
       dark={dark} color={color} errorText={loadError} dropCartPending={dropCartPending} leavingCheckout={leavingCheckout} onCancel={cancelOrder}
       expiredOpen={expiredOpen}
-      expiredActionLabel={checkoutStartOverLabel(cart)}
+      expiredActionLabel={checkoutStartOverLabel(cartForMessaging)}
+      expiredDescription={checkoutExpiredDescription(cartForMessaging)}
+      leaveDescription={checkoutLeaveDescription(cartForMessaging)}
+      loadingLabel={checkoutLoadingLabel(cartForLoaderCaption)}
+      securingLabel={checkoutSecuringLabel(cartForLoaderCaption)}
       onStartOver={handleStartOver}
       leaveOpen={leaveOpen}
       onLeaveOpenChange={handleLeaveOpenChange}
@@ -1245,6 +1281,8 @@ function CheckoutPage() {
         }}
         onExpired={handleCartExpired}
         holdSeconds={holdSeconds}
+        holdTimerCopy={checkoutHoldTimerCopy(cartForMessaging)}
+        sceneExpiredCopy={checkoutSceneExpiredCopy(cartForMessaging)}
         productTitle={eventTitle} productNote={[org?.name?.trim(), when].filter(Boolean).join(" · ")} logo={logo}
         lines={lines} total={total}
         onPaid={() => router.push(`/checkout/checkout-success/?intentId=${encodeURIComponent(intentId)}`)}

@@ -15,6 +15,10 @@ import SeatPeek from "./SeatPeek";
 import { useSiteDark } from "@/lib/site-dark";
 import StripeCard, { type CardApi } from "./StripeCard";
 import TearToPay from "./TearToPay";
+import type {
+  CheckoutHoldTimerCopy,
+  CheckoutSceneExpiredCopy,
+} from "@/lib/checkoutStartOver";
 
 /* The checkout and the confirmation for season seats and flex packs. One screen, two panels: the order (bold, in the team colour: the seat as huge numerals, a photo of the
    view that opens a dialog with the pictures, the total) and the payment (the wallet buttons, a compact card form, and the pay button, which is a stub you tear off).
@@ -124,6 +128,8 @@ export type CheckoutProps = {
   onBack: () => void; holdSeconds?: number; onExpired?: () => void; productTitle: string; productNote: string; logo: string; lines: Line[]; total: number; onPaid: (paid?: Paid) => void; intro?: string;
   /** the real checkout: a real payment instead of the demo's (see RealCheckout) */
   real?: RealCheckout;
+  holdTimerCopy?: CheckoutHoldTimerCopy;
+  sceneExpiredCopy?: CheckoutSceneExpiredCopy;
 };
 
 /** The two-panel checkout (the order on a bold team-colour panel, the payment beside it). It is still here: `CheckoutView` in CheckoutSwitch.tsx picks between this and the scene. */

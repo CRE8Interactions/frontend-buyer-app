@@ -7,6 +7,8 @@ import { isCartGoneResponse } from "@/lib/helpers";
 
 export const CART_KEY = "cart";
 export const CART_EVENT = "blocktickets:cart";
+/** Package games / flex vouchers for checkout loader copy (not seat badge count). */
+export const CHECKOUT_LOADER_COUNT_KEY = "bt_checkout_loader_item_count";
 
 export type StoredCart = {
   cartId: string;
@@ -15,15 +17,24 @@ export type StoredCart = {
 
 type CartLike = {
   id?: string | number;
+  quantity?: number;
   tickets?: unknown[];
   package?: { events?: unknown[] } | null;
   flex_pack?: { gameTickets?: number } | null;
-  access_pass_template?: unknown | null;
+  access_pass_template?: { quantity?: number } | null;
+  access_passes?: unknown[] | null;
 };
 
 export function countCartItems(cart: CartLike | null | undefined): number {
   if (!cart) return 0;
-  if (cart.access_pass_template) return 1;
+  if (cart.access_pass_template) {
+    const passes = cart.access_passes?.length;
+    if (passes && passes > 0) return passes;
+    const nested = Number(cart.access_pass_template.quantity);
+    const top = Number(cart.quantity);
+    const q = nested > 0 ? nested : top > 0 ? top : 0;
+    return q > 0 ? q : 1;
+  }
   if (cart.flex_pack) return Number(cart.flex_pack.gameTickets || 0) || 1;
   if (cart.package) return cart.package.events?.length || 1;
   return cart.tickets?.length || 0;
@@ -67,7 +78,31 @@ export function setStoredCart(cartId: string | number, itemCount?: number) {
 
 export function clearStoredCart() {
   sessionStorage.removeItem(CART_KEY);
+  sessionStorage.removeItem(CHECKOUT_LOADER_COUNT_KEY);
   emitCartChange();
+}
+
+export function setCheckoutLoaderItemCount(count: number) {
+  if (typeof sessionStorage === "undefined") return;
+  const n = Math.floor(Number(count));
+  if (n <= 0) return;
+  try {
+    sessionStorage.setItem(CHECKOUT_LOADER_COUNT_KEY, String(n));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getCheckoutLoaderItemCount(): number | undefined {
+  if (typeof sessionStorage === "undefined") return undefined;
+  try {
+    const raw = sessionStorage.getItem(CHECKOUT_LOADER_COUNT_KEY);
+    if (raw == null) return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Live cart badge state for header chrome. */

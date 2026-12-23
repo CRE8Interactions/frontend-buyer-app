@@ -1,3 +1,8 @@
+import {
+  flexPackQuotedProcessingFee,
+  getFlexPackVoucherServiceFee,
+} from "@/lib/flexPackFees";
+
 /** Fee lines for event-ticket checkout when amounts live on am_pricing_objects. */
 
 function finiteMoney(value: unknown): number | undefined {
@@ -523,6 +528,11 @@ export type CheckoutFeeCart = {
   totalTax?: number;
   facilityFee?: number;
   facility_fee?: number;
+  flex_pack?: {
+    price?: unknown;
+    gameTickets?: unknown;
+  } | null;
+  packageWebsiteFeeSnapshot?: unknown;
 };
 
 function mergePricingObjectRecords(
@@ -632,14 +642,23 @@ export function resolveCheckoutFeeLines(cart: CheckoutFeeCart) {
   const included = includedTicketPriceBreakdown(cart.tickets, pricingObjects);
 
   const estimatedProcessing = Number(cart.estimatedProcessingFee);
-  const processingFee = primary
-    ? primary.processingFee
-    : estimatedProcessing > 0
-      ? estimatedProcessing
-      : Number(cart.processingFee || 0) || included.processingFee;
-  const serviceFee = primary
-    ? primary.serviceFee
-    : Number(cart.serviceFee || 0) || included.serviceFee;
+  const quotedFlexProcessing = flexPackQuotedProcessingFee(cart);
+  const processingFee =
+    quotedFlexProcessing != null
+      ? roundToCents(quotedFlexProcessing)
+      : primary
+        ? primary.processingFee
+        : estimatedProcessing > 0
+          ? estimatedProcessing
+          : Number(cart.processingFee || 0) || included.processingFee;
+  const flexVoucherFee = cart.flex_pack
+    ? getFlexPackVoucherServiceFee(cart.flex_pack)
+    : 0;
+  const serviceFee = cart.flex_pack
+    ? Number(cart.serviceFee || 0) || flexVoucherFee
+    : primary
+      ? primary.serviceFee
+      : Number(cart.serviceFee || 0) || included.serviceFee;
   const facilityFromPrimary = primary?.facilityFee ?? 0;
   const facilityFromTickets = sumPerTicketFacilityFees(
     cart.tickets,
