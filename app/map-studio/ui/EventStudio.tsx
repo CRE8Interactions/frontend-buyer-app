@@ -79,11 +79,11 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
   const leave = useCallback(() => {
     router.push(
       ticketsPageExitPath({
-        teamSlug: team.slug ?? info.org.slug,
+        teamSlug: info.org.slug,
         venueSlug: info.venue.slug,
       }),
     );
-  }, [info.org.slug, info.venue.slug, router, team.slug]);
+  }, [info.org.slug, info.venue.slug, router]);
   const max = Math.max(
     1,
     info.limit ??
