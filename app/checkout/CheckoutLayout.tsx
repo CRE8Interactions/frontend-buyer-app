@@ -17,7 +17,7 @@ import { onColor } from "../[slug]/teams";
 /** a hex colour from the team's branding, or the Blocktickets blue when it has none */
 export const brandColor = (hex?: string) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#1f419c");
 
-export default function CheckoutStates({ state, dark, color, errorText, dropCartPending, leavingCheckout, onCancel, expiredOpen, expiredActionLabel = "Start over", onStartOver, leaveOpen, onLeaveOpenChange, children }: {
+export default function CheckoutStates({ state, dark, color, errorText, dropCartPending, leavingCheckout, onCancel, expiredOpen, expiredActionLabel = "Start over", expiredDescription = "Your reserved tickets were released. Please select tickets again.", leaveDescription = "If you leave this page, you'll lose your chance to purchase these tickets.", loadingLabel = "Loading tickets", securingLabel = "Securing checkout", onStartOver, leaveOpen, onLeaveOpenChange, children }: {
   state: "loading" | "error" | "ready";
   dark: boolean;
   color?: string;
@@ -29,6 +29,10 @@ export default function CheckoutStates({ state, dark, color, errorText, dropCart
   onCancel: () => void;
   expiredOpen: boolean;
   expiredActionLabel?: string;
+  expiredDescription?: string;
+  leaveDescription?: string;
+  loadingLabel?: string;
+  securingLabel?: string;
   onStartOver: () => void | Promise<void>;
   leaveOpen: boolean;
   onLeaveOpenChange: (open: boolean) => void;
@@ -43,11 +47,11 @@ export default function CheckoutStates({ state, dark, color, errorText, dropCart
     <ThemeFrame color={c} onColor={onColor(c)} gate="none" nav={!fullPageLoader} footer={!fullPageLoader}>
       {leavingCheckout ? (
         <div className="grid min-h-[100svh] place-items-center bg-white [:root[data-nt=dark]_&]:bg-h-surface">
-          <Loader state="working" label="Loading tickets" />
+          <Loader state="working" label={loadingLabel} />
         </div>
       ) : state === "loading" ? (
         <div className="grid min-h-[100svh] place-items-center bg-white [:root[data-nt=dark]_&]:bg-h-surface">
-          <Loader state="connecting" label="Securing your tickets" />
+          <Loader state="connecting" label={securingLabel} />
         </div>
       ) : state === "error" ? (
         <div className="n-wrap pg-page">
@@ -75,7 +79,7 @@ export default function CheckoutStates({ state, dark, color, errorText, dropCart
 
       <AlertDialog open={expiredOpen && !leavingCheckout}>
         <AlertDialogContent size="sm" style={dialogAccent}>
-          <AlertDialogHeader><AlertDialogTitle>Cart expired</AlertDialogTitle><AlertDialogDescription>Your reserved tickets were released. Please select tickets again.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>Cart expired</AlertDialogTitle><AlertDialogDescription>{expiredDescription}</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter>
             <Button
               pending={dropCartPending}
@@ -96,7 +100,7 @@ export default function CheckoutStates({ state, dark, color, errorText, dropCart
         }}
       >
         <AlertDialogContent size="sm" style={dialogAccent}>
-          <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>If you leave this page, you&apos;ll lose your chance to purchase these tickets.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>{leaveDescription}</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter>
             <LibButton variant="secondary" disabled={dropCartPending || leavingCheckout} pending={dropCartPending} onClick={onCancel}>Cancel order</LibButton>
             <Button disabled={dropCartPending || leavingCheckout} onClick={() => onLeaveOpenChange(false)}>Continue with checkout</Button>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { demoFlexPackCheckoutCart } from "@/lib/demo/fixtures";
 import {
   getPrimaryTicketFeeBreakdown,
   resolveCheckoutFeeLines,
@@ -151,6 +152,31 @@ describe("resolveCheckoutFeeLines", () => {
     });
     expect(lines.facilityFee).toBe(6);
   });
+  it("uses $1 per voucher as the flex pack service fee when the cart omits it", () => {
+    const lines = resolveCheckoutFeeLines(demoFlexPackCheckoutCart());
+    expect(lines.serviceFee).toBe(4);
+    expect(lines.processingFee).toBe(1.14);
+  });
+
+  it("uses packageWebsiteFeeSnapshot processing fee for flex pack carts", () => {
+    const lines = resolveCheckoutFeeLines({
+      flex_pack: { price: 63.39, gameTickets: 4 },
+      processingFee: 3.74,
+      packageWebsiteFeeSnapshot: { processingFee: 2.91 },
+    });
+    expect(lines.processingFee).toBe(2.91);
+  });
+
+  it("waives the flex pack voucher service fee when the pack is complimentary", () => {
+    const lines = resolveCheckoutFeeLines(
+      demoFlexPackCheckoutCart({
+        processingFee: 0,
+        flex_pack: { price: 0, gameTickets: 4 },
+      }),
+    );
+    expect(lines.serviceFee).toBe(0);
+  });
+
   it("reads facilityFee from the cart when objects do not itemize it", () => {
     const cost = 21.39;
     const lines = resolveCheckoutFeeLines({

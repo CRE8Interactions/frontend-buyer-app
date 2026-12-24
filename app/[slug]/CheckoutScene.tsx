@@ -17,6 +17,11 @@ import { useSeatStill } from "@/lib/seat-still";
 import StripeCard, { type CardApi } from "./StripeCard";
 import TearToPay from "./TearToPay";
 import GuestStep, { GuestSummary, Stepper, type GuestDetails } from "./GuestStep";
+import {
+  checkoutHoldTimerCopy,
+  checkoutSceneExpiredCopy,
+  type CheckoutHoldTimerCopy,
+} from "@/lib/checkoutStartOver";
 
 /* The checkout as a scene: the view from the seat is the whole page. The real photo fills the screen, dimmed, grey and a little soft, as if it were locked; the seat is
    the headline over it; a solid payment card sits on top. Each card field that comes out right brings the view a step into focus and into colour, so filling the form
@@ -55,7 +60,19 @@ function Breakdown({ rows }: { rows: { label: string; value: string; strike?: bo
 /** The countdown for this screen is a fuse: a line along the very top edge of the screen that drains with the hold (the way a story's progress bar does), and the time as plain
     text beside the Back button, with no pill around it. It is white on the team colour. In the last minute the fuse turns a light coral-red and breathes, and a small dot pulses by the
     time: the red is only a thin line and a dot, and a lighter red than the danger token, so it holds on a maroon backdrop where a red block (or the plain token) would not. The digits roll each second. */
-function SceneClock({ left, span, low, expired }: { left: number; span: number; low: boolean; expired: boolean }) {
+function SceneClock({
+  left,
+  span,
+  low,
+  expired,
+  copy,
+}: {
+  left: number;
+  span: number;
+  low: boolean;
+  expired: boolean;
+  copy: CheckoutHoldTimerCopy;
+}) {
   const share = expired ? 0 : Math.max(0, Math.min(1, left / span));
   const t = Math.max(left, 0);
   const hot = low && !expired;
@@ -64,18 +81,43 @@ function SceneClock({ left, span, low, expired }: { left: number; span: number; 
       <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-30 h-1 bg-white/15">
         <div className={`h-full origin-left will-change-transform ${hot ? "bg-[color-mix(in_oklab,var(--h-danger)_62%,white)] cx-beat" : "bg-white/85"}`} style={{ transform: `scaleX(${share})`, transition: "transform 1s linear, background-color 0.3s" }} />
       </div>
-      <div role="timer" aria-label={expired ? "The hold has ended" : `Your seats are held for ${clock(left)}`} className="flex h-10 items-center gap-2.5 text-white md:h-9">
+      <div
+        role="timer"
+        aria-label={
+          expired
+            ? copy.ariaExpired
+            : `${copy.ariaHeld} ${clock(left)}`
+        }
+        className="flex h-10 items-center gap-2.5 text-white md:h-9"
+      >
         {hot ? <i aria-hidden className="size-2 rounded-full bg-[color-mix(in_oklab,var(--h-danger)_62%,white)] cx-halo" /> : null}
         <span aria-hidden className="flex items-baseline text-[17px] font-semibold leading-none tracking-[-0.01em] tabular-nums">
           <NumberFlow value={Math.floor(t / 60)} /><span>:</span><NumberFlow value={t % 60} format={{ minimumIntegerDigits: 2 }} />
         </span>
-        <span aria-hidden className="text-[13px] font-medium text-white/70 max-sm:hidden">{expired ? "hold ended" : low ? "left to pay" : "seats held"}</span>
+        <span aria-hidden className="text-[13px] font-medium text-white/70 max-sm:hidden">
+          {expired ? copy.hintExpired : low ? copy.hintLow : copy.hintHeld}
+        </span>
       </div>
     </>
   );
 }
 
-export default function CheckoutScene({ onBack, holdSeconds, onExpired, productTitle, productNote, logo, lines, total, onPaid, real }: CheckoutProps) {
+export default function CheckoutScene({
+  onBack,
+  holdSeconds,
+  onExpired,
+  productTitle,
+  productNote,
+  logo,
+  lines,
+  total,
+  onPaid,
+  real,
+  holdTimerCopy,
+  sceneExpiredCopy,
+}: CheckoutProps) {
+  const holdCopy = holdTimerCopy ?? checkoutHoldTimerCopy(null);
+  const expiredCopy = sceneExpiredCopy ?? checkoutSceneExpiredCopy(null);
   const still = !!useReducedMotion();
   const dark = useSiteDark();
   const [cardOk, setCardOk] = useState(false);
@@ -191,7 +233,15 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
       <div className="relative mx-auto grid min-h-full max-w-[1280px] grid-rows-[auto_minmax(0,1fr)] gap-3 p-3 md:p-5">
         <header className={`flex items-center justify-between gap-3 transition-[opacity,transform] duration-500 ${gone}`}>
           <Button variant="ghost" onClick={onBack} className="[--button-bg-hover:rgb(255_255_255/0.14)] [--button-fg:#fff]"><ArrowLeft weight="bold" aria-hidden />Back</Button>
-          {left !== null && span !== null && <SceneClock left={left} span={span} low={low} expired={expired} />}
+          {left !== null && span !== null && (
+            <SceneClock
+              left={left}
+              span={span}
+              low={low}
+              expired={expired}
+              copy={holdCopy}
+            />
+          )}
         </header>
 
         <style>{`@media (min-width:768px) and (max-width:899px){.co-grid{grid-template-columns:minmax(0,1fr)!important;gap:1rem!important}.co-pay{align-self:stretch!important}}`}</style>
@@ -278,8 +328,8 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
 
           <motion.section aria-label="Payment" className="co-pay flex flex-col rounded-[28px] bg-h-surface p-5 text-h-foreground shadow-[0_28px_70px_-24px_rgb(0_0_0/0.55)] md:self-end md:p-6" initial={still ? false : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.12, ease: EASE }}>
             {expired && (
-              <Alert variant="danger" className="mb-4"><AlertIndicator /><AlertContent><AlertTitle>Your seats were released</AlertTitle><AlertDescription>The hold ran out before payment. Nothing was charged. Pick your seats again to start a new hold.</AlertDescription>
-                <Button className="mt-2 w-max" onClick={() => (onExpired ?? onBack)()}>Pick seats again</Button></AlertContent></Alert>
+              <Alert variant="danger" className="mb-4"><AlertIndicator /><AlertContent><AlertTitle>{expiredCopy.title}</AlertTitle><AlertDescription>{expiredCopy.description}</AlertDescription>
+                <Button className="mt-2 w-max" onClick={() => (onExpired ?? onBack)()}>{expiredCopy.action}</Button></AlertContent></Alert>
             )}
 
             <AnimatePresence mode="wait" initial={false}>
@@ -318,7 +368,7 @@ export default function CheckoutScene({ onBack, holdSeconds, onExpired, productT
                 : <StripeCard amount={total} dark={dark} apiRef={cardApi} onComplete={(done) => { setCardOk(done); if (done) setPayError(null); }} onProgress={setSteps} />}
               {real?.extras ? <div className="mt-4 grid gap-4">{real.extras}</div> : null}
               <div ref={notes} className="mt-3 grid gap-2 empty:hidden">
-                {low && !expired && <Note tone="danger">Under a minute left. Your seats are released when the clock runs out.</Note>}
+                {low && !expired && <Note tone="danger">{holdCopy.lowTimeNote}</Note>}
                 {payError && <Note tone="danger">{payError}</Note>}
               </div>
             </div>

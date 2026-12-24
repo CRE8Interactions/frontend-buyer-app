@@ -17,7 +17,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { deckColour } from "@/lib/flex-deck";
 import { getFlexPack, placeFlexPackIntoCart } from "@/lib/api";
 import { setLastKnown, useAuth } from "@/lib/auth";
-import { setStoredCart } from "@/lib/cart";
+import { setCheckoutLoaderItemCount, setStoredCart } from "@/lib/cart";
+import { rememberCheckoutFlexPackPath } from "@/lib/checkoutStartOver";
 import { formatEventWhen } from "@/lib/helpers";
 import { DEMO_EMAIL, DoneView, money } from "./Checkout";
 import { CheckoutView } from "./CheckoutSwitch";
@@ -108,6 +109,10 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
       const c = res.data as { id?: string | number; cartId?: string | number };
       const cartId = c?.id ?? c?.cartId;
       if (cartId != null) {
+        rememberCheckoutFlexPackPath(
+          window.location.pathname + window.location.search,
+        );
+        setCheckoutLoaderItemCount(pack.count);
         setStoredCart(cartId, pack.count);
         window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
         return;
@@ -119,7 +124,21 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
       setBuying(false);
     }
   };
-  const getLabel = pack ? (live ? (buying ? "Adding…" : isAuthenticated ? `Get ${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}` : "Log in to buy") : `Get ${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`) : "";
+  const getLabel = pack
+    ? live
+      ? buying
+        ? "Adding…"
+        : isAuthenticated
+          ? `Get ${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`
+          : "Log in to buy"
+      : `Get ${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`
+    : "";
+  const buyContent = (
+    <>
+      {getLabel}
+      {buying ? null : <ArrowRight weight="bold" aria-hidden />}
+    </>
+  );
 
   const spend = (i: number) => {
     if (!pack || left <= 0 || spent.includes(i)) return;
@@ -272,7 +291,7 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
                 </div>
                 <NumberFlow value={price(pack)} locales="en-US" format={{ style: "currency", currency: "USD", minimumFractionDigits: price(pack) % 1 ? 2 : 0, maximumFractionDigits: 2 }} className="text-5xl font-medium leading-none tracking-tight tabular-nums" />
               </div>
-              <Button size="lg" className="hidden w-full min-[960px]:flex" onClick={buy} disabled={buying}>{getLabel}<ArrowRight weight="bold" aria-hidden /></Button>
+              <Button size="lg" className="hidden w-full min-[960px]:flex" onClick={buy} disabled={buying} pending={buying}>{buyContent}</Button>
               {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
               <Description>
                 {pack.priceIncludesTaxesAndFees ? "Taxes and fees included. " : "Taxes and fees added at checkout. "}
@@ -283,7 +302,7 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
         </section>
       )}
 
-      {pack && <DockBar title={pack.price} hint={`${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`} action={<DockButton onClick={buy} disabled={buying}>{getLabel}<ArrowRight weight="bold" aria-hidden /></DockButton>} />}
+      {pack && <DockBar title={pack.price} hint={`${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`} action={<DockButton onClick={buy} disabled={buying} pending={buying}>{buyContent}</DockButton>} />}
     </div>
   );
 }

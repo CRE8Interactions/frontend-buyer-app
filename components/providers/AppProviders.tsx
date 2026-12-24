@@ -11,6 +11,7 @@ import {
   updateIntercom,
 } from "@/lib/intercom";
 import { useAuth, displayName } from "@/lib/auth";
+import { rememberShopReturnPath } from "@/lib/ticketsPageExit";
 
 const HOTJAR_ID = 3697606;
 
@@ -49,6 +50,17 @@ function GrowthBookGate({ children }: { children: ReactNode }) {
   return <GrowthBookProvider growthbook={gb}>{children}</GrowthBookProvider>;
 }
 
+function ShopReturnTracker() {
+  const pathname = usePathname() || "/";
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    rememberShopReturnPath(window.location.pathname + window.location.search);
+  }, [pathname]);
+
+  return null;
+}
+
 function IntercomAndHotjar() {
   const pathname = usePathname() || "/";
   const { session, ready } = useAuth();
@@ -82,6 +94,7 @@ function IntercomAndHotjar() {
 export default function AppProviders({ children }: { children: ReactNode }) {
   return (
     <GrowthBookGate>
+      <ShopReturnTracker />
       <IntercomAndHotjar />
       {children}
     </GrowthBookGate>

@@ -271,6 +271,49 @@ export function demoLiveCheckoutCart(
   };
 }
 
+/** Storefront flex pack listing used by FlexStudio buy tests. */
+export const DEMO_FLEX_PACK = {
+  uuid: "flex-pick-4",
+  count: 4,
+  price: "$25.00",
+  each: 6.25,
+  href: `/${DEMO_ORGS[0].slug}/flex-pack/flex-pick-4`,
+  name: "Pick-4 Flex Pack",
+};
+
+/** API payload for getFlexPack / add-to-cart. */
+export function demoFlexPackApi(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 99,
+    uuid: DEMO_FLEX_PACK.uuid,
+    name: DEMO_FLEX_PACK.name,
+    price: 25,
+    gameTickets: DEMO_FLEX_PACK.count,
+    isSoldOut: false,
+    ...overrides,
+  };
+}
+
+/** Flex pack cart: pack face value in `flex_pack.price`, $1 voucher fees in `total`. */
+export function demoFlexPackCheckoutCart(
+  overrides: Record<string, unknown> = {},
+) {
+  return demoLiveCheckoutCart({
+    tickets: [],
+    event: null,
+    flex_pack: {
+      name: "Pick-4 Flex Pack",
+      price: 25,
+      gameTickets: 4,
+    },
+    total: 29,
+    processingFee: 1.14,
+    salesTax: 0,
+    totalTax: 0,
+    ...overrides,
+  });
+}
+
 /** Stripe payment-intent shape returned during checkout warm-up. */
 export function demoPaymentIntentPayload() {
   return {

@@ -7,6 +7,12 @@ import {
   resolveCheckoutFeeLines,
   type CheckoutFeeCart,
 } from "@/lib/checkoutTicketFees";
+import {
+  flexPackLedgerCustomFeeRowsForCart,
+  flexPackQuotedProcessingFee,
+  parseFlexPackPrice,
+  type FlexPackQuoteInput,
+} from "@/lib/flexPackFees";
 
 const LEDGER_SNAPSHOT_PREFIX = "bt-checkout-ledger:";
 
@@ -41,8 +47,9 @@ export type LedgerRow = { label: string; value: string; strike?: boolean };
 export type LedgerCart = Omit<CheckoutFeeCart, "tickets"> & {
   tickets?: Array<Record<string, unknown>>;
   package?: { events?: Array<unknown> } | null;
-  flex_pack?: { gameTickets?: number } | null;
+  flex_pack?: ({ gameTickets?: number; price?: unknown } & FlexPackQuoteInput) | null;
   access_pass_template?: unknown | null;
+  packageWebsiteFeeSnapshot?: unknown;
   total?: number;
 };
 
@@ -114,6 +121,15 @@ function eventTicketFirstRow(
   return null;
 }
 
+function flexPackFirstRow(cart: LedgerCart, count: number): LedgerRow | null {
+  if (!cart.flex_pack || count <= 0) return null;
+  const packPrice = parseFlexPackPrice(cart.flex_pack);
+  return {
+    label: `Vouchers: ${formatCurrency(packPrice / count)} × ${count}`,
+    value: formatCurrency(packPrice),
+  };
+}
+
 /** What the total is made of: items, fees, tax (always shown), donation. */
 export function ledgerOf(
   cart: LedgerCart,
@@ -123,11 +139,12 @@ export function ledgerOf(
   const { count, label } = itemsOf(cart);
   const fees = resolveCheckoutFeeLines(cart);
   const ticketRow = eventTicketFirstRow(cart, fees, count);
+  const voucherRow = flexPackFirstRow(cart, count);
   const fallbackRow: LedgerRow = {
     label: `${count} ${label}`,
     value: "",
   };
-  let firstRow = ticketRow ?? fallbackRow;
+  let firstRow = ticketRow ?? voucherRow ?? fallbackRow;
   if (was != null) {
     firstRow = {
       ...firstRow,
@@ -141,7 +158,7 @@ export function ledgerOf(
     !cart.access_pass_template &&
     !cart.package &&
     count > 0;
-  const alwaysShowTicketFees = itemizedEventTickets;
+  const alwaysShowTicketFees = itemizedEventTickets || Boolean(cart.flex_pack && count > 0);
   if (alwaysShowTicketFees || fees.processingFee > 0) {
     rows.push({
       label: "Processing Fee",
@@ -151,11 +168,19 @@ export function ledgerOf(
   if (alwaysShowTicketFees || fees.serviceFee > 0) {
     rows.push({ label: "Service Fee", value: formatCurrency(fees.serviceFee) });
   }
-  if (alwaysShowTicketFees || fees.facilityFee > 0) {
+  if (!cart.flex_pack && fees.facilityFee > 0) {
     rows.push({
       label: "Facility Fee",
       value: formatCurrency(fees.facilityFee),
     });
+  }
+  if (cart.flex_pack) {
+    for (const line of flexPackLedgerCustomFeeRowsForCart(cart)) {
+      rows.push({
+        label: line.name,
+        value: formatCurrency(line.amount),
+      });
+    }
   }
   rows.push({
     label: "Tax",
@@ -167,8 +192,7 @@ export function ledgerOf(
       r.value ||
       r.label === "Tax" ||
       r.label === "Processing Fee" ||
-      r.label === "Service Fee" ||
-      r.label === "Facility Fee",
+      r.label === "Service Fee",
   );
 }
 
@@ -195,6 +219,7 @@ export function saveCheckoutLedgerSnapshot(
         package: cart.package,
         flex_pack: cart.flex_pack,
         access_pass_template: cart.access_pass_template,
+        packageWebsiteFeeSnapshot: cart.packageWebsiteFeeSnapshot,
       } satisfies LedgerCart),
     );
   } catch {
@@ -233,6 +258,7 @@ export function normalizeOrderForLedger(
       "totalTax",
       "facilityFee",
       "am_pricing_objects",
+      "packageWebsiteFeeSnapshot",
     ] as const) {
       if (next[key] == null && priceObject[key] != null) {
         next[key] = priceObject[key];
@@ -283,7 +309,9 @@ export function ledgerCartForPaidOrder(
     ? readCheckoutLedgerSnapshot(paymentIntentId)
     : null;
   if (!snapshot) return fromOrder;
-  return {
+  const packageWebsiteFeeSnapshot =
+    fromOrder.packageWebsiteFeeSnapshot ?? snapshot.packageWebsiteFeeSnapshot;
+  const flexLedgerCart: LedgerCart = {
     ...fromOrder,
     tickets: snapshot.tickets?.length ? snapshot.tickets : fromOrder.tickets,
     am_pricing_objects:
@@ -292,13 +320,23 @@ export function ledgerCartForPaidOrder(
     flex_pack: fromOrder.flex_pack ?? snapshot.flex_pack,
     access_pass_template:
       fromOrder.access_pass_template ?? snapshot.access_pass_template,
+    packageWebsiteFeeSnapshot,
   };
+  if (flexLedgerCart.flex_pack) {
+    const quotedProcessing = flexPackQuotedProcessingFee(flexLedgerCart);
+    if (quotedProcessing != null) {
+      flexLedgerCart.processingFee = quotedProcessing;
+    } else if (snapshot.processingFee != null) {
+      flexLedgerCart.processingFee = snapshot.processingFee;
+    }
+  }
+  return flexLedgerCart;
 }
 
 /** Map a paid order to the cart shape `ledgerOf` expects (checkout and success share one breakdown). */
 export function ledgerCartFromOrder(order: Record<string, unknown>): LedgerCart {
   const priceObject = order.priceObject as Record<string, unknown> | undefined;
-  return {
+  const cart: LedgerCart = {
     tickets: order.tickets as Array<Record<string, unknown>> | undefined,
     total: Number(order.total ?? 0),
     serviceFee: order.serviceFee as number | undefined,
@@ -313,7 +351,13 @@ export function ledgerCartFromOrder(order: Record<string, unknown>): LedgerCart 
     package: order.package as LedgerCart["package"],
     flex_pack: order.flex_pack as LedgerCart["flex_pack"],
     access_pass_template: order.access_pass_template,
+    packageWebsiteFeeSnapshot: order.packageWebsiteFeeSnapshot,
   };
+  const quotedProcessing = flexPackQuotedProcessingFee(cart);
+  if (quotedProcessing != null) {
+    cart.processingFee = quotedProcessing;
+  }
+  return cart;
 }
 
 function promoLabelFromPromoField(promo: unknown): string | null {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   FLEX_PACK_VOUCHER_SERVICE_FEE,
+  flexPackLedgerCustomFeeRows,
+  flexPackLedgerCustomFeeRowsForCart,
   getFlexPackCartSubtotal,
   getFlexPackVoucherServiceFee,
   isCompFlexPack,
@@ -36,5 +38,27 @@ describe("flexPackFees", () => {
 
   it("uses the standard per-voucher fee constant", () => {
     expect(FLEX_PACK_VOUCHER_SERVICE_FEE).toBe(1);
+  });
+
+  it("reads custom fee lines from the cart fee snapshot", () => {
+    const lines = flexPackLedgerCustomFeeRowsForCart({
+      flex_pack: { price: 63.39, gameTickets: 4 },
+      packageWebsiteFeeSnapshot: {
+        customFeeLines: [{ id: 34, name: "Wendy's Fee", amount: 22.6 }],
+      },
+    });
+    expect(lines).toEqual([{ id: 34, name: "Wendy's Fee", amount: 22.6 }]);
+  });
+
+  it("quotes custom fee lines for the checkout ledger", () => {
+    const lines = flexPackLedgerCustomFeeRows({
+      price: 150,
+      gameTickets: 4,
+      customFees: [{ id: 1, name: "Happy Dad", option: "amount", feeAmount: 13.28 }],
+      organization: {
+        fee_structure: { stripeCharge: "0.30", stripeServicePecentage: "0.029" },
+      },
+    });
+    expect(lines).toEqual([{ id: 1, name: "Happy Dad", amount: 13.28 }]);
   });
 });

@@ -541,9 +541,6 @@ body.player-only #map-area > #availability-legend .legend-section { display: fle
 body.player-only #map-area > #availability-legend .legend-section-label { font: 500 10px/12px var(--bt-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--h-muted); }
 body.player-only #map-area > #availability-legend .legend-section-items { display: grid; grid-template-columns: auto auto; gap: 8px 16px; }
 body.player-only #map-area > #availability-legend .legend-item { gap: 8px; color: var(--h-muted); }
-body.player-only.host-mode #map-area > #availability-legend .legend-section-label { display: none; }
-body.player-only.host-mode #map-area > #availability-legend .legend-section { display: contents; }
-body.player-only.host-mode #map-area > #availability-legend .legend-section-items { display: contents; }
 @media (max-width: 760px), (max-height: 500px) and (max-width: 1024px) { body.player-only #map-area > #availability-legend summary { min-height: 44px; padding: 12px; } }
 @media (prefers-reduced-motion: reduce) { body.player-only #map-area > #availability-legend summary svg { transition: none; } }
 
@@ -638,9 +635,10 @@ body.player-only #seat-popup .bt-offer-name { font: 500 14px/20px var(--bt-sans)
 body.player-only #seat-popup .bt-offer-price, body.player-only #seat-popup .bt-offer-price b { font: 500 14px/20px var(--bt-sans); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { body.player-only #seat-popup .bt-offer i, body.player-only #seat-popup .bt-offer i::before, body.player-only #seat-popup :is(.locked-offer-form, .popup-unlock) input { transition: none; } }
 
-/* One colour for every open seat, in both themes: no offer colours on the map, so none in the seat key or on the offer chip either */
-body.player-only #availability-legend :is(.legend-offers, .legend-preview) i { background: var(--seat-available) !important; }
-body.player-only #availability-legend :is(.legend-offers, .legend-preview) i + i { display: none; }
+/* One colour for every open seat on the map; the key preview matches the SVG map (available + unavailable dots). */
+body.player-only #availability-legend :is(.legend-offers, .legend-preview) i.available { background: var(--seat-available) !important; }
+body.player-only #availability-legend :is(.legend-item, .legend-preview) i.unavailable { background: #C6CBD6 !important; }
+body.player-only #availability-legend :is(.legend-offers) i + i { display: none; }
 body.player-only .bt-chip--offer { --offer-color: var(--h-foreground) !important; }
 body.player-only .section-annotation-badge:not(.is-pill):not(.is-beside) { text-shadow: none; }
 /* standing areas are drawn in the artwork in the section marker blue: light theme shows them a touch darker than the seated sections */
@@ -718,7 +716,7 @@ body.player-only.host-phone.host-covered #map-area :is(#availability-legend, #mi
    fill and one hairline, no heavy shadow. The key's button is only its words and a small arrow (the dots are in the list when it opens). */
 body.player-only.host-phone #map-area > #availability-legend { left: 12px; bottom: 12px; max-width: calc(100% - 76px); border-radius: 20px; box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 3px rgb(0 0 0 / .08); }
 body.player-only.host-phone #map-area > #availability-legend summary { min-height: 40px; padding: 0 14px; gap: 6px; border-radius: 20px; font: 500 13px/1 var(--bt-sans); letter-spacing: -.005em; }
-body.player-only.host-phone #map-area > #availability-legend summary .legend-preview { display: none; }
+body.player-only.host-phone #map-area > #availability-legend summary .legend-preview { display: inline-flex; align-items: center; gap: 0; }
 body.player-only.host-phone #map-area > #availability-legend summary svg { margin-left: 2px; width: 11px; height: 11px; }
 body.player-only.host-phone #map-area #minimap-toggle { left: auto; right: 12px; bottom: 12px; width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; color: var(--h-foreground); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1px 3px rgb(0 0 0 / .08); -webkit-backdrop-filter: blur(40px) saturate(1.5); backdrop-filter: blur(40px) saturate(1.5); }
 body.player-only.host-phone #map-area #minimap-toggle svg { width: 18px; height: 18px; }
@@ -844,19 +842,25 @@ body.player-only #map-area :is(#loading, #map-transition) { box-sizing: border-b
 /* 2026-11-27 phone inside a host page: no minimap (pinch and the recenter button do that job), and the seat key is one thin row of the map's own marks, no prices (the page shows
    prices); it scrolls sideways when it does not fit and fades at the edge */
 body.player-only.host-mode #map-area :is(#minimap-toggle, #map-navigator) { display: none !important; } /* no minimap in a host page: pinch or scroll to zoom, and the whole-venue button, do its job */
-body.player-only.host-mode #map-area > #availability-legend { right: 12px; max-width: none; border-radius: 999px; overflow: hidden; }
-body.player-only.host-mode #map-area > #availability-legend summary { display: none; }
-body.player-only.host-mode #map-area > #availability-legend .map-legend-items { position: static; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; height: 24px; padding: 0 10px; margin: 0; overflow-x: auto; scrollbar-width: none; background: none; box-shadow: none; border: 0; border-radius: 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
-body.player-only.host-mode #map-area > #availability-legend .map-legend-items::-webkit-scrollbar { display: none; }
-body.player-only.host-mode #map-area > #availability-legend .legend-item { flex: none; padding: 0; gap: 4px; font: 500 12px/1 var(--bt-sans); white-space: nowrap; min-height: 0; }
-body.player-only.host-mode #map-area > #availability-legend .legend-item i { width: 6px; height: 6px; }
-body.player-only.host-mode #map-area > #availability-legend .legend-price { display: none; }
+/* Host pages: same Seat key disclosure as the SVG map (glass pill, sections, preview dots), not the old thin horizontal strip. */
+body.player-only.host-mode #map-area > #availability-legend { left: 16px !important; right: auto !important; bottom: 16px !important; max-width: calc(100% - 32px); border-radius: 20px; overflow: visible; }
+body.player-only.host-mode #map-area > #availability-legend summary { display: flex; }
+body.player-only.host-mode #map-area > #availability-legend .map-legend-items { position: static; display: flex; flex-direction: column; flex-wrap: wrap; align-items: stretch; gap: 10px; height: auto; padding: 8px 12px 12px; margin: 0; overflow: visible; scrollbar-width: auto; background: none; box-shadow: none; border: 0; border-top: 1px solid var(--h-separator); border-radius: 0; -webkit-mask-image: none; mask-image: none; }
+body.player-only.host-mode #map-area > #availability-legend .legend-section { display: flex; flex-direction: column; gap: 6px; }
+body.player-only.host-mode #map-area > #availability-legend .legend-section-items { display: grid; grid-template-columns: auto auto; gap: 8px 16px; }
+body.player-only.host-mode #map-area > #availability-legend .legend-item { flex: none; padding: 0; gap: 8px; font: 400 12px/16px var(--bt-sans); white-space: nowrap; min-height: 0; }
+body.player-only.host-mode #map-area > #availability-legend .legend-item i { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; }
+body.player-only.host-mode #map-area > #availability-legend .legend-item i.available,
+body.player-only.host-mode #map-area > #availability-legend .legend-preview i.available { background: var(--seat-available) !important; }
+body.player-only.host-mode #map-area > #availability-legend .legend-item i.unavailable,
+body.player-only.host-mode #map-area > #availability-legend .legend-preview i.unavailable { background: #C6CBD6 !important; }
+body.player-only.host-mode #map-area > #availability-legend .legend-preview i.unavailable { margin-left: -4px; }
 body.player-only:not(.host-mode) #availability-legend .legend-phone-only { display: none; }
 /* the loading layer on a dark map is the dark map's own floor, not the light grey */
 :is(html.bt-map-dark, body.bt-map-dark) body.player-only #loading, body.player-only.bt-map-dark #loading, html.bt-map-dark body.player-only #map-transition { background: #18191b !important; }
 /* the phone seat key on a dark map: dark glass, light words (the light glass read as a grey slab on the dark floor) */
-:is(html.bt-map-dark, body.bt-map-dark) body.player-only.host-mode #map-area > #availability-legend, body.player-only.host-mode.bt-map-dark #map-area > #availability-legend { background: rgb(28 28 31 / .78) !important; color: #e6e6ea !important; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1), 0 1px 3px rgb(0 0 0 / .3) !important; -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
-:is(html.bt-map-dark, body.bt-map-dark) body.player-only.host-mode #map-area > #availability-legend .legend-item, body.player-only.host-mode.bt-map-dark #map-area > #availability-legend .legend-item { color: #e6e6ea !important; }
+body.player-only.host-mode.bt-map-dark #map-area > #availability-legend .legend-item i.unavailable,
+body.player-only.host-mode.bt-map-dark #map-area > #availability-legend .legend-preview i.unavailable { background: var(--seat-unavailable) !important; }
 /* phone in a host page: the whole-venue button sits on the seat key's row (bottom right) instead of floating over the map, and the key leaves it room */
 body.player-only.host-phone #map-area > #availability-legend { right: 52px; }
 body.player-only.host-phone #map-area .bt-whole { top: auto !important; bottom: 8px !important; right: 12px !important; width: 32px; height: 32px; }
@@ -875,14 +879,9 @@ body.player-only.host-phone #map-area > #availability-legend { right: 92px !impo
 body.player-only.host-phone #map-area .map-control-rail { right: 12px !important; }
 body.player-only.host-phone #map-area .bt-whole { right: 52px !important; }
 
-/* 2026-11-27 the seat key in a host page is the same thin row at every size. On a desktop it sits bottom left at its own width; on a phone it spans to the two buttons
-   and keeps to the marks that need saying: no "Selected" (a picked seat carries its own green check), and short words ("Taken", the wheelchair symbol) so it fits in one row */
 body.player-only #availability-legend .legend-short { display: none; }
-body.player-only.host-mode:not(.host-phone) #map-area > #availability-legend { left: 16px !important; right: auto !important; bottom: 16px !important; max-width: calc(100% - 96px); }
-body.player-only.host-phone #map-area > #availability-legend .legend-long { display: none; }
-body.player-only.host-phone #map-area > #availability-legend .legend-short { display: inline; }
-/* the key shows only what is on the map, so it can have two entries or six: centred with even gaps, never spread edge to edge; "safe" keeps a full row from being cut on the left */
-body.player-only.host-phone #map-area > #availability-legend .map-legend-items { -webkit-mask-image: none; mask-image: none; justify-content: flex-start; gap: 16px; } /* left aligned on every screen (2026-11-28) */
+body.player-only.host-phone #map-area > #availability-legend .legend-short { display: none; }
+body.player-only.host-phone #map-area > #availability-legend .legend-long { display: inline; }
 /* 2026-11-27 phone in a host page, final places: the seat key spans the map's whole width along the bottom and stays (the drawer no longer hides it); the two map
    buttons ("find my seats", "whole venue") are small (28px) and sit side by side in the top-right corner, under the page's top overlays (--host-top). The map is fitted
    between them (host-bridge.js adds their room to the insets). */

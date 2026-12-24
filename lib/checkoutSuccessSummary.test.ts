@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { demoLiveCheckoutCart } from "@/lib/demo/fixtures";
+import { demoFlexPackCheckoutCart, demoLiveCheckoutCart } from "@/lib/demo/fixtures";
 import {
   readCheckoutLedgerSnapshot,
   saveCheckoutLedgerSnapshot,
@@ -117,6 +117,21 @@ describe("buildCheckoutSuccessSummaryRows", () => {
     ).find((r) => r.label.startsWith("Tickets:"));
     expect(ticketRow?.label).toBe("Tickets: $14.61 × 2");
     expect(readCheckoutLedgerSnapshot(intentId)?.tickets?.length).toBe(2);
+  });
+
+  it("shows flex pack service fee as $1 per voucher", () => {
+    const rows = buildCheckoutSuccessSummaryRows({
+      ...demoFlexPackCheckoutCart(),
+      total: 30.14,
+      processingFee: 1.14,
+      salesTax: 0,
+    } as Record<string, unknown>);
+    expect(rows.find((r) => r.label.startsWith("Vouchers:"))?.label).toBe(
+      "Vouchers: $6.25 × 4",
+    );
+    expect(rows.find((r) => r.label === "Service Fee")?.value).toBe("$4.00");
+    expect(rows.find((r) => r.label === "Processing Fee")?.value).toBe("$1.14");
+    expect(rows.find((r) => r.label === "Tax")?.value).toBe("$0.00");
   });
 
   it("shows complimentary breakdown with zero fees", () => {

@@ -160,6 +160,73 @@ function customFeeLineAmount(
  * on the new charge. `total` stays the cart subtotal (pack + voucher fees
  * + custom fees). `buyerTotal` is what the fan pays.
  */
+function customFeeLinesFromWebsiteSnapshot(
+  snapshot: unknown,
+): FlexPackCustomFeeLine[] {
+  if (!snapshot || typeof snapshot !== "object") return [];
+  const raw = (snapshot as { customFeeLines?: unknown }).customFeeLines;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((line): FlexPackCustomFeeLine | null => {
+      if (!line || typeof line !== "object") return null;
+      const row = line as Record<string, unknown>;
+      const amount = roundMoney(row.amount);
+      if (amount <= 0) return null;
+      const name = String(row.name || "Custom fee").trim() || "Custom fee";
+      const id = Number(row.id);
+      return {
+        id: Number.isFinite(id) ? id : 0,
+        name,
+        amount,
+      };
+    })
+    .filter((line): line is FlexPackCustomFeeLine => line != null);
+}
+
+/** Checkout ledger rows: one line per pack custom fee (quoted dollar amounts). */
+export function flexPackLedgerCustomFeeRows(
+  flexPack: FlexPackQuoteInput | null | undefined,
+): FlexPackCustomFeeLine[] {
+  if (!flexPack) return [];
+  return quoteFlexPackPurchase(flexPack).packageWebsiteFeeSnapshot?.customFeeLines ?? [];
+}
+
+/** Card processing from checkout quote — overrides stale `processingFee` on paid orders. */
+export function flexPackQuotedProcessingFee(cart: {
+  flex_pack?: unknown;
+  packageWebsiteFeeSnapshot?: unknown;
+  priceObject?: Record<string, unknown> | null;
+}): number | null {
+  if (!cart.flex_pack) return null;
+  for (const snapshot of [
+    cart.packageWebsiteFeeSnapshot,
+    cart.priceObject?.packageWebsiteFeeSnapshot,
+  ]) {
+    if (!snapshot || typeof snapshot !== "object") continue;
+    const fee = roundMoney(
+      (snapshot as { processingFee?: unknown }).processingFee,
+    );
+    if (Number.isFinite(fee)) return fee;
+  }
+  return null;
+}
+
+/** Cart API stores quoted custom fees on `packageWebsiteFeeSnapshot`, not always on `flex_pack`. */
+export function flexPackLedgerCustomFeeRowsForCart(cart: {
+  flex_pack?: FlexPackQuoteInput | null;
+  packageWebsiteFeeSnapshot?: unknown;
+  priceObject?: Record<string, unknown> | null;
+}): FlexPackCustomFeeLine[] {
+  for (const snapshot of [
+    cart.packageWebsiteFeeSnapshot,
+    cart.priceObject?.packageWebsiteFeeSnapshot,
+  ]) {
+    const lines = customFeeLinesFromWebsiteSnapshot(snapshot);
+    if (lines.length) return lines;
+  }
+  return flexPackLedgerCustomFeeRows(cart.flex_pack);
+}
+
 export function quoteFlexPackPurchase(flexPack: FlexPackQuoteInput): FlexPackPurchaseQuote {
   const comp = isCompFlexPack(flexPack);
   const basePrice = parseFlexPackPrice(flexPack);

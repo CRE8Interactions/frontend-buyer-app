@@ -169,6 +169,7 @@ export async function warmLiveCheckout(
   if (
     !cartData.flex_pack &&
     !cartData.access_pass_template &&
+    !cartData.package &&
     !eventData
   ) {
     throw new Error("event_missing");

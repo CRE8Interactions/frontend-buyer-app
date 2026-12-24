@@ -46,4 +46,35 @@ describe("ticketsPageExitPath", () => {
       "/venue/meridian-centre/",
     );
   });
+
+  it("uses remembered browse path when referrer is empty (client navigation)", () => {
+    const sessionStorage = {
+      store: { "bt:shopReturn": "/browse/?q=hockey" } as Record<string, string>,
+      getItem(key: string) {
+        return this.store[key] ?? null;
+      },
+      setItem(key: string, value: string) {
+        this.store[key] = value;
+      },
+    };
+    vi.stubGlobal("sessionStorage", sessionStorage);
+    vi.stubGlobal("document", { referrer: "" } as Document);
+    expect(ticketsPageExitPath({ teamSlug: "niagara-icedogs-vs-guelph-storm" })).toBe(
+      "/browse/?q=hockey",
+    );
+  });
+
+  it("falls back to org team slug, not event slug, when nothing else is known", () => {
+    vi.stubGlobal("document", { referrer: "" } as Document);
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => null,
+      setItem: () => {},
+    } as unknown as Storage);
+    expect(
+      ticketsPageExitPath({
+        teamSlug: "niagara-icedogs",
+        venueSlug: "meridian-centre",
+      }),
+    ).toBe("/niagara-icedogs/");
+  });
 });
