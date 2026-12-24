@@ -334,12 +334,15 @@ function checkoutMessagingItemCount(
     return vouchers > 0 ? vouchers : 1;
   }
   if (kind === "access_pass") {
-    return countCartItems(cart);
+    return countCartItems(
+      cart as Parameters<typeof countCartItems>[0],
+    );
   }
   const seats = cart.tickets?.length ?? 0;
   if (seats > 0) return seats;
   if (kind === "package") {
-    const games = cart.package?.events?.length ?? 0;
+    const events = cart.package?.events;
+    const games = Array.isArray(events) ? events.length : 0;
     return games > 0 ? games : 1;
   }
   return seats || 1;
@@ -507,7 +510,7 @@ function flexHoldTimerCopy(count: number): CheckoutHoldTimerCopy {
   };
 }
 
-/** Generic plural nouns for full-page checkout loaders (cancel / expire / navigate away). */
+/** Generic plural nouns for leave-checkout loaders (cancel / expire / navigate away). */
 function checkoutLoaderEntityNoun(kind: CheckoutPurchaseKind): string {
   switch (kind) {
     case "flex_pack":
@@ -520,14 +523,34 @@ function checkoutLoaderEntityNoun(kind: CheckoutPurchaseKind): string {
   }
 }
 
+function checkoutSecuringEntityNoun(
+  kind: CheckoutPurchaseKind,
+  count: number,
+): string {
+  const one = count === 1;
+  switch (kind) {
+    case "flex_pack":
+      return one ? "voucher" : "vouchers";
+    case "access_pass":
+      return one ? "access pass" : "access passes";
+    case "package":
+    case "tickets":
+      return one ? "ticket" : "tickets";
+  }
+}
+
 function checkoutLoaderPhrase(
   verb: "Loading" | "Securing",
   cart?: CheckoutStartOverCart | null,
   options?: CheckoutMessagingOptions,
 ): string {
   const kind = checkoutPurchaseKind(cart, options);
-  const noun = checkoutLoaderEntityNoun(kind);
-  return `${verb} your ${noun}`;
+  if (verb === "Loading") {
+    if (kind === "flex_pack") return "Loading flex pack";
+    return `Loading ${checkoutLoaderEntityNoun(kind)}`;
+  }
+  const count = checkoutMessagingItemCount(cart ?? null, kind);
+  return `Securing your ${checkoutSecuringEntityNoun(kind, count)}`;
 }
 
 /** Full-page checkout loaders (initial load vs after cart drop). */
@@ -543,6 +566,11 @@ export function checkoutSecuringLabel(
   options?: CheckoutMessagingOptions,
 ): string {
   return checkoutLoaderPhrase("Securing", cart, options);
+}
+
+/** Enter-checkout loader before cart shape is known (avoids defaulting to ticket copy). */
+export function checkoutSecuringLabelPending(): string {
+  return "Securing checkout";
 }
 
 export function checkoutHoldTimerCopy(

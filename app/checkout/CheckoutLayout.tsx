@@ -17,7 +17,7 @@ import { onColor } from "../[slug]/teams";
 /** a hex colour from the team's branding, or the Blocktickets blue when it has none */
 export const brandColor = (hex?: string) => (hex && /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#1f419c");
 
-export default function CheckoutStates({ state, dark, color, errorText, dropCartPending, leavingCheckout, onCancel, expiredOpen, expiredActionLabel = "Start over", expiredDescription = "Your reserved tickets were released. Please select tickets again.", leaveDescription = "If you leave this page, you'll lose your chance to purchase these tickets.", loadingLabel = "Loading tickets", securingLabel = "Securing your tickets", onStartOver, leaveOpen, onLeaveOpenChange, children }: {
+export default function CheckoutStates({ state, dark, color, errorText, dropCartPending, leavingCheckout, onCancel, expiredOpen, expiredActionLabel = "Start over", expiredDescription = "Your reserved tickets were released. Please select tickets again.", leaveDescription = "If you leave this page, you'll lose your chance to purchase these tickets.", loadingLabel = "Loading tickets", securingLabel = "Securing checkout", onStartOver, leaveOpen, onLeaveOpenChange, children }: {
   state: "loading" | "error" | "ready";
   dark: boolean;
   color?: string;

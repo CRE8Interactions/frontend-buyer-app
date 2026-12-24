@@ -41,6 +41,7 @@ import {
   checkoutLeaveDescription,
   checkoutLoadingLabel,
   checkoutSecuringLabel,
+  checkoutSecuringLabelPending,
   checkoutSceneExpiredCopy,
   checkoutStartOverLabel,
   checkoutStartOverPath,
@@ -587,18 +588,24 @@ function CheckoutPage() {
   );
   const [sessionBranding, setSessionBranding] =
     useState<CachedBranding | null>(null);
-  const [clientReady, setClientReady] = useState(false);
 
   const cartRef = useRef<CartData | null>(null);
   /** Cart shape for loader captions only — never infer product type from session return paths. */
   const cartForLoaderCaption = useMemo((): CheckoutStartOverCart | null => {
     const live = cart ?? cartRef.current;
     if (live) return live as CheckoutStartOverCart;
-    if (!clientReady) return null;
     const id = cartIdFromQuery ?? getStoredCart()?.cartId;
     if (id == null) return null;
     return (readCheckoutWarm(String(id))?.cart as CheckoutStartOverCart) ?? null;
-  }, [cart, cartIdFromQuery, clientReady]);
+  }, [cart, cartIdFromQuery]);
+
+  const securingLabel = useMemo(
+    () =>
+      cartForLoaderCaption
+        ? checkoutSecuringLabel(cartForLoaderCaption)
+        : checkoutSecuringLabelPending(),
+    [cartForLoaderCaption],
+  );
 
   const cartForMessaging = cartForLoaderCaption;
   const guestBuyerRef = useRef<GuestBuyer | null>(null);
@@ -610,10 +617,6 @@ function CheckoutPage() {
 
   useEffect(() => {
     hideIntercomLauncher();
-  }, []);
-
-  useEffect(() => {
-    setClientReady(true);
   }, []);
 
   const dropCartFlightRef = useRef<Promise<void> | null>(null);
@@ -901,7 +904,9 @@ function CheckoutPage() {
         const cartData = warm.cart as CartData;
         setCart(cartData);
         cartRef.current = cartData;
-        const itemCount = countCartItems(cartData);
+        const itemCount = countCartItems(
+          cartData as Parameters<typeof countCartItems>[0],
+        );
         if (itemCount > 0) {
           setStoredCart(cartData.id || cartId, itemCount);
         } else {
@@ -999,7 +1004,9 @@ function CheckoutPage() {
         }
         setCart(cartData);
         cartRef.current = cartData;
-        const itemCount = countCartItems(cartData);
+        const itemCount = countCartItems(
+          cartData as Parameters<typeof countCartItems>[0],
+        );
         if (itemCount > 0) {
           setStoredCart(cartData.id || cartId, itemCount);
         } else {
@@ -1270,7 +1277,7 @@ function CheckoutPage() {
       expiredDescription={checkoutExpiredDescription(cartForMessaging)}
       leaveDescription={checkoutLeaveDescription(cartForMessaging)}
       loadingLabel={checkoutLoadingLabel(cartForLoaderCaption)}
-      securingLabel={checkoutSecuringLabel(cartForLoaderCaption)}
+      securingLabel={securingLabel}
       onStartOver={handleStartOver}
       leaveOpen={leaveOpen}
       onLeaveOpenChange={handleLeaveOpenChange}

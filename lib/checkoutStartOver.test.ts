@@ -12,6 +12,7 @@ import {
   checkoutLoadingLabel,
   checkoutSceneExpiredCopy,
   checkoutSecuringLabel,
+  checkoutSecuringLabelPending,
   checkoutStartOverLabel,
   checkoutStartOverPath,
 } from "@/lib/checkoutStartOver";
@@ -162,26 +163,38 @@ describe("checkoutStartOver", () => {
     expect(checkoutSceneExpiredCopy(pass).action).toBe("Buy access pass again");
   });
 
-  it("uses entity-specific checkout loader captions (always plural)", () => {
-    expect(checkoutSecuringLabel(null)).toBe("Securing your tickets");
+  it("uses a generic securing caption before cart shape is known", () => {
+    expect(checkoutSecuringLabelPending()).toBe("Securing checkout");
+  });
+
+  it("uses plural leave-checkout loading labels", () => {
+    expect(checkoutLoadingLabel(null)).toBe("Loading tickets");
+    rememberCheckoutFlexPackPath("/niagara-icedogs/flex-pack/pack-1/");
+    expect(checkoutLoadingLabel(null, { sessionHints: true })).toBe(
+      "Loading flex pack",
+    );
+    expect(checkoutLoadingLabel({ flex_pack: { gameTickets: 4 } })).toBe(
+      "Loading flex pack",
+    );
+  });
+
+  it("uses count-aware securing loader captions", () => {
+    expect(checkoutSecuringLabel(null)).toBe("Securing your ticket");
     expect(checkoutSecuringLabel({ tickets: [{}, {}] })).toBe(
       "Securing your tickets",
+    );
+    expect(checkoutSecuringLabel({ tickets: [{}] })).toBe(
+      "Securing your ticket",
     );
     rememberCheckoutFlexPackPath("/niagara-icedogs/flex-pack/pack-1/");
     expect(
       checkoutSecuringLabel(null, { sessionHints: true }),
-    ).toBe("Securing your vouchers");
-    expect(checkoutLoadingLabel(null, { sessionHints: true })).toBe(
-      "Loading your vouchers",
-    );
+    ).toBe("Securing your voucher");
     expect(checkoutSecuringLabel({ flex_pack: { gameTickets: 4 } })).toBe(
       "Securing your vouchers",
     );
     expect(checkoutSecuringLabel({ flex_pack: { gameTickets: 1 } })).toBe(
-      "Securing your vouchers",
-    );
-    expect(checkoutSecuringLabel({ tickets: [{}] })).toBe(
-      "Securing your tickets",
+      "Securing your voucher",
     );
     expect(
       checkoutSecuringLabel({
@@ -190,13 +203,13 @@ describe("checkoutStartOver", () => {
       }),
     ).toBe("Securing your tickets");
     expect(checkoutSecuringLabel({ package: { events: [{}] } })).toBe(
-      "Securing your tickets",
+      "Securing your ticket",
     );
     expect(
       checkoutSecuringLabel({ access_pass_template: { quantity: 2 } }),
     ).toBe("Securing your access passes");
     expect(
       checkoutSecuringLabel({ access_pass_template: {} }),
-    ).toBe("Securing your access passes");
+    ).toBe("Securing your access pass");
   });
 });

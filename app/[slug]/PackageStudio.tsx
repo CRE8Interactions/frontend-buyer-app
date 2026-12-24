@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { CalendarCheck, MapPin, Ticket } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
@@ -12,7 +13,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescript
 import { checkoutDialogAccentStyle } from "@/lib/checkoutBranding";
 import { onColor } from "@/app/[slug]/teams";
 import { getPackageFE, placePackageIntoCart } from "@/lib/api";
-import { setStoredCart } from "@/lib/cart";
+import { setCheckoutLoaderItemCount, setStoredCart } from "@/lib/cart";
+import {
+  packageSeatmapStorefrontPath,
+  rememberCheckoutPackageSeatmapPath,
+} from "@/lib/checkoutStartOver";
 import { hideIntercomLauncher } from "@/lib/intercom";
 import {
   createPackageLookupTables,
@@ -150,6 +155,8 @@ export default function PackageStudio({
   const [levels, setLevels] = useState<{ price: number; seats: number }[]>([]);
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
   const inventoryRef = useRef<PackageInventory | null>(null);
+  const autoSeatmapOpenedRef = useRef(false);
+  const searchParams = useSearchParams();
 
   const setLoadingTicketGroups = useFiltersStore(
     (s) => s.setLoadingTicketGroups,
@@ -244,50 +251,81 @@ export default function PackageStudio({
 
   /* The seat page is the shared one (SeasonScene, the same full-screen map and dock the season and single-event pages use). A package only has to say where its seats
      come from: its tickets become the seat tables, installed through the same installSeats the other pages end in. */
-  const openSeatmap = (e?: React.MouseEvent<HTMLElement>) => {
-    if (!pkg) return;
-    setError("");
+  const startSeatmapSelection = useCallback(
+    (originPoint?: { x: number; y: number }) => {
+      if (!pkg) return false;
+      setError("");
 
-    const inventory = inventoryRef.current;
-    if (!hasSeatmap || !inventory?.seatmap?.mapping) {
-      setError(
-        "Seat selection is not available for this package yet. Please try again later.",
-      );
-      return;
-    }
-
-    const r = e?.currentTarget.getBoundingClientRect();
-    setOrigin(r ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : { x: Math.round(window.innerWidth / 2), y: Math.round(window.innerHeight - 60) });
-    hideIntercomLauncher();
-    setLoadingTicketGroups(false);
-    setPhase("loading");
-    setSeatmapOpen(true);
-
-    // Defer the heavy lookup build so the scene can paint first.
-    window.setTimeout(() => {
-      try {
-        const mapping = (inventory.seatmap?.mapping || null) as SeatmapMapping | null;
-        const lookups = createPackageLookupTables(
-          { ...pkg, package_tickets: inventory.package_tickets },
-          inventory.purchaseLog,
-          mapping,
+      const inventory = inventoryRef.current;
+      if (!hasSeatmap || !inventory?.seatmap?.mapping) {
+        setError(
+          "Seat selection is not available for this package yet. Please try again later.",
         );
-        installSeats({
-          map: inventory.seatmap as Record<string, unknown>,
-          lookup: lookups.seatLookupTable,
-          offers: lookups.seatOffersLookupTable,
-          sectionLookup: lookups.sectionLookupTable,
-          event: { venue: pkg.venue, organization: pkg.organization, name: pkg.name },
-          maxSeats: pkg.maxQuantity ?? MAX_SEATS,
-        });
-        resetMapSelection();
-        setLevels(levelsOf(lookups.seatLookupTable));
-        setPhase("ready");
-      } catch {
-        setPhase("error");
+        return false;
       }
-    }, 50);
+
+      setOrigin(
+        originPoint ?? {
+          x: Math.round(window.innerWidth / 2),
+          y: Math.round(window.innerHeight - 60),
+        },
+      );
+      hideIntercomLauncher();
+      setLoadingTicketGroups(false);
+      setPhase("loading");
+      setSeatmapOpen(true);
+
+      // Defer the heavy lookup build so the scene can paint first.
+      window.setTimeout(() => {
+        try {
+          const mapping = (inventory.seatmap?.mapping || null) as SeatmapMapping | null;
+          const lookups = createPackageLookupTables(
+            { ...pkg, package_tickets: inventory.package_tickets },
+            inventory.purchaseLog,
+            mapping,
+          );
+          installSeats({
+            map: inventory.seatmap as Record<string, unknown>,
+            lookup: lookups.seatLookupTable,
+            offers: lookups.seatOffersLookupTable,
+            sectionLookup: lookups.sectionLookupTable,
+            event: {
+              venue: pkg.venue,
+              organization: pkg.organization,
+              name: pkg.name,
+            },
+            maxSeats: pkg.maxQuantity ?? MAX_SEATS,
+          });
+          resetMapSelection();
+          setLevels(levelsOf(lookups.seatLookupTable));
+          setPhase("ready");
+        } catch {
+          setPhase("error");
+        }
+      }, 50);
+      return true;
+    },
+    [hasSeatmap, pkg, resetMapSelection, setLoadingTicketGroups],
+  );
+
+  const openSeatmap = (e?: React.MouseEvent<HTMLElement>) => {
+    const r = e?.currentTarget.getBoundingClientRect();
+    startSeatmapSelection(
+      r
+        ? {
+            x: Math.round(r.left + r.width / 2),
+            y: Math.round(r.top + r.height / 2),
+          }
+        : undefined,
+    );
   };
+
+  useEffect(() => {
+    if (autoSeatmapOpenedRef.current || loading || !pkg) return;
+    if (!searchParams.has("seats")) return;
+    autoSeatmapOpenedRef.current = true;
+    startSeatmapSelection();
+  }, [loading, pkg, searchParams, startSeatmapSelection]);
 
   const checkout = async () => {
     if (!pkg || !selectedFromMap.length || checkingOut) return;
@@ -302,7 +340,12 @@ export default function PackageStudio({
         (res.data as { cartId?: string | number })?.cartId ??
         (res.data as { id?: string | number })?.id;
       if (cartId != null) {
+        const packageUuid = String(pkg.uuid ?? packageId);
+        rememberCheckoutPackageSeatmapPath(
+          packageSeatmapStorefrontPath(backHref, packageUuid),
+        );
         setStoredCart(cartId, totalCount || selectedFromMap.length);
+        setCheckoutLoaderItemCount(events.length || 1);
         trackAddToCart({
           organization: pkg.organization,
           cart: res.data,
