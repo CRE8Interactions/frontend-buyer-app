@@ -9,7 +9,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAccessPassTemplate, placeAccessPassIntoCart } from "@/lib/api";
 import { setLastKnown, useAuth } from "@/lib/auth";
-import { setStoredCart } from "@/lib/cart";
+import { countCartItems, setStoredCart } from "@/lib/cart";
+import { rememberCheckoutAccessPassPath } from "@/lib/checkoutStartOver";
 import { formatCurrency, getSingularOrPluralWord, imageUrl, type ApiImage } from "@/lib/helpers";
 import BuyCard, { Pic } from "./BuyCard";
 import PageHead from "./PageHead";
@@ -67,7 +68,13 @@ export default function AccessPassStudio({ team, uuid, backHref }: { team: Team;
       const c = res.data as { id?: string | number; cartId?: string | number };
       const cartId = c?.id ?? c?.cartId;
       if (cartId != null) {
-        setStoredCart(cartId, 1);
+        rememberCheckoutAccessPassPath(
+          window.location.pathname + window.location.search,
+        );
+        setStoredCart(
+          cartId,
+          countCartItems(c as never) || 1,
+        );
         window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
         return;
       }
