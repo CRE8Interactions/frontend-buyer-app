@@ -61,6 +61,7 @@ body.bt-map-dark dialog button.secondary, body.bt-map-dark dialog button.ghost {
 body.bt-map-dark dialog::backdrop { background: rgb(0 0 0 / .6); }
 
 
-/* Seat key in dark: every open seat is white on the map, so the key shows one white dot, not one per offer */
-body.bt-map-dark #availability-legend :is(.legend-offers, .legend-preview) i { background: var(--seat-available) !important; }
-body.bt-map-dark #availability-legend :is(.legend-offers, .legend-preview) i + i { display: none; }
+/* Seat key in dark: preview matches the SVG map (available + unavailable dots) */
+body.bt-map-dark #availability-legend :is(.legend-offers, .legend-preview) i.available { background: var(--seat-available) !important; }
+body.bt-map-dark #availability-legend :is(.legend-item, .legend-preview) i.unavailable { background: var(--seat-unavailable) !important; }
+body.bt-map-dark #availability-legend :is(.legend-offers) i + i { display: none; }

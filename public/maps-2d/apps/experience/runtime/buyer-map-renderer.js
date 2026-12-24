@@ -36,16 +36,7 @@ export function createBuyerMapRenderer({
   function renderLegend() {
     const legend = $('availability-legend');
     if (!legend || !session.store) return;
-    const offers = Object.keys(session.store.inventory.offers), ladder = session.workspace === 'buyer' ? priceLadder() : { steps: [] },
-      dots = ladder.steps.length
-        ? ladder.steps.slice(0, 4).map((_, i) => `<i class="tier" style="--tier:${(i / (ladder.steps.length - 1)).toFixed(3)}"></i>`).join('')
-        : (offers.length ? offers : ['available'])
-        .slice(0, 4)
-        .map(
-          (id, i) =>
-            `<i style="background:${esc(id === 'available' ? '#2563eb' : levelColor(id, i))}"></i>`,
-        )
-        .join(''),
+    const ladder = session.workspace === 'buyer' ? priceLadder() : { steps: [] },
       // with more than one price, the key lists the prices in place of the single "Available" line
       priced = ladder.steps.map((low, i) => `<span class="legend-item legend-price"><i class="tier" style="--tier:${(i / (ladder.steps.length - 1)).toFixed(3)}" aria-hidden="true"></i>From ${esc(money(low))}</span>`).join('');
     let disclosure = legend.querySelector('details');
@@ -53,8 +44,11 @@ export function createBuyerMapRenderer({
       legend.setAttribute('aria-label', 'Seat availability key');
       legend.innerHTML = '<details class="map-legend-disclosure"><summary><span class="legend-preview" aria-hidden="true"></span><span>Seat key</span><svg aria-hidden="true" viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="map-legend-items"></div></details>';
       disclosure = legend.querySelector('details');
-      // a phone inside a host page shows the key as one open row of the map's marks (blocktickets-callouts.css), so it stays open there
-      const compact = matchMedia('(max-width: 760px), (max-height: 500px) and (max-width: 1024px)'), sync = () => { disclosure.open = !compact.matches || document.body.classList.contains('host-mode'); };
+      // standalone player on a phone: open the key by default; host pages use the same disclosure as the SVG map (closed until opened)
+      const compact = matchMedia('(max-width: 760px), (max-height: 500px) and (max-width: 1024px)'), sync = () => {
+        if (document.body.classList.contains('host-mode')) return;
+        disclosure.open = !compact.matches;
+      };
       sync();
       compact.addEventListener('change', sync);
       new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
@@ -76,10 +70,11 @@ export function createBuyerMapRenderer({
       }
       if (has.locked && has.wheelchair && has.exclusive) break;
     }
-    const items = disclosure.querySelector('.map-legend-items'),
+    const previewMarkup = '<i class="available" aria-hidden="true"></i><i class="unavailable" aria-hidden="true"></i>',
+      items = disclosure.querySelector('.map-legend-items'),
       availablePart = priced
         ? `<span class="legend-item legend-phone-only"><i class="tier" style="--tier:0.400" aria-hidden="true"></i>Available</span>${priced}`
-        : `<span class="legend-item"><span class="legend-offers" aria-hidden="true">${dots}</span>Available</span>`,
+        : '<span class="legend-item"><i class="available" aria-hidden="true"></i>Available</span>',
       statusItems = `${availablePart}<span class="legend-item legend-selected"><i class="selected" aria-hidden="true"></i>Selected</span><span class="legend-item"><i class="unavailable" aria-hidden="true"></i><span class="legend-long">Unavailable</span><span class="legend-short" aria-hidden="true">Taken</span></span>${has.locked ? '<span class="legend-item"><i class="locked" aria-hidden="true"></i>Locked</span>' : ''}`,
       typeItems = `${has.exclusive ? '<span class="legend-item"><i class="exclusive" aria-hidden="true"></i>Exclusive</span>' : ''}${has.wheelchair ? '<span class="legend-item"><i class="wheelchair" aria-hidden="true"></i>Accessible</span>' : ''}`,
       hasType = Boolean(typeItems),
@@ -88,7 +83,7 @@ export function createBuyerMapRenderer({
       markup = `${statusBlock}${typeBlock}`;
     if (items.innerHTML !== markup) items.innerHTML = markup;
     const preview = disclosure.querySelector('.legend-preview');
-    if (preview.innerHTML !== dots) preview.innerHTML = dots;
+    if (preview.innerHTML !== previewMarkup) preview.innerHTML = previewMarkup;
   }
 
   function paintSections() {
