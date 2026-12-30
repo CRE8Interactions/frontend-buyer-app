@@ -3,10 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_FLEX_PACK, demoFlexPackApi } from "@/lib/demo/fixtures";
 import { getTeam } from "./teams";
 
+const mockPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
 vi.mock("next/link", () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => (
     <a href={href}>{children}</a>
   ),
+}));
+
+vi.mock("@/lib/checkoutNavigation", () => ({
+  navigateToCheckoutCart: vi.fn(),
 }));
 
 vi.mock("@number-flow/react", () => ({

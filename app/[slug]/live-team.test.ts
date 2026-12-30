@@ -208,6 +208,39 @@ describe("loadTeam", () => {
     });
   });
 
+  it("loads online access passes from the venue endpoint (legacy fan path)", async () => {
+    vi.mocked(demoGet).mockImplementation(async (p) => {
+      if (/\/organizations\/storefront\//.test(p)) {
+        return {
+          organization: { name: "Demo Org", branding: { primaryColor: "#112233" } },
+          venues: [{ name: "Demo Arena", slug: "demo-arena", uuid: "venue-demo-uuid" }],
+          events: [],
+          flexPacks: [],
+          packages: [],
+        } as never;
+      }
+      if (/\/access-pass-templates\/get-venue-access-passes/.test(p)) {
+        return [
+          {
+            uuid: "ap-demo",
+            name: "All-access",
+            price: 99,
+            venue: { name: "Demo Arena" },
+          },
+        ] as never;
+      }
+      return null;
+    });
+    const { loadTeam } = await import("./live-team");
+    const team = await loadTeam("demo-org");
+    expect(team?.passes).toHaveLength(1);
+    expect(team?.passes[0]).toMatchObject({
+      href: "/demo-org/access-pass/ap-demo/",
+      kicker: "Access pass",
+      venues: ["Demo Arena"],
+    });
+  });
+
   it("includes tax and fees in flex display when storefront sends org pricing", async () => {
     vi.mocked(demoGet).mockImplementation(async (p) => {
       if (!/\/organizations\/storefront\//.test(p)) return null;
@@ -245,5 +278,75 @@ describe("loadTeam", () => {
     });
     expect(team?.flex[0].price).toBe(formatCurrency(display));
     expect(team?.flex[0].each).toBe(Math.round((display / 2) * 100) / 100);
+  });
+});
+
+describe("loadVenue", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_DEMO", "true");
+    vi.mocked(getTicketGroups).mockResolvedValue({
+      data: { soldout: false, ticketGroups: [{ id: 1 }] },
+    } as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("loads org access passes for the venue uuid (legacy venue Packages tab)", async () => {
+    vi.mocked(demoGet).mockImplementation(async (p) => {
+      if (/\/venues\/find-on-sale/.test(p)) {
+        return [
+          {
+            name: "Pan American Center",
+            slug: "pan-american-center",
+            uuid: "pan-am-uuid",
+            allEvents: [{ organization: { slug: "nm-state" } }],
+          },
+        ] as never;
+      }
+      if (/\/organizations\/storefront\/nm-state/.test(p)) {
+        return {
+          organization: { name: "NM State Athletics", branding: { primaryColor: "#8c0b42" } },
+          venues: [
+            {
+              name: "Pan American Center",
+              slug: "pan-american-center",
+              uuid: "pan-am-uuid",
+            },
+          ],
+          events: [
+            {
+              uuid: "evt-1",
+              name: "Aggies vs UTEP",
+              start: "2026-11-12T18:00:00-07:00",
+              venue: { name: "Pan American Center" },
+            },
+          ],
+          flexPacks: [],
+          packages: [],
+        } as never;
+      }
+      if (/\/access-pass-templates\/get-venue-access-passes/.test(p)) {
+        return [
+          {
+            uuid: "aggie-pass",
+            name: "Aggie Country Pass",
+            price: 150,
+            venue: { name: "NMSU Soccer Field", slug: "nmsu-soccer-field" },
+            events: [{}, {}],
+          },
+        ] as never;
+      }
+      return null;
+    });
+    const { loadVenue } = await import("./live-team");
+    const v = await loadVenue("pan-american-center");
+    expect(v?.team.passes).toHaveLength(1);
+    expect(v?.team.passes[0]).toMatchObject({
+      kicker: "Access pass",
+      title: "Aggie Country Pass",
+      venues: ["NMSU Soccer Field"],
+    });
   });
 });

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { loadTeam } from "../../../../[slug]/live-team";
+import { getVenue } from "../../../../[slug]/teams";
 import { packagePageMetadata } from "@/lib/seo";
-import PackagePage from "../../../../[slug]/PackagePage";
 
 type Props = {
   params: Promise<{ slug: string; id: string }>;
@@ -8,10 +10,16 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, id } = await params;
-  return packagePageMetadata(id, `/venue/${slug}/package/${id}/`);
+  const team = (await loadTeam(slug)) ?? getVenue(slug).team;
+  const canonical = team
+    ? `/${team.slug}/package/${id}/`
+    : `/venue/${slug}/package/${id}/`;
+  return packagePageMetadata(id, canonical);
 }
 
 export default async function VenuePackagePage({ params }: Props) {
   const { slug, id } = await params;
-  return <PackagePage id={id} venueSlug={slug} />;
+  const team = (await loadTeam(slug)) ?? getVenue(slug).team;
+  if (!team) notFound();
+  redirect(`/${team.slug}/package/${id}/`);
 }

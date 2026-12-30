@@ -4,7 +4,9 @@ import {
   type LedgerCart,
 } from "@/lib/checkoutLedger";
 import type { TicketGroup } from "@/stores/filtersStore";
-import { warmLiveCheckout } from "@/lib/warmLiveCheckout";
+import { navigateToCheckoutCart, type CheckoutRouter } from "@/lib/checkoutNavigation";
+
+export type { CheckoutRouter };
 
 /** Success route finishes the order when only cartId is present (post-login complimentary). */
 export function complimentaryCheckoutSuccessUrl(cartId: string | number) {
@@ -66,11 +68,6 @@ export async function completeComplimentaryCheckout(
 }
 
 /** After place-cart: paid carts go to checkout; complimentary carts require sign-in then checkout-success. */
-type CheckoutRouter = {
-  push: (href: string) => void;
-  replace: (href: string) => void;
-};
-
 export async function routeAfterPlacingCart(opts: {
   cartId: string | number;
   isAuthenticated: boolean;
@@ -78,7 +75,6 @@ export async function routeAfterPlacingCart(opts: {
   complimentary: boolean;
 }) {
   const { cartId, isAuthenticated, router, complimentary } = opts;
-  const id = String(cartId);
 
   if (complimentary) {
     if (!isAuthenticated) {
@@ -90,8 +86,5 @@ export async function routeAfterPlacingCart(opts: {
     return;
   }
 
-  if (isAuthenticated) {
-    await warmLiveCheckout(cartId);
-  }
-  router.push(`/checkout/?cartId=${encodeURIComponent(id)}`);
+  await navigateToCheckoutCart(cartId, router, { warm: isAuthenticated });
 }

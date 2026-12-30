@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { MapPin, Ticket } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
 import { Card } from "@/components/ui/card";
@@ -9,7 +10,11 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAccessPassTemplate, placeAccessPassIntoCart } from "@/lib/api";
 import { setLastKnown, useAuth } from "@/lib/auth";
+import { usePrefetchLogin } from "@/lib/usePrefetchLogin";
 import { countCartItems, setStoredCart } from "@/lib/cart";
+import CheckoutHandoffOverlay from "@/components/molecules/CheckoutHandoffOverlay";
+import { navigateToCheckoutCart } from "@/lib/checkoutNavigation";
+import { currentReturnPath, navigateToLogin } from "@/lib/loginNavigation";
 import { rememberCheckoutAccessPassPath } from "@/lib/checkoutStartOver";
 import { formatCurrency, getSingularOrPluralWord, imageUrl, type ApiImage } from "@/lib/helpers";
 import BuyCard, { Pic } from "./BuyCard";
@@ -32,11 +37,15 @@ type AccessPassTemplate = {
 /* An access pass, in the same frame as every other page a team links to: the head, the print on the stage, the buy card. The pass, its price and its
    games come from the API; the buy button is the real flow (log in, add to cart, checkout). */
 export default function AccessPassStudio({ team, uuid, backHref }: { team: Team; uuid: string; backHref: string }) {
+  const router = useRouter();
   const { isAuthenticated, ready } = useAuth();
+  usePrefetchLogin();
   const [pass, setPass] = useState<AccessPassTemplate | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [buying, setBuying] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [handoffToCheckout, setHandoffToCheckout] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,11 +62,11 @@ export default function AccessPassStudio({ team, uuid, backHref }: { team: Team;
   }, [uuid]);
 
   const buy = async () => {
-    if (!pass || !ready || buying) return;
+    if (!pass || !ready || buying || loggingIn) return;
     if (!isAuthenticated) {
-      const from = window.location.pathname + window.location.search;
+      const from = currentReturnPath();
       setLastKnown(from);
-      window.location.href = `/login/?from=${encodeURIComponent(from)}`;
+      navigateToLogin(router, { from, onPending: () => setLoggingIn(true) });
       return;
     }
     if (pass.isSoldOut) return;
@@ -70,24 +79,35 @@ export default function AccessPassStudio({ team, uuid, backHref }: { team: Team;
       if (cartId != null) {
         rememberCheckoutAccessPassPath(
           window.location.pathname + window.location.search,
+          team.slug,
         );
         setStoredCart(
           cartId,
           countCartItems(c as never) || 1,
         );
-        window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
+        setHandoffToCheckout(true);
+        await navigateToCheckoutCart(cartId, router);
         return;
       }
       setError("Cart could not be created. Please try again.");
+      setBuying(false);
     } catch {
       setError("Unable to add access pass to cart.");
-    } finally {
       setBuying(false);
     }
   };
 
   const games = pass?.events?.length || 0;
-  const cta = buying ? "Adding…" : pass?.isSoldOut ? "Sold out" : isAuthenticated ? "Checkout" : "Log in to buy";
+  const pending = buying || loggingIn;
+  const cta = buying
+    ? "Adding…"
+    : loggingIn
+      ? "Log in…"
+      : pass?.isSoldOut
+        ? "Sold out"
+        : isAuthenticated
+          ? "Checkout"
+          : "Log in to buy";
 
   return (
     <div className="n-wrap pg-page pg-pass has-bar">
@@ -120,11 +140,12 @@ export default function AccessPassStudio({ team, uuid, backHref }: { team: Team;
           </div>
           <div className="pg-stick">
             <BuyCard kicker="Access pass" price={formatCurrency(pass.price)} rows={games > 0 ? [["Games", String(games)]] : []}
-              cta={cta} onClick={buy} disabled={buying || !!pass.isSoldOut} error={error}
+              cta={cta} onClick={buy} disabled={pending || !!pass.isSoldOut} pending={pending} error={error}
               note="Taxes and fees included. Your pass lands in your wallet after checkout." />
           </div>
         </section>
       )}
+      {handoffToCheckout ? <CheckoutHandoffOverlay /> : null}
     </div>
   );
 }

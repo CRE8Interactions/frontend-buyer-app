@@ -2,10 +2,20 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMO_FLEX_PACK, demoFlexPackApi } from "@/lib/demo/fixtures";
 
+const mockPush = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
 vi.mock("next/link", () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => (
     <a href={href}>{children}</a>
   ),
+}));
+
+vi.mock("@/lib/checkoutNavigation", () => ({
+  navigateToCheckoutCart: vi.fn(),
 }));
 
 vi.mock("framer-motion", () => ({
