@@ -1,5 +1,5 @@
 import { getAllVenues, getEvents, getOrganizationStorefront, getOrganizationsOnSale, getVenues } from "@/lib/api";
-import { isHeroSlideEligible } from "@/lib/heroFeatured";
+import { isHeroSlideEligibleRow, isStorefrontResaleEnabled } from "@/lib/heroFeatured";
 import { withGaInventorySoldOut } from "@/lib/eventSoldOut";
 import { mapStorefrontEventAvailability } from "@/lib/storefrontEventStatus";
 import { eventPurchasePath, formatEventWhen, imageUrl } from "@/lib/helpers";
@@ -98,6 +98,7 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
     const gaOnly = Boolean(e.seatmap?.ga_only);
     const availability = mapStorefrontEventAvailability({ ...e, venue: e.venue });
     const soldOut = availability.soldOut;
+    const resaleEnabled = isStorefrontResaleEnabled({ ...e, organization: e.organization });
     return {
       id: e.uuid,
       m: Number(formatEventWhen(e.start, tz, "M")),
@@ -110,6 +111,7 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
       p: 0,
       status: availability.status as Status,
       soldOut,
+      resaleEnabled,
       onSaleLabel: availability.onSaleLabel || undefined,
       kind: gaOnly ? "ga" : "seated",
       slug: e.slug || e.seoUrl || "",
@@ -157,11 +159,7 @@ export async function loadBrowse(onUpdate?: (d: BrowseData) => void): Promise<Br
   }
 
   const rawByUuid = new Map(raw.map((e) => [e.uuid, e]));
-  const heroRows = events.filter((row) => {
-    const src = row.id ? rawByUuid.get(row.id) : undefined;
-    if (!src) return false;
-    return isHeroSlideEligible({ ...src, venue: src.venue, soldOut: row.soldOut });
-  });
+  const heroRows = events.filter((row) => isHeroSlideEligibleRow(row));
   const featured: Featured[] = heroRows.slice(0, 5).map((e, i) => ({
     a: GRADIENTS[i % GRADIENTS.length][0], b: GRADIENTS[i % GRADIENTS.length][1],
     tag: e.cat, head: e.title, sub: rawByUuid.get(e.id ?? "")?.organization?.name?.trim() ?? e.venue, title: e.title,

@@ -321,7 +321,7 @@ export default function LoginClient() {
               <div key="done" className="lg-done lg-in" style={{ animationDelay: "160ms" }} role="status">
                 <span className="grid size-14 place-items-center rounded-full bg-h-success text-black"><Check weight="bold" className="size-7" /></span>
                 <p className="text-lg text-h-muted">Welcome{firstName.trim() ? `, ${firstName.trim()}` : ""}.</p>
-                <Loader state="connecting" size="sm" caption label="Taking you to your seat" />
+                <Loader state="connecting" size="sm" caption label={COPY.redirecting} />
               </div>
             ) : (
             <div key={`${step}-${choice}`} className="lg-in" style={{ animationDelay: "160ms" }}>

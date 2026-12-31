@@ -22,6 +22,7 @@ export const COPY = {
   lettersOnly: "Letters only — no digits.",
   codeIncorrect: "Code is incorrect. Please try again",
   technical: "We're experiencing technical difficulties. Please try again later.",
+  redirecting: "Redirecting you…",
 } as const;
 
 /** Submit rule for email — same as guest (`emailSubmitError`), login copy. */

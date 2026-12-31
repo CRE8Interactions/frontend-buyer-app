@@ -32,7 +32,7 @@ export const Inline: Story = {
   render: () => (
     <div className="grid gap-4">
       <Loader state="searching" size="sm" caption label="Searching…" />
-      <Loader state="connecting" size="sm" caption label="Taking you to your seat" />
+      <Loader state="connecting" size="sm" caption label="Redirecting you…" />
       <Loader state="breathing" size="sm" label="Loading more" />
     </div>
   ),

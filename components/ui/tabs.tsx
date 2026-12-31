@@ -8,7 +8,20 @@ import { motion, useReducedMotion } from "framer-motion"
 
 /* The active pill glides between triggers (a shared layout animation, 220ms, no bounce) instead of jumping.
    The root tracks the value so each trigger knows whether it holds the indicator. */
-const TabsContext = React.createContext<{ value: string | undefined; id: string }>({ value: undefined, id: "" })
+type TabsContextValue = {
+  value: string | undefined
+  id: string
+  /** false on the server and first client paint — Radix tab ids otherwise mismatch across the tree. */
+  radix: boolean
+  selectValue: (value: string) => void
+}
+
+const TabsContext = React.createContext<TabsContextValue>({
+  value: undefined,
+  id: "",
+  radix: false,
+  selectValue: () => {},
+})
 
 function Tabs({
   className,
@@ -16,28 +29,53 @@ function Tabs({
   value: valueProp,
   defaultValue,
   onValueChange,
+  children,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   const id = React.useId()
+  const radix = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
   const [inner, setInner] = React.useState(defaultValue)
   const value = valueProp ?? inner
+  const selectValue = React.useCallback(
+    (next: string) => {
+      if (valueProp === undefined) setInner(next)
+      onValueChange?.(next)
+    },
+    [onValueChange, valueProp],
+  )
+  const rootClass = cn(
+    "group/tabs flex gap-2 data-[orientation=horizontal]:flex-col",
+    className,
+  )
+  const ctx: TabsContextValue = { value, id, radix, selectValue }
+
+  if (!radix) {
+    return (
+      <TabsContext.Provider value={ctx}>
+        <div data-slot="tabs" data-orientation={orientation} className={rootClass} {...props}>
+          {children}
+        </div>
+      </TabsContext.Provider>
+    )
+  }
+
   return (
-    <TabsContext.Provider value={{ value, id }}>
-    <TabsPrimitive.Root
-      value={value}
-      onValueChange={(v) => {
-        setInner(v)
-        onValueChange?.(v)
-      }}
-      data-slot="tabs"
-      data-orientation={orientation}
-      orientation={orientation}
-      className={cn(
-        "group/tabs flex gap-2 data-[orientation=horizontal]:flex-col",
-        className
-      )}
-      {...props}
-    />
+    <TabsContext.Provider value={ctx}>
+      <TabsPrimitive.Root
+        value={value}
+        onValueChange={selectValue}
+        data-slot="tabs"
+        data-orientation={orientation}
+        orientation={orientation}
+        className={rootClass}
+        {...props}
+      >
+        {children}
+      </TabsPrimitive.Root>
     </TabsContext.Provider>
   )
 }
@@ -93,6 +131,31 @@ const alignClasses = {
   end: "[&>[data-slot=tabs-trigger]]:!justify-end",
 }
 
+function tabsListClassName({
+  className,
+  variant = "soft",
+  size = "md",
+  fullWidth,
+  scrollable,
+  tone = "neutral",
+  separator = false,
+  align,
+}: VariantProps<typeof tabsListVariants> & {
+  tone?: "neutral" | "accent" | "inverse"
+  separator?: boolean
+  align?: "start" | "center" | "end"
+  className?: string
+}) {
+  return cn(
+    tabsListVariants({ variant, size, fullWidth, scrollable }),
+    tone === "neutral" && variant === "soft" && "bg-(--h-neutral-track) [--tab-selected:var(--h-neutral-selected)]",
+    tone === "inverse" && variant === "soft" && "bg-(--h-neutral-track) [--tab-selected:var(--h-foreground)]",
+    separator && separatorClasses,
+    align && alignClasses[align],
+    className,
+  )
+}
+
 function TabsList({
   className,
   variant = "soft",
@@ -112,13 +175,37 @@ function TabsList({
     /** Where the label sits inside each tab. Soft vertical tabs default to start, everything else to centre. */
     align?: "start" | "center" | "end"
   }) {
+  const ctx = React.useContext(TabsContext)
+  const listClass = tabsListClassName({
+    className,
+    variant,
+    size,
+    fullWidth,
+    scrollable,
+    tone,
+    separator,
+    align,
+  })
+  if (!ctx.radix) {
+    return (
+      <div
+        role="tablist"
+        data-slot="tabs-list"
+        data-variant={variant}
+        data-size={size}
+        data-tone={tone}
+        className={listClass}
+        {...props}
+      />
+    )
+  }
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       data-variant={variant}
       data-size={size}
       data-tone={tone}
-      className={cn(tabsListVariants({ variant, size, fullWidth, scrollable }), tone === "neutral" && variant === "soft" && "bg-(--h-neutral-track) [--tab-selected:var(--h-neutral-selected)]", tone === "inverse" && variant === "soft" && "bg-(--h-neutral-track) [--tab-selected:var(--h-foreground)]", separator && separatorClasses, align && alignClasses[align], className)}
+      className={listClass}
       {...props}
     />
   )
@@ -130,6 +217,32 @@ let keyboardModality = false
 if (typeof document !== "undefined") {
   document.addEventListener("keydown", () => { keyboardModality = true }, true)
   document.addEventListener("pointerdown", () => { keyboardModality = false }, true)
+}
+
+function tabsTriggerClassName({ className }: { className?: string }) {
+  return cn(
+        "group-data-[orientation=vertical]/tabs:group-data-[variant=soft]/tabs-list:h-9 group-data-[orientation=vertical]/tabs:group-data-[variant=soft]/tabs-list:rounded-[16px] group-data-[orientation=vertical]/tabs:group-data-[variant=soft]/tabs-list:justify-start",
+        "group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:justify-start",
+        "group-data-[variant=line]/tabs-list:data-[state=inactive]:text-foreground/45 group-data-[variant=line]/tabs-list:data-[state=inactive]:hover:text-foreground",
+        "group-data-[variant=soft]/tabs-list:h-full group-data-[variant=soft]/tabs-list:px-4 group-data-[variant=default]/tabs-list:h-full group-data-[variant=default]/tabs-list:px-4",
+        "group-data-[variant=line]/tabs-list:focus-visible:ring-2 group-data-[variant=line]/tabs-list:focus-visible:ring-inset",
+        "data-[pointer=true]:focus-visible:ring-0 data-[pointer=true]:focus-visible:outline-none data-[pointer=true]:focus-visible:border-transparent",
+        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-3 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 transition-[color,background-color,box-shadow,transform] active:scale-[0.97] group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm group-data-[variant=line]/tabs-list:data-[state=active]:shadow-none dark:text-muted-foreground dark:hover:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent",
+        "data-[state=active]:text-primary-foreground dark:data-[state=active]:text-foreground",
+        "group-data-[variant=soft]/tabs-list:data-[state=active]:text-h-foreground dark:group-data-[variant=soft]/tabs-list:data-[state=active]:text-h-foreground group-data-[variant=line]/tabs-list:data-[state=active]:text-h-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:text-h-foreground",
+        "group-data-[tone=inverse]/tabs-list:data-[state=active]:text-h-background!",
+        "group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:rounded-lg group-data-[variant=line]/tabs-list:px-4",
+        "group-data-[size=lg]/tabs-list:px-4 group-data-[size=lg]/tabs-list:text-base group-data-[size=sm]/tabs-list:px-2.5",
+        "data-[icon-only=true]:aspect-square data-[icon-only=true]:flex-none data-[icon-only=true]:px-0 group-data-[variant=line]/tabs-list:data-[icon-only=true]:aspect-auto group-data-[variant=line]/tabs-list:data-[icon-only=true]:px-3",
+        "group-data-[variant=outline]/tabs-list:h-full group-data-[variant=outline]/tabs-list:border-h-separator-secondary group-data-[variant=outline]/tabs-list:px-4 group-data-[variant=outline]/tabs-list:data-[state=active]:text-h-foreground dark:group-data-[variant=outline]/tabs-list:data-[state=active]:text-h-foreground",
+        "group-data-[variant=outline]/tabs-list:data-[state=inactive]:hover:bg-h-foreground/5 group-data-[variant=outline]/tabs-list:data-[state=active]:border-transparent",
+        "group-data-[variant=default]/tabs-list:data-[state=inactive]:hover:bg-h-foreground/5",
+        "group-data-[variant=soft]/tabs-list:data-[state=inactive]:hover:bg-h-foreground/5 group-data-[variant=line]/tabs-list:hover:bg-transparent",
+        "group-data-[variant=soft]/tabs-list:bg-transparent group-data-[variant=soft]/tabs-list:data-[state=active]:shadow-none",
+        "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-[-5px] group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-0 group-data-[orientation=vertical]/tabs:after:-right-1 group-data-[orientation=vertical]/tabs:after:w-0.5",
+    className,
+  )
 }
 
 function TabsTrigger({
@@ -144,6 +257,35 @@ function TabsTrigger({
   const ctx = React.useContext(TabsContext)
   const reduce = useReducedMotion()
   const active = ctx.value !== undefined && ctx.value === props.value
+  const triggerClass = tabsTriggerClassName({ className })
+
+  if (!ctx.radix) {
+    return (
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        data-slot="tabs-trigger"
+        data-state={active ? "active" : "inactive"}
+        data-icon-only={iconOnly ? "true" : undefined}
+        disabled={props.disabled}
+        className={triggerClass}
+        onClick={(e) => {
+          if (!props.disabled) ctx.selectValue(props.value)
+          props.onClick?.(e)
+        }}
+      >
+        {active ? (
+          <span
+            aria-hidden
+            className="absolute inset-0 -z-0 rounded-full group-data-[variant=soft]/tabs-list:-inset-px group-data-[variant=soft]/tabs-list:bg-(--tab-selected,var(--h-accent-selected)) group-data-[variant=soft]/tabs-list:shadow-[0_2px_4px_rgb(0_0_0/0.04),0_1px_2px_rgb(0_0_0/0.06),0_0_1px_rgb(0_0_0/0.06)]"
+          />
+        ) : null}
+        <span className="relative z-10 inline-flex items-center justify-center gap-1.5">{children}</span>
+      </button>
+    )
+  }
+
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
@@ -155,32 +297,7 @@ function TabsTrigger({
         props.onFocus?.(e)
       }}
       onBlur={(e) => { delete e.currentTarget.dataset.pointer; props.onBlur?.(e) }}
-      className={cn(
-        "group-data-[orientation=vertical]/tabs:group-data-[variant=soft]/tabs-list:h-9 group-data-[orientation=vertical]/tabs:group-data-[variant=soft]/tabs-list:rounded-[16px] group-data-[orientation=vertical]/tabs:group-data-[variant=soft]/tabs-list:justify-start",
-        "group-data-[orientation=vertical]/tabs:group-data-[variant=line]/tabs-list:justify-start",
-        "group-data-[variant=line]/tabs-list:data-[state=inactive]:text-foreground/45 group-data-[variant=line]/tabs-list:data-[state=inactive]:hover:text-foreground",
-        "group-data-[variant=soft]/tabs-list:h-full group-data-[variant=soft]/tabs-list:px-4 group-data-[variant=default]/tabs-list:h-full group-data-[variant=default]/tabs-list:px-4",
-        "group-data-[variant=line]/tabs-list:focus-visible:ring-2 group-data-[variant=line]/tabs-list:focus-visible:ring-inset",
-        "data-[pointer=true]:focus-visible:ring-0 data-[pointer=true]:focus-visible:outline-none data-[pointer=true]:focus-visible:border-transparent",
-        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-3 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 transition-[color,background-color,box-shadow,transform] active:scale-[0.97] group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm group-data-[variant=line]/tabs-list:data-[state=active]:shadow-none dark:text-muted-foreground dark:hover:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent",
-        "data-[state=active]:text-primary-foreground dark:data-[state=active]:text-foreground",
-        "group-data-[variant=soft]/tabs-list:data-[state=active]:text-h-foreground dark:group-data-[variant=soft]/tabs-list:data-[state=active]:text-h-foreground group-data-[variant=line]/tabs-list:data-[state=active]:text-h-foreground dark:group-data-[variant=line]/tabs-list:data-[state=active]:text-h-foreground",
-        /* inverse tone: the label on the text-coloured pill reads in the background colour */
-        "group-data-[tone=inverse]/tabs-list:data-[state=active]:text-h-background!",
-        "group-data-[variant=line]/tabs-list:h-full group-data-[variant=line]/tabs-list:rounded-lg group-data-[variant=line]/tabs-list:px-4",
-        "group-data-[size=lg]/tabs-list:px-4 group-data-[size=lg]/tabs-list:text-base group-data-[size=sm]/tabs-list:px-2.5",
-        /* icon-only tabs are round */
-        "data-[icon-only=true]:aspect-square data-[icon-only=true]:flex-none data-[icon-only=true]:px-0 group-data-[variant=line]/tabs-list:data-[icon-only=true]:aspect-auto group-data-[variant=line]/tabs-list:data-[icon-only=true]:px-3",
-        "group-data-[variant=outline]/tabs-list:h-full group-data-[variant=outline]/tabs-list:border-h-separator-secondary group-data-[variant=outline]/tabs-list:px-4 group-data-[variant=outline]/tabs-list:data-[state=active]:text-h-foreground dark:group-data-[variant=outline]/tabs-list:data-[state=active]:text-h-foreground",
-        "group-data-[variant=outline]/tabs-list:data-[state=inactive]:hover:bg-h-foreground/5 group-data-[variant=outline]/tabs-list:data-[state=active]:border-transparent",
-        /* hover: a subtle grey wash (5% of the text colour) behind an inactive pill tab; the underline style has none. */
-        "group-data-[variant=default]/tabs-list:data-[state=inactive]:hover:bg-h-foreground/5",
-        "group-data-[variant=soft]/tabs-list:data-[state=inactive]:hover:bg-h-foreground/5 group-data-[variant=line]/tabs-list:hover:bg-transparent",
-        "group-data-[variant=soft]/tabs-list:bg-transparent group-data-[variant=soft]/tabs-list:data-[state=active]:shadow-none",
-        "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-[-5px] group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-0 group-data-[orientation=vertical]/tabs:after:-right-1 group-data-[orientation=vertical]/tabs:after:w-0.5",
-        className
-      )}
+      className={triggerClass}
       {...props}
     >
       {active ? (
@@ -198,14 +315,34 @@ function TabsTrigger({
 
 function TabsContent({
   className,
+  value,
+  children,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Content>) {
+  const ctx = React.useContext(TabsContext)
+  const panelClass = cn("flex-1 outline-none", className)
+  if (!ctx.radix) {
+    if (ctx.value !== value) return null
+    return (
+      <div
+        role="tabpanel"
+        data-slot="tabs-content"
+        className={panelClass}
+        {...props}
+      >
+        {children}
+      </div>
+    )
+  }
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex-1 outline-none", className)}
+      value={value}
+      className={panelClass}
       {...props}
-    />
+    >
+      {children}
+    </TabsPrimitive.Content>
   )
 }
 

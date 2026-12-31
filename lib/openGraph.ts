@@ -206,7 +206,7 @@ function plainText(value: unknown, maxLength = 200): string {
 }
 
 function eventTitle(name: string, city: string, schedule: string): string {
-  let title = `Buy Ticket to ${name}`;
+  let title = `Buy Tickets to ${name}`;
   if (city) title += ` in ${city}`;
   if (schedule) title += ` on ${schedule}`;
   return title;

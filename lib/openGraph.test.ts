@@ -60,7 +60,7 @@ describe("open graph copy", () => {
       image: { url: "https://cdn.example/event.png" },
     });
 
-    expect(meta.title).toContain("Buy Ticket to Home Opener in Las Cruces on Oct 8");
+    expect(meta.title).toContain("Buy Tickets to Home Opener in Las Cruces on Oct 8");
     expect(meta.title).toContain("5:00 PM");
     expect(meta.description).toContain("Pan American Center - Las Cruces, NM");
     expect(meta.image).toBe("https://cdn.example/event.png");

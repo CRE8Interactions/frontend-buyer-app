@@ -8,6 +8,7 @@ export type Ev = {
   href?: string; id?: string; img?: string; soldOut?: boolean;
   /** scheduled public on-sale copy from the event record, e.g. "On sale tomorrow · 10 AM EST" */
   onSaleLabel?: string;
+  resaleEnabled?: boolean;
 };
 
 export const ALL: Ev[] = [

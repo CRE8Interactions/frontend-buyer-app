@@ -10,6 +10,7 @@ import { EASE } from "./SeasonMotion";
 import { cn } from "@/lib/utils";
 import { iconTile } from "@/lib/icon-tile";
 import { GUEST_STEP_COPY } from "@/lib/guestCheckout";
+import { Note } from "./Checkout";
 import {
   nameAllows,
   nameFieldError,
@@ -75,6 +76,8 @@ type Props = {
   submitting?: boolean;
   submitError?: GuestFieldError | null;
   onClearSubmitError?: () => void;
+  /** Last-minute hold warning, same copy as the payment step. */
+  holdNote?: string | null;
 };
 
 export default function GuestStep({
@@ -86,6 +89,7 @@ export default function GuestStep({
   submitting = false,
   submitError,
   onClearSubmitError,
+  holdNote,
 }: Props) {
   const still = !!useReducedMotion();
   const [email, setEmail] = useState(initial?.email ?? "");
@@ -227,6 +231,7 @@ export default function GuestStep({
       </motion.div>
 
       <motion.div {...rise(2)} className="mt-5 grid gap-3">
+        {holdNote ? <Note tone="danger">{holdNote}</Note> : null}
         {submitError?.field === "form" ? (
           <p role="alert" className="text-sm text-h-danger-text">{submitError.message}</p>
         ) : null}
