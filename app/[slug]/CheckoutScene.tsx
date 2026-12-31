@@ -22,6 +22,7 @@ import {
   checkoutSceneExpiredCopy,
   type CheckoutHoldTimerCopy,
 } from "@/lib/checkoutStartOver";
+import { checkoutTotalDueDetailPrefix } from "@/lib/checkoutTotalDueDetail";
 
 /* The checkout as a scene: the view from the seat is the whole page. The real photo fills the screen, dimmed, grey and a little soft, as if it were locked; the seat is
    the headline over it; a solid payment card sits on top. Each card field that comes out right brings the view a step into focus and into colour, so filling the form
@@ -115,6 +116,8 @@ export default function CheckoutScene({
   real,
   holdTimerCopy,
   sceneExpiredCopy,
+  totalDueFinePrint = "taxes and fees included",
+  flexPackForUnitPrice,
 }: CheckoutProps) {
   const holdCopy = holdTimerCopy ?? checkoutHoldTimerCopy(null);
   const expiredCopy = sceneExpiredCopy ?? checkoutSceneExpiredCopy(null);
@@ -164,7 +167,11 @@ export default function CheckoutScene({
     if (!b) { b = { section: s.section, venueSlug: s.venueSlug, rows: [] }; blocks.push(b); }
     b.rows.push({ key: l.key ?? l.title, row: s.row, seats: s.seats, count: s.count, amount: l.amount, note: l.note });
   }
-  const seatCount = seatLines.reduce((n, l) => n + (l.seat?.count ?? 0), 0);
+  const totalDueDetailPrefix = checkoutTotalDueDetailPrefix(
+    lines,
+    total,
+    flexPackForUnitPrice,
+  );
   const [photoOk, setPhotoOk] = useState(true);
   useEffect(() => { if (viewStill) setPhotoOk(true); }, [viewStill]);
   const [photoIn, setPhotoIn] = useState(false);
@@ -320,7 +327,12 @@ export default function CheckoutScene({
               <div className="grid gap-2.5">
                 <p className="text-sm font-medium leading-none text-white/70">Total due</p>
                 <Money value={total} className="text-[clamp(40px,4.4vw,64px)] font-medium leading-none tracking-[-0.045em] tabular-nums" />
-                <p style={{ marginTop: -14 }} className="text-sm leading-snug text-white/70">{seatLines.length === 1 ? `${seatLines[0].note} · ` : seatLines.length > 1 ? `${seatCount} seats in ${blocks.length === 1 ? "one section" : `${blocks.length} sections`} · ` : ""}taxes and fees included</p>
+                {(totalDueDetailPrefix || totalDueFinePrint) ? (
+                  <p style={{ marginTop: -14 }} className="text-sm leading-snug text-white/70">
+                    {totalDueDetailPrefix}
+                    {totalDueFinePrint}
+                  </p>
+                ) : null}
                 {real?.ledger?.length ? <Breakdown rows={real.ledger} /> : null}
               </div>
             </div>
@@ -344,6 +356,7 @@ export default function CheckoutScene({
                     submitError={real?.guest?.submitError}
                     onClearSubmitError={real?.guest?.onClearSubmitError}
                     onSubmit={confirmGuest}
+                    holdNote={low && !expired ? holdCopy.lowTimeNote : null}
                   />
                 </motion.div>
               ) : (

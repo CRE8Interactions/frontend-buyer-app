@@ -19,6 +19,7 @@ import type {
   CheckoutHoldTimerCopy,
   CheckoutSceneExpiredCopy,
 } from "@/lib/checkoutStartOver";
+import type { FlexPackQuoteInput } from "@/lib/flexPackFees";
 
 /* The checkout and the confirmation for season seats and flex packs. One screen, two panels: the order (bold, in the team colour: the seat as huge numerals, a photo of the
    view that opens a dialog with the pictures, the total) and the payment (the wallet buttons, a compact card form, and the pay button, which is a stub you tear off).
@@ -29,7 +30,16 @@ import type {
 import { money } from "@/lib/money";
 export { money };
 /** `seat` turns the line into a seat ticket, the same as beside the map */
-export type Line = { title: string; note: string; amount: number; seat?: { section: string; row: string; seats: string; count: number; venueSlug?: string }; key?: string };
+export type Line = {
+  title: string;
+  note: string;
+  amount: number;
+  seat?: { section: string; row: string; seats: string; count: number; venueSlug?: string };
+  key?: string;
+  /** When there is no seat line, Total due can show `count × unit price` before "taxes and fees included". */
+  unitCount?: number;
+  unitLabels?: { one: string; other: string };
+};
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 /** Stripe test card 4000 0000 0000 0002 makes a payment method like any other and only fails when charged, so the demo reads its last four to show the declined path */
@@ -130,6 +140,10 @@ export type CheckoutProps = {
   real?: RealCheckout;
   holdTimerCopy?: CheckoutHoldTimerCopy;
   sceneExpiredCopy?: CheckoutSceneExpiredCopy;
+  /** Under Total due after the unit line; default "taxes and fees included". */
+  totalDueFinePrint?: string;
+  /** Flex pack on the cart — per-voucher subtitle uses the same quoted display total as the storefront. */
+  flexPackForUnitPrice?: FlexPackQuoteInput | null;
 };
 
 /** The two-panel checkout (the order on a bold team-colour panel, the payment beside it). It is still here: `CheckoutView` in CheckoutSwitch.tsx picks between this and the scene. */
