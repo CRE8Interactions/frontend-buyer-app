@@ -237,6 +237,19 @@ export function demoTicketGroups() {
   };
 }
 
+/** One seated cart ticket for checkout seat lines. Override price fields per case. */
+export function demoCheckoutSeatTicket(
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    sectionName: "105",
+    rowNumber: "J",
+    seatNumber: "10",
+    cost: 25,
+    ...overrides,
+  };
+}
+
 /** Cart stub returned when adding GA tickets to cart. */
 export function demoCart() {
   return { cartId: "demo-cart-0001", sessionId: "demo-session-0001", freeOffer: false };

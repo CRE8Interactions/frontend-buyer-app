@@ -4,6 +4,7 @@ import {
   cachedBrandingForCheckout,
   checkoutEventRouteFromSession,
   eventRouteFromCheckoutCart,
+  rememberCheckoutOrgSlug,
   type CheckoutCartBrandingSource,
 } from "@/lib/orgBrandingCache";
 
@@ -93,20 +94,24 @@ export const PACKAGE_SEATMAP_QUERY = "seats=1";
 const CHECKOUT_PACKAGE_SEATMAP_PATH_KEY = "bt:checkoutPackageSeatmap";
 const CHECKOUT_FLEX_PACK_PATH_KEY = "bt:checkoutFlexPack";
 const CHECKOUT_ACCESS_PASS_PATH_KEY = "bt:checkoutAccessPass";
-
 const CHECKOUT_PRODUCT_RETURN_KEYS = [
   CHECKOUT_PACKAGE_SEATMAP_PATH_KEY,
   CHECKOUT_FLEX_PACK_PATH_KEY,
   CHECKOUT_ACCESS_PASS_PATH_KEY,
 ] as const;
 
-function rememberCheckoutReturnPath(key: string, path: string) {
+function rememberCheckoutReturnPath(
+  key: string,
+  path: string,
+  orgSlug?: string | null,
+) {
   if (typeof sessionStorage === "undefined") return;
   try {
     for (const other of CHECKOUT_PRODUCT_RETURN_KEYS) {
       if (other !== key) sessionStorage.removeItem(other);
     }
     sessionStorage.setItem(key, path);
+    if (orgSlug) rememberCheckoutOrgSlug(orgSlug);
   } catch {
     /* ignore */
   }
@@ -123,18 +128,27 @@ function checkoutReturnPathFromSession(key: string): string | null {
 }
 
 /** Remember the package seatmap URL the shopper left when checkout started (org vs venue path). */
-export function rememberCheckoutPackageSeatmapPath(path: string) {
-  rememberCheckoutReturnPath(CHECKOUT_PACKAGE_SEATMAP_PATH_KEY, path);
+export function rememberCheckoutPackageSeatmapPath(
+  path: string,
+  orgSlug?: string | null,
+) {
+  rememberCheckoutReturnPath(CHECKOUT_PACKAGE_SEATMAP_PATH_KEY, path, orgSlug);
 }
 
 /** Remember the flex pack product page (team or venue URL) when checkout starts. */
-export function rememberCheckoutFlexPackPath(path: string) {
-  rememberCheckoutReturnPath(CHECKOUT_FLEX_PACK_PATH_KEY, path);
+export function rememberCheckoutFlexPackPath(
+  path: string,
+  orgSlug?: string | null,
+) {
+  rememberCheckoutReturnPath(CHECKOUT_FLEX_PACK_PATH_KEY, path, orgSlug);
 }
 
 /** Remember the access pass product page (team or venue URL) when checkout starts. */
-export function rememberCheckoutAccessPassPath(path: string) {
-  rememberCheckoutReturnPath(CHECKOUT_ACCESS_PASS_PATH_KEY, path);
+export function rememberCheckoutAccessPassPath(
+  path: string,
+  orgSlug?: string | null,
+) {
+  rememberCheckoutReturnPath(CHECKOUT_ACCESS_PASS_PATH_KEY, path, orgSlug);
 }
 
 function checkoutPackageSeatmapPathFromSession(): string | null {
@@ -206,8 +220,12 @@ function checkoutFlexPackPathForCart(
   const remembered = checkoutReturnPathFromSession(CHECKOUT_FLEX_PACK_PATH_KEY);
   if (
     remembered &&
-    (!uuid || productUuidInPath(remembered, "flex-pack", uuid))
+    uuid &&
+    productUuidInPath(remembered, "flex-pack", uuid)
   ) {
+    return pathWithoutSearch(remembered);
+  }
+  if (remembered && !uuid) {
     return pathWithoutSearch(remembered);
   }
   if (!uuid || !orgSlug) return null;
@@ -225,8 +243,12 @@ function checkoutAccessPassPathForCart(
   const remembered = checkoutReturnPathFromSession(CHECKOUT_ACCESS_PASS_PATH_KEY);
   if (
     remembered &&
-    (!uuid || productUuidInPath(remembered, "access-pass", uuid))
+    uuid &&
+    productUuidInPath(remembered, "access-pass", uuid)
   ) {
+    return pathWithoutSearch(remembered);
+  }
+  if (remembered && !uuid) {
     return pathWithoutSearch(remembered);
   }
   if (!uuid || !orgSlug) return null;
@@ -239,7 +261,10 @@ function checkoutPackageSeatmapPathForCart(
 ): string | null {
   const id = firstNonEmptyId(cart?.package?.uuid, cart?.packageUUID);
   const remembered = checkoutPackageSeatmapPathFromSession();
-  if (remembered && (!id || packageIdInSeatmapPath(remembered, id))) {
+  if (remembered && id && packageIdInSeatmapPath(remembered, id)) {
+    return withPackageSeatmapQuery(remembered);
+  }
+  if (remembered && !id) {
     return withPackageSeatmapQuery(remembered);
   }
   if (!id || !orgSlug) return null;

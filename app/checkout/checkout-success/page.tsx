@@ -12,8 +12,12 @@ import { DoneView, useSiteDark } from "../../[slug]/Checkout";
 import { onColor } from "../../[slug]/teams";
 import ThemeFrame from "../../[slug]/ThemeFrame";
 import { brandColor } from "../CheckoutLayout";
-import { checkoutAccentColor } from "@/lib/checkoutBranding";
-import { type LedgerCart } from "@/lib/checkoutLedger";
+import {
+  checkoutAccentColor,
+  checkoutAccentSnapshotToCached,
+  readCheckoutAccentSnapshot,
+} from "@/lib/checkoutBranding";
+import { readCheckoutLedgerSnapshot, type LedgerCart } from "@/lib/checkoutLedger";
 import {
   buildCheckoutSuccessSummaryRows,
 } from "@/lib/checkoutSuccessSummary";
@@ -23,6 +27,7 @@ import {
   cachedBrandingForCheckout,
   type BrandingOrgInput,
   type CachedBranding,
+  type CheckoutCartBrandingSource,
 } from "@/lib/orgBrandingCache";
 import ReceiptSheet from "../ReceiptSheet";
 import { seatLinesOf } from "../seatLines";
@@ -37,6 +42,11 @@ import CheckoutSuccessPhoneWallet, {
 } from "@/components/organisms/CheckoutSuccessPhoneWallet";
 import { sheetGlassFooterReservePx } from "@/components/molecules/SheetGlassFooter";
 import type { EventLike } from "@/lib/wallet";
+import {
+  checkoutSuccessTabTitle,
+  holdDocumentTitle,
+  type PurchaseTabTitleSource,
+} from "@/lib/checkoutDocumentTitle";
 import { formatCurrency, formatEventWhen, imageUrl, type ApiImage } from "@/lib/helpers";
 import { clearStoredCart, getStoredCart } from "@/lib/cart";
 import {
@@ -111,8 +121,12 @@ function CheckoutSuccessPage() {
   const [error, setError] = useState("");
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
-  const [sessionBranding, setSessionBranding] =
-    useState<CachedBranding | null>(null);
+  const [sessionBranding, setSessionBranding] = useState<CachedBranding | null>(
+    () => {
+      const snap = readCheckoutAccentSnapshot(intentId || undefined);
+      return snap ? checkoutAccentSnapshotToCached(snap) : null;
+    },
+  );
   const { ready: authReady, isAuthenticated } = useAuth();
   const dark = useSiteDark();
   useEffect(() => {
@@ -238,19 +252,39 @@ function CheckoutSuccessPage() {
       setSessionBranding(null);
       return;
     }
-    const brandingCart = {
-      organizationUUID: order.event?.organization?.uuid,
-      event: order.event,
-    };
+    const ledgerCart = intentId ? readCheckoutLedgerSnapshot(intentId) : null;
     const packageOrg = (order.package as { organization?: BrandingOrgInput } | null)
       ?.organization;
-    const flexOrg = (order.flex_pack as { organization?: BrandingOrgInput } | null)
+    const flexOrg = ((
+      ledgerCart?.flex_pack ?? order.flex_pack
+    ) as { organization?: BrandingOrgInput } | null)?.organization;
+    const brandingCart: CheckoutCartBrandingSource = {
+      organizationUUID:
+        order.event?.organization?.uuid ??
+        flexOrg?.uuid ??
+        packageOrg?.uuid ??
+        order.access_pass_template?.organization?.uuid ??
+        (order as { organizationUUID?: string }).organizationUUID,
+      event: order.event,
+      flex_pack: (ledgerCart?.flex_pack ??
+        order.flex_pack) as CheckoutCartBrandingSource["flex_pack"],
+      package: (ledgerCart?.package ??
+        order.package) as CheckoutCartBrandingSource["package"],
+      access_pass_template: (ledgerCart?.access_pass_template ??
+        order.access_pass_template) as CheckoutCartBrandingSource["access_pass_template"],
+    };
+    const accentSnap = readCheckoutAccentSnapshot(intentId || undefined);
+    if (accentSnap) {
+      setSessionBranding(checkoutAccentSnapshotToCached(accentSnap));
+      return;
+    }
+    const ledgerPackageOrg = (ledgerCart?.package as { organization?: BrandingOrgInput } | null)
       ?.organization;
     if (
       checkoutAccentColor([
         order.event?.organization,
         order.access_pass_template?.organization,
-        packageOrg,
+        ledgerPackageOrg ?? packageOrg,
         flexOrg,
       ])
     ) {
@@ -269,7 +303,7 @@ function CheckoutSuccessPage() {
     return () => {
       cancelled = true;
     };
-  }, [order]);
+  }, [order, intentId]);
 
   const event = order?.package
     ? ([...(order.package.events || [])].sort((a, b) =>
@@ -291,7 +325,26 @@ function CheckoutSuccessPage() {
   const showWalletCta = useCheckoutSuccessWalletCta(order, event as EventLike | undefined);
 
   const title = order?.access_pass_template?.name || order?.flex_pack?.name || order?.package?.name || event?.name || "Your tickets";
-  const orgFull = (order?.event?.organization || order?.access_pass_template?.organization || (order?.package as { organization?: unknown } | null | undefined)?.organization || (order?.flex_pack as { organization?: unknown } | null | undefined)?.organization) as
+
+  useEffect(() => {
+    if (!order) {
+      return holdDocumentTitle(checkoutSuccessTabTitle(null));
+    }
+    const source: PurchaseTabTitleSource = {
+      event: (event ?? order.event) as PurchaseTabTitleSource["event"],
+      package: order.package as PurchaseTabTitleSource["package"],
+      flex_pack: order.flex_pack as PurchaseTabTitleSource["flex_pack"],
+      access_pass_template:
+        order.access_pass_template as PurchaseTabTitleSource["access_pass_template"],
+    };
+    return holdDocumentTitle(checkoutSuccessTabTitle(source));
+  }, [order, event]);
+
+  const ledgerFlexOrg = intentId
+    ? (readCheckoutLedgerSnapshot(intentId)?.flex_pack as { organization?: unknown } | null | undefined)
+        ?.organization
+    : undefined;
+  const orgFull = (order?.event?.organization || order?.access_pass_template?.organization || (order?.package as { organization?: unknown } | null | undefined)?.organization || ledgerFlexOrg || (order?.flex_pack as { organization?: unknown } | null | undefined)?.organization) as
     | { name?: string; slug?: string; image?: ApiImage; branding?: { primaryColor?: string; logo?: ApiImage }; tiname?: string; tincode?: string; display_tin?: boolean } | undefined;
   const packageOrg = (order?.package as { organization?: BrandingOrgInput } | null)
     ?.organization;
@@ -316,7 +369,17 @@ function CheckoutSuccessPage() {
 
   /* what was bought, one line each: seats side by side in a row are one line, or the one pass, pack or package. The event is said once (the subject), not under every line. */
   const seated = !!order?.tickets?.length && !order.package && !order.flex_pack && !order.access_pass_template;
-  const seatLines = seated ? seatLinesOf(order!.tickets!) : [];
+  const seatLines = seated
+    ? seatLinesOf(order!.tickets!, {
+        am_pricing_objects:
+          (order as { am_pricing_objects?: unknown }).am_pricing_objects ??
+          (
+            (order as { event?: { am_pricing_objects?: unknown } }).event
+              ?.am_pricing_objects
+          ),
+        feeCart: order as Record<string, unknown>,
+      })
+    : [];
   const items = !order ? [] : seated
     ? seatLines.map((l) => ({ key: l.key, title: l.title, note: l.note, seat: l.seat }))
     : [{ key: "item", title: isAccessPass ? "Access pass" : title }];

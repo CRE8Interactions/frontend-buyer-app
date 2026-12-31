@@ -21,7 +21,8 @@ import { STOREFRONT_SOLD_OUT_STATUS_CLASS } from "@/lib/storefrontEventStatus";
 import { isHeroSlideEligibleRow } from "@/lib/heroFeatured";
 import { teamEventScheduleInert, teamEventSoon, teamEventStatusChip, teamEventStubStatusLabel } from "@/lib/teamEventSchedule";
 import { FlexCards, PassCards } from "./Packages";
-import { venueSlug, type FeaturedGame, type Team, type TeamEvent, type VenueInfo } from "./teams";
+import { cacheBrandingFromTeam } from "@/lib/cacheBrandingFromTeam";
+import { productMatchesVenuePage, venueSlug, type FeaturedGame, type Team, type TeamEvent, type VenueInfo } from "./teams";
 
 /* Team storefront: gameday. The stage is a matchup poster split on the diagonal (home colour against the opponent's),
    then the schedule as ticket stubs, season seats as lanyard passes and flex packs as voucher stacks that fan out. */
@@ -37,10 +38,14 @@ const iconFor = (s: string) => (s === "All" ? SquaresFour : SPORT_ICON[s] ?? Tic
 
 /* The same storefront serves a venue: pass `venue` and the page keeps its stage, ticker, schedule with search and filter, season seats and flex packs,
    but narrowed to that venue's events, with the venue's own banner behind the stage and its information in place of "Where they play". */
-export type VenueView = { name: string; info: VenueInfo; events: TeamEvent[] };
+export type VenueView = { name: string; info: VenueInfo; events: TeamEvent[]; /** URL segment for `/venue/{slug}/` */ slug: string };
 
 export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueView }) {
-  const { passes: ALL_PASSES, flex: FLEX, months: MONTHS } = team;
+  useEffect(() => {
+    cacheBrandingFromTeam(team);
+  }, [team]);
+
+  const { passes: ALL_PASSES, flex: ALL_FLEX, months: MONTHS } = team;
   const EVENTS = venue ? venue.events : team.events;
   /* the stage turns through the curated headline games first, then every other event in date order, so it keeps rotating however many events there are */
   const FEATURED = useMemo<FeaturedGame[]>(() => {
@@ -48,14 +53,17 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
     const head = (venue ? team.featured.filter((x) => x.venue === venue.name) : team.featured).filter((g) =>
       heroEvents.some((e) => e.title === g.head),
     );
-    const rest = heroEvents.filter((e) => !head.some((h) => h.head === e.title))
+    const rest = heroEvents
+      .filter((e) => !head.some((h) => h.head === e.title))
       .map((e): FeaturedGame => ({ sport: e.sport, tag: e.status, head: e.title, short: e.title.replace(/^.*? vs\.? /, ""), date: `${MONTHS[e.m].split(" ")[0]} ${e.d}`, time: e.time, venue: e.venue, price: e.p, href: e.href, opp: e.opp ?? "", homeArt: e.homeArt, mono: e.mono, solo: !/\bvs\.?\s/i.test(e.title), o: e.oppColor ?? team.color }));
     /* each game's stage is the picture of the venue it is played in: the very image its "Where they play" card shows (the venue's photo, else its banner); a venue with neither leaves the team's own photo showing */
     const pic = (v: string) => team.venueInfo?.[v]?.photo ?? team.venueInfo?.[v]?.banner;
     return [...head, ...rest].map((g) => (g.photo ? g : { ...g, photo: pic(g.venue) }));
   }, [venue, team, MONTHS, EVENTS]);
   const sportsHere = useMemo(() => Array.from(new Set(EVENTS.map((e) => e.sport))), [EVENTS]);
-  const PASSES = venue ? ALL_PASSES.filter((p) => p.kicker === "All sports" || sportsHere.includes(p.kicker)) : ALL_PASSES;
+  /* Venue season/flex tabs: `loadVenue` uses legacy venue package/flex APIs (not org storefront + schedule sport gating). */
+  const PASSES = ALL_PASSES;
+  const FLEX = ALL_FLEX;
   const [following, setFollowing] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [notifyEmail, setNotifyEmail] = useState("");
@@ -72,6 +80,8 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   const [hold, setHold] = useState(false);
   const [sport, setSport] = useState("All");
   const [venueSel, setVenueSel] = useState("All");
+  /** On a venue storefront, season/flex lists are already scoped to this venue; chips only filter sport/search. */
+  const filterVenue = venue ? "All" : venueSel;
   const [tab, setTab] = useState("schedule");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"list" | "tiles">("list");
@@ -96,12 +106,25 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   const q = query.trim().toLowerCase();
   const evOk = (e: TeamEvent, s: string, v: string) => (s === "All" || e.sport === s) && (v === "All" || e.venue === v) && (!q || `${e.title} ${e.venue} ${e.sport}`.toLowerCase().includes(q));
   const passOk = (p: Team["passes"][number], s: string, v: string) =>
-    passVisibleForSportFilter(p, s) && (v === "All" || !p.venues || p.venues.includes(v));
-  const flexOk = (x: Team["flex"][number], s: string, v: string) => (s === "All" || !x.sports || x.sports.includes(s)) && (v === "All" || !x.venues || x.venues.includes(v));
-  const SHOWN_PASSES = PASSES.filter((p) => passOk(p, sport, venueSel));
-  const SHOWN_FLEX = FLEX.filter((x) => flexOk(x, sport, venueSel));
+    passVisibleForSportFilter(p, s) &&
+    (v === "All" || productMatchesVenuePage(p, v, venueSlug(v)));
+  const flexOk = (x: Team["flex"][number], s: string, v: string) =>
+    (s === "All" || !x.sports || x.sports.includes(s)) &&
+    (v === "All" ||
+      productMatchesVenuePage(
+        { venues: x.venues, venueSlugs: undefined },
+        v,
+        venueSlug(v),
+      ));
+  const SHOWN_PASSES = PASSES.filter((p) => passOk(p, sport, filterVenue));
+  const SHOWN_FLEX = FLEX.filter((x) => flexOk(x, sport, filterVenue));
   /* what each chip would leave, counted in whatever the open tab lists */
-  const countIn = (s: string, v: string) => (tab === "season" ? PASSES.filter((p) => passOk(p, s, v)).length : tab === "flex" ? FLEX.filter((x) => flexOk(x, s, v)).length : EVENTS.filter((e) => evOk(e, s, v)).length);
+  const countIn = (s: string, v: string) =>
+    tab === "season"
+      ? PASSES.filter((p) => passOk(p, s, v)).length
+      : tab === "flex"
+        ? FLEX.filter((x) => flexOk(x, s, v)).length
+        : EVENTS.filter((e) => evOk(e, s, v)).length;
   const unit = tab === "season" ? ["pass", "passes"] : tab === "flex" ? ["pack", "packs"] : ["event", "events"];
   const clearAll = () => { setQuery(""); setSport("All"); setVenueSel("All"); };
   const heroRef = useRef<HTMLElement>(null);
@@ -155,7 +178,7 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
   };
   const groups: { m: number; items: TeamEvent[] }[] = [];
   for (const e of EVENTS) {
-    if (!evOk(e, sport, venueSel)) continue;
+    if (!evOk(e, sport, filterVenue)) continue;
     const g = groups.find((x) => x.m === e.m);
     if (g) g.items.push(e); else groups.push({ m: e.m, items: [e] });
   }
@@ -175,7 +198,7 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
     <ToggleGroup type="single" detached tone="neutral" size="sm" disallowEmptySelection aria-label="Sport" value={sport} onValueChange={(v) => setSport(v)} className="max-w-full flex-wrap justify-start">
       {SPORTS.map((s) => {
         const Ic = iconFor(s);
-        const c = countIn(s, venueSel);
+        const c = countIn(s, filterVenue);
         return (
           <ToggleGroupItem key={s} value={s} disabled={c === 0 && sport !== s} aria-label={`${s === "All" ? "All sports" : s}, ${c} ${c === 1 ? unit[0] : unit[1]}`}>
             <Ic weight="bold" aria-hidden />{s === "All" ? "All sports" : s}<span className="tabular-nums opacity-60" aria-hidden>{c}</span>
@@ -463,7 +486,11 @@ export default function TeamStudio({ team, venue }: { team: Team; venue?: VenueV
             <p>One purchase, your seat held for every home date.</p>
           </div>
           {filters}
-          {SHOWN_PASSES.length ? <PassCards team={team} passes={SHOWN_PASSES} /> : none("season seats")}
+          {SHOWN_PASSES.length ? (
+            <PassCards team={team} passes={SHOWN_PASSES} />
+          ) : (
+            none("season seats")
+          )}
         </section>}
 
         {show("flex") && FLEX.length > 0 && <section className="tm-sec" id="flex" data-chapter="Flex packs" aria-labelledby="tm-f">

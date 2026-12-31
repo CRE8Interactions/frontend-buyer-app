@@ -3,6 +3,7 @@ import {
   cacheEventBranding,
   cachedBrandingForCheckout,
   rememberCheckoutEventRoute,
+  rememberCheckoutOrgSlug,
 } from "@/lib/orgBrandingCache";
 
 function mockSessionStorage() {
@@ -47,6 +48,68 @@ describe("orgBrandingCache", () => {
       event: {},
     });
     expect(fromCart?.primaryColor).toBe("#c8102e");
+  });
+
+  it("resolves branding from flex_pack organization slug on the order", () => {
+    cacheEventBranding(null, {
+      name: "Niagara IceDogs",
+      slug: "niagara-icedogs",
+      branding: { primaryColor: "#c8102e" },
+    });
+
+    const hit = cachedBrandingForCheckout({
+      flex_pack: {
+        organization: { slug: "niagara-icedogs", name: "Niagara IceDogs" },
+      },
+    });
+    expect(hit?.primaryColor).toBe("#c8102e");
+  });
+
+  it("uses remembered flex-pack return path when the order omits org branding", () => {
+    cacheEventBranding(null, {
+      name: "Niagara IceDogs",
+      slug: "niagara-icedogs",
+      branding: { primaryColor: "#c8102e" },
+    });
+    sessionStorage.setItem(
+      "bt:checkoutFlexPack",
+      "/niagara-icedogs/flex-pack/wendys-family-4/",
+    );
+
+    const hit = cachedBrandingForCheckout({ flex_pack: {} });
+    expect(hit?.primaryColor).toBe("#c8102e");
+  });
+
+  it("uses stored checkout org slug when return path is under /venue/", () => {
+    cacheEventBranding(null, {
+      name: "Niagara IceDogs",
+      slug: "niagara-icedogs",
+      branding: { primaryColor: "#c8102e" },
+    });
+    sessionStorage.setItem(
+      "bt:checkoutFlexPack",
+      "/venue/meridian-centre/flex-pack/wendys-family-4/",
+    );
+    rememberCheckoutOrgSlug("niagara-icedogs");
+
+    const hit = cachedBrandingForCheckout({ flex_pack: {} });
+    expect(hit?.primaryColor).toBe("#c8102e");
+  });
+
+  it("does not use last cached org when cart slug branding was never seeded", () => {
+    cacheEventBranding(null, {
+      name: "Buffalo Bulls",
+      slug: "buffalo-bulls",
+      branding: { primaryColor: "#005bbb", logo: { url: "/bulls.png" } },
+    });
+
+    const hit = cachedBrandingForCheckout({
+      flex_pack: {
+        organization: { slug: "niagara-icedogs", name: "Niagara IceDogs" },
+      },
+    });
+
+    expect(hit).toBeNull();
   });
 
   it("uses remembered checkout route when cart event omits slug and code", () => {
