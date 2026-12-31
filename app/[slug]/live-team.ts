@@ -10,12 +10,14 @@ import { mapStorefrontEventAvailability } from "@/lib/storefrontEventStatus";
 import {
   mapStorefrontAccessPasses,
   mergeSeasonPasses,
+  mergeVenueSeasonProducts,
   type StorefrontAccessPassTemplate,
 } from "./storefrontAccessPasses";
 import type { SeasonPass } from "./teams";
 import { mapStorefrontPackages, type StorefrontPackage } from "./storefrontPackages";
 import { TEAMS, venueSlug, type FlexPack, type Team, type TeamEvent, type VenueInfo } from "./teams";
 import { fetchApi } from "@/lib/apiFallback";
+import { demoGet as demoServerGet } from "@/lib/demo/server";
 
 /* A team page is the static design (colour, logo, crest, venue photos) filled from the storefront API: the events, the months, the flex packs.
    Slugs the API knows but the design file does not get a generic design drawn from the organisation's own branding. */
@@ -85,7 +87,7 @@ export function sides(e: { name: string; attractions?: Attraction[] }) {
 
 const base = () => (process.env.NEXT_PUBLIC_API || "").replace(/\/+$/, "");
 async function get<T>(path: string): Promise<T | null> {
-  if (process.env.NEXT_PUBLIC_DEMO === "true") return (await import("@/lib/demo/server")).demoGet<T>(path);
+  if (process.env.NEXT_PUBLIC_DEMO === "true") return demoServerGet<T>(path);
   if (!base()) return null;
   try {
     const res = await fetchApi(base(), path, { next: { revalidate: 60 }, headers: { Accept: "application/json" } });
@@ -129,6 +131,109 @@ async function seasonPassesWithVenueAccessPasses(
   return mergeSeasonPasses(packagePasses, mapStorefrontAccessPasses(orgSlug, templates));
 }
 
+/** Legacy `VenuePage`: venue packages and online access passes (not org-wide storefront filtering). */
+async function fetchVenueOnlinePackages(venueUUID: string): Promise<StorefrontPackage[]> {
+  const trimmed = venueUUID.trim();
+  if (!trimmed) return [];
+  const res = await get<StorefrontPackage[] | { data?: StorefrontPackage[] }>(
+    `/packages/get-venue-packages?venueUUID=${encodeURIComponent(trimmed)}`,
+  );
+  return Array.isArray(res) ? res : (res?.data ?? []);
+}
+
+async function venueSeasonPassesFromLegacyApis(
+  orgSlug: string,
+  venueUUID: string | undefined,
+): Promise<SeasonPass[]> {
+  if (!venueUUID) return [];
+  const [packages, accessTemplates] = await Promise.all([
+    fetchVenueOnlinePackages(venueUUID),
+    fetchVenueOnlineAccessPassTemplates(venueUUID),
+  ]);
+  return mergeVenueSeasonProducts(
+    mapStorefrontPackages(orgSlug, packages),
+    mapStorefrontAccessPasses(orgSlug, accessTemplates),
+  );
+}
+
+function uniqueVenueUuids(venues: ApiVenue[] | undefined): string[] {
+  return [...new Set((venues ?? []).map((v) => v.uuid?.trim()).filter(Boolean))] as string[];
+}
+
+/** Legacy org storefront when the schedule is empty: union packages + access passes from every venue. */
+async function orgSeasonPassesFromAllVenueLegacyApis(
+  orgSlug: string,
+  venues: ApiVenue[] | undefined,
+): Promise<SeasonPass[]> {
+  const batches = await Promise.all(
+    uniqueVenueUuids(venues).map((uuid) => venueSeasonPassesFromLegacyApis(orgSlug, uuid)),
+  );
+  return batches.reduce((acc, batch) => mergeVenueSeasonProducts(acc, batch), [] as SeasonPass[]);
+}
+
+async function orgFlexFromAllVenueLegacyApis(
+  teamSlug: string,
+  venues: ApiVenue[] | undefined,
+): Promise<FlexPack[]> {
+  const byUuid = new Map<string, ApiFlex>();
+  for (const venueUuid of uniqueVenueUuids(venues)) {
+    for (const row of await fetchVenueOnlineFlexPacks(venueUuid)) {
+      const id = row.uuid?.trim();
+      if (id && !byUuid.has(id)) byUuid.set(id, row);
+    }
+  }
+  return mapApiFlexPacks(teamSlug, [...byUuid.values()]);
+}
+
+function mapApiFlexPacks(teamSlug: string, rows: ApiFlex[] | null | undefined): FlexPack[] {
+  return (rows ?? [])
+    .filter((f) => f.gameTickets && f.price)
+    .map((f) => {
+      const count = Number(f.gameTickets);
+      const display = flexPackDisplayPrice(f);
+      const each = count > 0 ? perUnitAmount(display, count) : 0;
+      return {
+        uuid: f.uuid,
+        count,
+        price: formatCurrency(display),
+        each,
+        priceIncludesTaxesAndFees: flexPackPriceIncludesTaxesAndFees(f),
+        href: `/${teamSlug}/flex-pack/${f.uuid}`,
+        name: f.name?.trim() || undefined,
+        desc: f.description && f.description !== "None" ? f.description.trim() : undefined,
+        start: f.start ?? undefined,
+        end: f.end ?? undefined,
+      };
+    });
+}
+
+/** Legacy `VenuePage` uses `getVenueFlexPacks` (query param is venue uuid; old clients sometimes pass venue id). */
+async function fetchVenueOnlineFlexPacks(venueKey: string): Promise<ApiFlex[]> {
+  const trimmed = venueKey.trim();
+  if (!trimmed) return [];
+  const res = await get<ApiFlex[] | { data?: ApiFlex[] }>(
+    `/flex-pack/get-venue-flex-packs?venueUUID=${encodeURIComponent(trimmed)}`,
+  );
+  return Array.isArray(res) ? res : (res?.data ?? []);
+}
+
+async function venueFlexFromLegacyApi(
+  teamSlug: string,
+  venueUUID?: string,
+  venueId?: string | number,
+): Promise<FlexPack[]> {
+  const keys = [
+    ...new Set(
+      [venueUUID?.trim(), venueId != null ? String(venueId) : ""].filter((k): k is string => !!k),
+    ),
+  ];
+  for (const key of keys) {
+    const rows = await fetchVenueOnlineFlexPacks(key);
+    if (rows.length) return mapApiFlexPacks(teamSlug, rows);
+  }
+  return [];
+}
+
 /** Design URL slugs (nm-state) vs API slugs (nm-state-athletics) both resolve the same storefront. */
 function storefrontSlugCandidates(slug: string): string[] {
   const key = slug.toLowerCase();
@@ -151,6 +256,7 @@ function catalogSlugForStorefront(requestSlug: string, org?: Storefront["organiz
 }
 
 type VenueUpcoming = {
+  id?: number | string;
   uuid?: string;
   name?: string;
   slug?: string;
@@ -247,15 +353,25 @@ export async function loadTeam(slug: string): Promise<Team | null> {
   const commonHome = [...tally].sort((a, b) => b[1] - a[1])[0]?.[0];
   if (commonHome) list.forEach((e) => { if (!e.homeArt && /\svs\.?\s/i.test(e.title)) e.homeArt = commonHome; });
 
-  const flex: FlexPack[] = (sf.flexPacks ?? []).filter((f) => f.gameTickets && f.price).map((f) => {
-    const count = Number(f.gameTickets);
-    const display = flexPackDisplayPrice(f);
-    const each = count > 0 ? perUnitAmount(display, count) : 0;
-    return {
-    uuid: f.uuid, count, price: formatCurrency(display), each, priceIncludesTaxesAndFees: flexPackPriceIncludesTaxesAndFees(f), href: `/${teamSlug}/flex-pack/${f.uuid}`,
-    name: f.name?.trim() || undefined, desc: f.description && f.description !== "None" ? f.description.trim() : undefined, start: f.start ?? undefined, end: f.end ?? undefined,
-  };
-  });
+  const storefrontPasses = mergeVenueSeasonProducts(
+    mapStorefrontPackages(teamSlug, sf.packages),
+    mapStorefrontAccessPasses(teamSlug, sf.accessPassTemplates ?? []),
+  );
+  let passes: SeasonPass[];
+  let flex = mapApiFlexPacks(teamSlug, sf.flexPacks ?? []);
+  if (list.length === 0) {
+    passes = mergeVenueSeasonProducts(
+      storefrontPasses,
+      await orgSeasonPassesFromAllVenueLegacyApis(teamSlug, sf.venues),
+    );
+    if (!flex.length) flex = await orgFlexFromAllVenueLegacyApis(teamSlug, sf.venues);
+  } else {
+    passes = await seasonPassesWithVenueAccessPasses(
+      teamSlug,
+      storefrontPasses,
+      resolveVenueUuidForAccessPasses(sf.venues),
+    );
+  }
 
   const venueInfo: Record<string, VenueInfo> = { ...(design?.venueInfo ?? {}) };
   for (const v of sf.venues ?? []) {
@@ -284,11 +400,7 @@ export async function loadTeam(slug: string): Promise<Team | null> {
     months,
     featured: [],
     events: list,
-    passes: await seasonPassesWithVenueAccessPasses(
-      teamSlug,
-      mapStorefrontPackages(teamSlug, sf.packages),
-      resolveVenueUuidForAccessPasses(sf.venues),
-    ),
+    passes,
     flex,
   };
 }
@@ -296,11 +408,12 @@ export async function loadTeam(slug: string): Promise<Team | null> {
 /* A venue page is its organisation's storefront narrowed to that venue. The venue comes from the on-sale list (by the API's slug, or by its name as the
    team page links it); its organisation is the one its events name, else the design file that lists the venue. Null when no organisation can be found: the page is a 404, never another team's. */
 export async function loadVenue(slug: string) {
-  const want = slug.toLowerCase();
+  const want = slug.toLowerCase().replace(/\/+$/, "");
   type OnSale = {
     name: string;
     slug: string;
     uuid?: string;
+    id?: number | string;
     allEvents?: { organization?: { slug?: string } | null }[];
   };
   const upcoming =
@@ -326,14 +439,11 @@ export async function loadVenue(slug: string) {
     upcoming?.uuid?.trim() ||
     live?.uuid?.trim() ||
     resolveVenueUuidForAccessPasses(storefrontHit?.sf.venues, name);
-  let passes = team.passes;
-  if (venueUuid) {
-    const packagesOnly = passes.filter((p) => p.kicker !== "Access pass");
-    passes = await seasonPassesWithVenueAccessPasses(team.slug, packagesOnly, venueUuid);
-  }
+  const passes = await venueSeasonPassesFromLegacyApis(team.slug, venueUuid);
+  const flex = await venueFlexFromLegacyApi(team.slug, venueUuid, upcoming?.id ?? live?.id);
   const canonicalSlug = upcoming?.slug?.trim().toLowerCase() ?? live?.slug?.trim().toLowerCase() ?? want;
   return {
-    team: passes === team.passes ? team : { ...team, passes },
+    team: { ...team, passes, flex },
     name,
     slug: canonicalSlug,
     info: team.venueInfo?.[name] ?? {},

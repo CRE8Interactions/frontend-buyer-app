@@ -9,7 +9,7 @@ export type Status = "On sale" | "Few left" | "Presale" | "Sold out";
 export type TeamEvent = { id?: string; poster?: string; /** the home side's own (square) artwork for this game, when the data has it */ homeArt?: string; m: number; d: number; dow: string; time: string; sport: string; title: string; venue: string; p: number; status: Status; /** true when inventory is gone; the row does not link through to purchase */ soldOut?: boolean; /** resale marketplace on for this event or org */ resaleEnabled?: boolean; /** scheduled public on-sale copy, e.g. "On sale tomorrow · 10 AM EST" */ onSaleLabel?: string; href: string; opp?: string; /** the opponent logo's accent colour, for its half of the stage */ oppColor?: string; mono: string };
 /* a headline game for the stage; `o` is the opponent's colour and `opp` its crest card */
 export type FeaturedGame = { sport: string; tag: string; head: string; short: string; date: string; time: string; venue: string; price: number; href: string; opp: string; o: string; /** initials of the opponent, for when it has no crest */ homeArt?: string; /** the venue's own picture, for the stage behind this game */ photo?: string; mono?: string; /** an event with no opponent (a show, a pass), so no "vs" */ solo?: boolean };
-export type SeasonPass = { /** filter key from packageSport; null keeps the pass visible under every sport filter (legacy) */ sport?: string | null; /** venues the pass is good at; left out, it is good at all of them */ venues?: string[]; cover?: string; n: number; unit: string; kicker: string; title: string; range: string; note: string; price: string; href: string; hot?: boolean };
+export type SeasonPass = { /** filter key from packageSport; null keeps the pass visible under every sport filter (legacy) */ sport?: string | null; /** venues the pass is good at (CMS relation name); left out, it is good at all of them */ venues?: string[]; /** Strapi `venue.slug` from the same relation */ venueSlugs?: string[]; cover?: string; n: number; unit: string; kicker: string; title: string; range: string; note: string; price: string; href: string; hot?: boolean };
 export type FlexPack = { /** the storefront's id for a live pack, which the buy button needs */ uuid?: string; /** sports and venues the vouchers can be spent on; left out, any */ sports?: string[]; venues?: string[]; count: number; price: string; each: number; href: string; /** legacy display: checkout total includes tax and card fees when true */ priceIncludesTaxesAndFees?: boolean; /** from the storefront API, shown on the card */ name?: string; desc?: string; start?: string; end?: string };
 
 export type VenueInfo = { /** short facts for the moving strip */ facts?: string[]; capacity?: string; blurb?: string; photo?: string; /** the venue's own aerial drawing, when there is one; otherwise the page draws its main sport */ art?: string; /** the venue's profile image (a poster of the stadium) */ profile?: string; /** a wide banner for the schedule */ banner?: string; /** street address, as one line */ address?: string; /** timezone abbreviation, e.g. CDT */ tz?: string };
@@ -107,6 +107,37 @@ export function onColor(hex: string): string {
 
 /* Venue pages live at /venue/<slug>; the slug is the venue's name, lower-cased and hyphenated. */
 export const venueSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** Compare Strapi slugs and URL segments (`mid-american-…-rec-plex` vs `midamerican-…-recplex`). */
+export function venueSlugKey(slug: string) {
+  return slug.toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+/** Package / pass venue relation vs `/venue/{slug}/` — prefer Strapi `venue.slug`, then CMS name. */
+export function productMatchesVenuePage(
+  product: Pick<SeasonPass, "venues" | "venueSlugs">,
+  pageVenueName: string,
+  pageVenueUrlSlug: string,
+): boolean {
+  const names = product.venues;
+  const slugs = product.venueSlugs;
+  if (!names?.length && !slugs?.length) return true;
+  const want = pageVenueUrlSlug.toLowerCase();
+  const wantKey = venueSlugKey(pageVenueUrlSlug);
+  if (
+    slugs?.some(
+      (s) => s.toLowerCase() === want || venueSlugKey(s) === wantKey,
+    )
+  ) {
+    return true;
+  }
+  return (names ?? []).some(
+    (n) =>
+      n === pageVenueName ||
+      venueSlug(n) === want ||
+      venueSlugKey(venueSlug(n)) === wantKey,
+  );
+}
 
 /* Finds a venue by its slug across every team. Before venue pages were data-driven each one showed Aggie Memorial Stadium, so an unknown slug still does. */
 export function getVenue(slug: string) {

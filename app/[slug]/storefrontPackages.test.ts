@@ -47,6 +47,24 @@ describe("storefrontPackages", () => {
     });
   });
 
+  it("carries Strapi venue slug from the package venue relation", () => {
+    const passes = mapStorefrontPackages("rec", [
+      {
+        uuid: "pkg-rec",
+        name: "Rec season",
+        price: 100,
+        venue: {
+          name: "MidAmerican Energy Company RecPlex",
+          slug: "midamerican-energy-company-recplex",
+        },
+      },
+    ]);
+    expect(passes[0]).toMatchObject({
+      venues: ["MidAmerican Energy Company RecPlex"],
+      venueSlugs: ["midamerican-energy-company-recplex"],
+    });
+  });
+
   it("lists packages without a price as em dash", () => {
     const passes = mapStorefrontPackages("icedogs", [
       { uuid: "pkg-free", name: "TBD pricing" },
