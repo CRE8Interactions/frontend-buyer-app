@@ -9,7 +9,10 @@ import { checkoutHoldError, invalidOfferQuantityError } from "@/lib/mapSelection
 import { cacheBrandingFromEventInfo } from "@/lib/cacheBrandingFromEventInfo";
 import { useAuth } from "@/lib/auth";
 import { liveCheckoutEnabled, placeSeatedEventCart } from "@/lib/eventCart";
-import { rememberCheckoutEventRoute } from "@/lib/orgBrandingCache";
+import {
+  rememberCheckoutEventRoute,
+  rememberCheckoutOrgSlug,
+} from "@/lib/orgBrandingCache";
 import { ticketsPageExitPath } from "@/lib/ticketsPageExit";
 import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
 import {
@@ -162,6 +165,7 @@ export default function EventStudio({ info, team, playerVenue: asked, demoVenue 
       try {
         const { cartId } = await placeSeatedEventCart(checkoutEvent, seats);
         rememberCheckoutEventRoute(info.slug, info.code);
+        rememberCheckoutOrgSlug(info.org.slug);
         await routeAfterPlacingCart({
           cartId,
           isAuthenticated: Boolean(authReady && isAuthenticated),

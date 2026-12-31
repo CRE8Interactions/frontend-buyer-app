@@ -174,6 +174,8 @@ export function getCachedOrgBranding(slug?: string | null) {
   if (slug) {
     const keyed = readJson<CachedBranding>(slugKey(slug));
     if (keyed?.primaryColor) return keyed;
+    /* A miss must not fall back to LAST_KEY — that is often another team the shopper browsed earlier. */
+    return null;
   }
   return readJson<CachedBranding>(LAST_KEY);
 }
@@ -184,6 +186,10 @@ export function getCachedOrgBrandingByUuid(uuid?: string | null) {
   return keyed?.primaryColor ? keyed : null;
 }
 
+type CheckoutProductOrgCarrier = {
+  organization?: BrandingOrgInput | null;
+};
+
 export type CheckoutCartBrandingSource = {
   organizationUUID?: string;
   event?: {
@@ -193,7 +199,58 @@ export type CheckoutCartBrandingSource = {
     shortcode?: string;
     organization?: BrandingOrgInput | null;
   } | null;
+  flex_pack?: CheckoutProductOrgCarrier | null;
+  package?: CheckoutProductOrgCarrier | null;
+  access_pass_template?: CheckoutProductOrgCarrier | null;
 };
+
+/* keep in sync with checkout product return keys in lib/checkoutStartOver.ts */
+const CHECKOUT_FLEX_PACK_PATH_KEY = "bt:checkoutFlexPack";
+const CHECKOUT_PACKAGE_SEATMAP_PATH_KEY = "bt:checkoutPackageSeatmap";
+const CHECKOUT_ACCESS_PASS_PATH_KEY = "bt:checkoutAccessPass";
+export const CHECKOUT_ORG_SLUG_KEY = "bt:checkoutOrgSlug";
+
+function checkoutProductOrganization(
+  cart?: CheckoutCartBrandingSource | null,
+): BrandingOrgInput | null | undefined {
+  return (
+    cart?.event?.organization ??
+    cart?.flex_pack?.organization ??
+    cart?.package?.organization ??
+    cart?.access_pass_template?.organization
+  );
+}
+
+/** Storefront org slug for the product that started checkout (venue URLs use `venue`, not the team). */
+export function rememberCheckoutOrgSlug(slug?: string | null) {
+  const normalized = slug?.trim().toLowerCase();
+  if (!normalized || normalized === "venue") return;
+  writeRaw(CHECKOUT_ORG_SLUG_KEY, normalized);
+}
+
+function orgSlugFromRememberedCheckoutProductPath(): string | null {
+  for (const key of [
+    CHECKOUT_FLEX_PACK_PATH_KEY,
+    CHECKOUT_PACKAGE_SEATMAP_PATH_KEY,
+    CHECKOUT_ACCESS_PASS_PATH_KEY,
+  ]) {
+    const path = readRaw(key)?.trim();
+    if (!path) continue;
+    const match = path.match(
+      /^\/([^/]+)\/(?:flex-pack|package|access-pass)(?:\/|$)/i,
+    );
+    if (match?.[1]) return match[1].toLowerCase();
+  }
+  return null;
+}
+
+export function checkoutOrgSlugFromSession(): string | null {
+  const stored = readRaw(CHECKOUT_ORG_SLUG_KEY)?.trim().toLowerCase();
+  if (stored) return stored;
+  const fromPath = orgSlugFromRememberedCheckoutProductPath();
+  if (fromPath && fromPath !== "venue") return fromPath;
+  return null;
+}
 
 export function eventRouteFromCheckoutCart(
   cart?: CheckoutCartBrandingSource | null,
@@ -222,16 +279,24 @@ export function cachedBrandingForCheckout(
     if (fromPath?.primaryColor) return fromPath;
   }
 
-  const cartOrg = cart?.event?.organization;
+  const cartOrg = checkoutProductOrganization(cart);
   if (cartOrg?.slug) {
     const bySlug = getCachedOrgBranding(cartOrg.slug);
     if (bySlug?.primaryColor) return bySlug;
   }
 
+  const rememberedSlug = checkoutOrgSlugFromSession();
+  if (rememberedSlug) {
+    const byRemembered = getCachedOrgBranding(rememberedSlug);
+    if (byRemembered?.primaryColor) return byRemembered;
+  }
+
   const uuid =
-    cart?.organizationUUID || cart?.event?.organization?.uuid || null;
+    cart?.organizationUUID || cartOrg?.uuid || cart?.event?.organization?.uuid || null;
   const byUuid = getCachedOrgBrandingByUuid(uuid);
   if (byUuid) return byUuid;
+
+  if (cartOrg?.slug || cartOrg?.uuid || cart?.organizationUUID) return null;
 
   return getCachedOrgBranding(null);
 }

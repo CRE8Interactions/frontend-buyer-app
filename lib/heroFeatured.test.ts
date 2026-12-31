@@ -29,5 +29,18 @@ describe("heroFeatured", () => {
     expect(isHeroSlideEligibleRow({ status: "Presale" })).toBe(false);
     expect(isHeroSlideEligibleRow({ soldOut: true, resaleEnabled: false })).toBe(false);
     expect(isHeroSlideEligibleRow({ soldOut: true, resaleEnabled: true })).toBe(true);
+    expect(
+      isHeroSlideEligibleRow({
+        status: "Sold out",
+        soldOut: false,
+        resaleEnabled: false,
+      }),
+    ).toBe(false);
+    expect(
+      isHeroSlideEligibleRow({
+        status: "On sale",
+        onSaleLabel: "On sale Friday · 10 AM",
+      }),
+    ).toBe(false);
   });
 });

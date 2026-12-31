@@ -2,6 +2,7 @@ import {
   flexPackQuotedProcessingFee,
   getFlexPackVoucherServiceFee,
 } from "@/lib/flexPackFees";
+import { ticketGroupIsResale } from "@/lib/resaleInventory";
 
 /** Fee lines for event-ticket checkout when amounts live on am_pricing_objects. */
 
@@ -154,6 +155,255 @@ function matchPricingObjectForTicket(
   if (nestedRecord) return nestedRecord;
 
   return pricingObjects[0];
+}
+
+export type CheckoutTicketUnitPriceContext = {
+  am_pricing_objects?: unknown;
+  /** Resale all-in can be face plus cart-level fees when pricing totalDue matches face only. */
+  feeCart?: CheckoutFeeCart;
+};
+
+function isResaleCartTicket(ticket: Record<string, unknown>): boolean {
+  if (ticketGroupIsResale(ticket)) return true;
+  if (ticket.listingId != null && String(ticket.listingId) !== "") return true;
+  return Boolean(ticket.listing);
+}
+
+function resaleListingAsking(ticket: Record<string, unknown>): number {
+  const listing = ticket.listing as Record<string, unknown> | undefined;
+  return (
+    positiveAmount(ticket.listingAskingPrice) ||
+    positiveAmount(ticket.listingPrice) ||
+    positiveAmount(listing?.askingPrice) ||
+    positiveAmount(listing?.price) ||
+    0
+  );
+}
+
+function pricingObjectAllInCandidates(
+  pricingObject: Record<string, unknown>,
+): number[] {
+  const explicit: number[] = [];
+  for (const key of ["totalDue", "ticketCostWithFeesAndTax", "ticketCostWithFees"]) {
+    const amount = finiteMoney(pricingObject[key]);
+    if (amount != null && amount > 0) explicit.push(roundToCents(amount));
+  }
+
+  const parts = pricingObjectFeeParts(pricingObject);
+  if (parts.ticketPrice === undefined) return explicit;
+
+  const withFacility = roundToCents(
+    parts.ticketPrice +
+      parts.serviceFee +
+      parts.facilityFee +
+      parts.salesTax +
+      parts.processingFee +
+      parts.chargeBackProtection,
+  );
+  const withoutFacility = roundToCents(
+    parts.ticketPrice +
+      parts.serviceFee +
+      parts.salesTax +
+      parts.processingFee +
+      parts.chargeBackProtection,
+  );
+  const withoutProcessing = roundToCents(
+    parts.ticketPrice +
+      parts.serviceFee +
+      parts.facilityFee +
+      parts.salesTax +
+      parts.chargeBackProtection,
+  );
+  const withFacilityNoProcessing = roundToCents(
+    parts.ticketPrice + parts.serviceFee + parts.facilityFee + parts.salesTax,
+  );
+  return [
+    ...new Set(
+      [...explicit, withFacility, withoutFacility, withoutProcessing, withFacilityNoProcessing].filter(
+        (amount) => amount > 0,
+      ),
+    ),
+  ];
+}
+
+function resaleFaceFromPricing(
+  pricingObject: Record<string, unknown>,
+  faceHint: number,
+): number | undefined {
+  const parts = pricingObjectFeeParts(pricingObject);
+  return (
+    parts.ticketPrice ??
+    finiteMoney(pricingObject.offerPrice) ??
+    finiteMoney(pricingObject.basePrice) ??
+    (faceHint > 0 ? faceHint : undefined)
+  );
+}
+
+function resaleBundledFromPricingParts(
+  pricingObject: Record<string, unknown>,
+  faceHint = 0,
+): number | undefined {
+  const face = resaleFaceFromPricing(pricingObject, faceHint);
+  if (face == null || face <= 0) return undefined;
+  const parts = pricingObjectFeeParts(pricingObject);
+  const feeTotal = roundToCents(
+    parts.serviceFee +
+      parts.facilityFee +
+      parts.salesTax +
+      parts.processingFee +
+      parts.chargeBackProtection,
+  );
+  if (feeTotal <= 0) return undefined;
+  return roundToCents(face + feeTotal);
+}
+
+function resaleFaceAmount(ticket: Record<string, unknown>): number {
+  const cost = finiteMoney(ticket.cost) ?? 0;
+  const asking = resaleListingAsking(ticket);
+  return cost > 0 ? cost : asking;
+}
+
+function resaleAllInFromCheckoutCart(
+  ticket: Record<string, unknown>,
+  cart: CheckoutFeeCart,
+): number | undefined {
+  const rows = Array.isArray(cart.tickets) ? cart.tickets : [];
+  const resaleRows = rows.filter(
+    (entry): entry is Record<string, unknown> =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      isResaleCartTicket(entry as Record<string, unknown>),
+  );
+  if (!resaleRows.length || !resaleRows.includes(ticket)) return undefined;
+
+  const face = resaleFaceAmount(ticket);
+  if (face <= 0) return undefined;
+
+  const fees = resolveCheckoutFeeLines(cart);
+  const feeTotal = roundToCents(
+    fees.serviceFee + fees.processingFee + fees.tax + fees.facilityFee,
+  );
+  if (feeTotal <= 0) return undefined;
+
+  const faceSubtotal = resaleRows.reduce(
+    (sum, row) => sum + resaleFaceAmount(row),
+    0,
+  );
+  const cartTotal = finiteMoney(cart.total) ?? 0;
+  const itemizedFace =
+    fees.primary?.groups.some((group) => toCents(group.unitPrice) === toCents(face)) ??
+    false;
+  const reconcilesTotal =
+    cartTotal > 0 && toCents(faceSubtotal + feeTotal) === toCents(cartTotal);
+
+  if (!itemizedFace && !reconcilesTotal) return undefined;
+
+  return roundToCents(face + feeTotal / resaleRows.length);
+}
+
+function resaleCartTicketAllInUnit(
+  ticket: Record<string, unknown>,
+  pricingObjects?: unknown,
+): number | undefined {
+  const objects = pricingObjectRecords(pricingObjects);
+  const nested = ticketNestedPricingObject(ticket);
+  const pricingObject =
+    (objects.length ? pricingObjectForTicket(ticket, objects) : null) ?? nested;
+
+  const cost = finiteMoney(ticket.cost) ?? 0;
+  const asking = resaleListingAsking(ticket);
+  const faceHint = cost > 0 ? cost : asking;
+
+  if (pricingObject) {
+    const parts = pricingObjectFeeParts(pricingObject);
+    const bundled = resaleBundledFromPricingParts(pricingObject, faceHint);
+
+    const reconciledAsAllIn =
+      cost > 0 && ticketCostMatchesFeeParts(cost, parts, pricingObject);
+
+    if (reconciledAsAllIn) {
+      if (bundled != null && toCents(bundled) > toCents(cost)) return bundled;
+      return cost;
+    }
+
+    if (bundled != null && bundled > 0) {
+      const face = resaleFaceFromPricing(pricingObject, faceHint) ?? faceHint;
+      const costIsFace =
+        cost > 0 && face > 0 && toCents(cost) === toCents(face);
+      const askingIsFace =
+        asking > 0 && face > 0 && toCents(asking) === toCents(face);
+      if (cost <= 0 || costIsFace || askingIsFace) {
+        if (toCents(bundled) > toCents(cost)) return bundled;
+      }
+    }
+
+    const preferred =
+      finiteMoney(pricingObject.totalDue) ??
+      finiteMoney(pricingObject.ticketCostWithFeesAndTax) ??
+      finiteMoney(pricingObject.ticketCostWithFees);
+    const candidates = pricingObjectAllInCandidates(pricingObject);
+    let allIn =
+      preferred != null && preferred > 0
+        ? roundToCents(preferred)
+        : candidates.length
+          ? roundToCents(Math.max(...candidates))
+          : undefined;
+
+    if (allIn != null && bundled != null && toCents(bundled) > toCents(allIn)) {
+      allIn = bundled;
+    }
+
+    if (allIn != null && allIn > 0) {
+      if (cost > 0) {
+        if (
+          toCents(cost) === toCents(allIn) &&
+          bundled != null &&
+          toCents(bundled) > toCents(allIn)
+        ) {
+          return bundled;
+        }
+        if (toCents(cost) === toCents(allIn)) return cost;
+        if (
+          asking > 0 &&
+          toCents(cost) === toCents(asking) &&
+          toCents(allIn) > toCents(asking)
+        ) {
+          return allIn;
+        }
+        if (asking <= 0 && bundled == null) return cost;
+      } else if (asking <= 0 || toCents(allIn) >= toCents(asking)) {
+        return allIn;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Per-seat amount for checkout seat lines. Primary tickets use cart `cost` when set.
+ * Resale listings prefer the all-in buyer total from pricing objects over asking price.
+ */
+export function checkoutTicketUnitPrice(
+  ticket?: Record<string, unknown> | null,
+  context?: CheckoutTicketUnitPriceContext,
+): number {
+  if (!ticket) return 0;
+  const row = ticket as Record<string, unknown>;
+  if (isResaleCartTicket(row)) {
+    const candidates = [
+      resaleCartTicketAllInUnit(row, context?.am_pricing_objects),
+      context?.feeCart
+        ? resaleAllInFromCheckoutCart(row, context.feeCart)
+        : undefined,
+    ].filter((amount): amount is number => amount != null && amount > 0);
+    if (candidates.length) {
+      return candidates.reduce((best, amount) =>
+        toCents(amount) > toCents(best) ? amount : best,
+      );
+    }
+  }
+  return ticketUnitAmount(ticket);
 }
 
 function ticketUnitAmount(ticket?: Record<string, unknown> | null): number {
@@ -518,6 +768,7 @@ export function getPrimaryTicketFeeBreakdown(
 }
 
 export type CheckoutFeeCart = {
+  total?: number;
   tickets?: unknown;
   am_pricing_objects?: unknown;
   priceObject?: Record<string, unknown> | null;

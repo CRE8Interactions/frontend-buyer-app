@@ -3,7 +3,10 @@
 import { recordDemoOrder } from "@/lib/walletDemo";
 import { cacheBrandingFromEventInfo } from "@/lib/cacheBrandingFromEventInfo";
 import { checkoutHoldError } from "@/lib/mapSelection";
-import { rememberCheckoutEventRoute } from "@/lib/orgBrandingCache";
+import {
+  rememberCheckoutEventRoute,
+  rememberCheckoutOrgSlug,
+} from "@/lib/orgBrandingCache";
 import { useAuth } from "@/lib/auth";
 import { liveCheckoutEnabled, placeGaEventCart, placeSeatedEventCart } from "@/lib/eventCart";
 import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
@@ -246,6 +249,7 @@ export default function GaStudio({ info, team, tiers, content }: { info: EventIn
             ? await placeGaEventCart(checkoutEvent, groups[0])
             : await placeSeatedEventCart(checkoutEvent, groups);
         rememberCheckoutEventRoute(info.slug, info.code);
+        rememberCheckoutOrgSlug(info.org.slug);
         await routeAfterPlacingCart({
           cartId,
           isAuthenticated: Boolean(authReady && isAuthenticated),

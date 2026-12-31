@@ -13,5 +13,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function OrgFlexPackPage({ params }: Props) {
   const { slug, uuid } = await params;
-  return <FlexPackPage uuid={uuid} slug={slug} backHref={`/${slug}/`} />;
+  return <FlexPackPage uuid={uuid} slug={slug} />;
 }

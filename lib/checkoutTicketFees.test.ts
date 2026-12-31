@@ -1,9 +1,117 @@
 import { describe, expect, it } from "vitest";
 import { demoFlexPackCheckoutCart } from "@/lib/demo/fixtures";
 import {
+  checkoutTicketUnitPrice,
   getPrimaryTicketFeeBreakdown,
   resolveCheckoutFeeLines,
 } from "@/lib/checkoutTicketFees";
+
+describe("checkoutTicketUnitPrice", () => {
+  it("uses primary cart cost for non-resale tickets", () => {
+    expect(checkoutTicketUnitPrice({ cost: 21.39, offer: { name: "GA" } })).toBe(
+      21.39,
+    );
+  });
+
+  it("uses resale all-in totalDue instead of listing asking", () => {
+    const asking = 45;
+    const allIn = 55.32;
+    expect(
+      checkoutTicketUnitPrice({
+        resale: true,
+        cost: 0,
+        price: 0,
+        listingAskingPrice: asking,
+        am_pricing_object: {
+          offerPrice: asking,
+          serviceFee: 5,
+          paymentProcessingFee: 5.32,
+          totalDue: allIn,
+        },
+      }),
+    ).toBe(allIn);
+  });
+
+  it("keeps resale all-in cart cost when it already matches pricing", () => {
+    const allIn = 55.32;
+    expect(
+      checkoutTicketUnitPrice({
+        resale: true,
+        cost: allIn,
+        listingAskingPrice: 45,
+        am_pricing_object: {
+          offerPrice: 45,
+          serviceFee: 5,
+          paymentProcessingFee: 5.32,
+          totalDue: allIn,
+        },
+      }),
+    ).toBe(allIn);
+  });
+
+  it("upgrades resale cost that equals asking to cart pricing totalDue", () => {
+    const asking = 150;
+    const allIn = 165.5;
+    expect(
+      checkoutTicketUnitPrice(
+        {
+          resale: true,
+          cost: asking,
+          listingAskingPrice: asking,
+        },
+        {
+          am_pricing_objects: [
+            {
+              offerPrice: asking,
+              serviceFee: 10,
+              paymentProcessingFee: 5.5,
+              totalDue: allIn,
+            },
+          ],
+        },
+      ),
+    ).toBe(allIn);
+  });
+
+  it("bundles resale face with pricing fees when totalDue is only the asking price", () => {
+    const face = 150;
+    expect(
+      checkoutTicketUnitPrice({
+        resale: true,
+        cost: face,
+        listingAskingPrice: face,
+        am_pricing_object: {
+          offerPrice: face,
+          serviceFee: 15,
+          paymentProcessingFee: 5.09,
+          taxPerTicket: 13.61,
+          totalDue: face,
+        },
+      }),
+    ).toBe(183.7);
+  });
+
+  it("splits cart-level fees across resale seats for the checkout subtitle", () => {
+    const face = 150;
+    const cart = {
+      total: 367.4,
+      serviceFee: 30,
+      processingFee: 10.18,
+      salesTax: 27.22,
+      tickets: [
+        { resale: true, cost: face },
+        { resale: true, cost: face },
+      ],
+      am_pricing_objects: [{ offerPrice: face, totalDue: face }],
+    };
+    expect(
+      checkoutTicketUnitPrice(cart.tickets[0], {
+        am_pricing_objects: cart.am_pricing_objects,
+        feeCart: cart,
+      }),
+    ).toBe(183.7);
+  });
+});
 
 describe("getPrimaryTicketFeeBreakdown", () => {
   it("sums fee lines across tickets", () => {

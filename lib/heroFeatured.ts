@@ -29,7 +29,8 @@ export function isHeroSlideEligibleRow(row: {
   onSaleLabel?: string;
   resaleEnabled?: boolean;
 }) {
-  if (row.status === "Presale" || row.onSaleLabel) return false;
-  if (row.soldOut && !row.resaleEnabled) return false;
+  const soldOut = Boolean(row.soldOut) || row.status === "Sold out";
+  if (soldOut && !row.resaleEnabled) return false;
+  if (!soldOut && (row.status === "Presale" || Boolean(row.onSaleLabel))) return false;
   return true;
 }

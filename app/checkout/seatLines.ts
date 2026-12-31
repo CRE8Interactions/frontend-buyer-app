@@ -1,3 +1,7 @@
+import {
+  checkoutTicketUnitPrice,
+  type CheckoutTicketUnitPriceContext,
+} from "@/lib/checkoutTicketFees";
 import { formatCurrency } from "@/lib/helpers";
 import { secName } from "@/lib/secName";
 import type { TicketGroup } from "@/stores/filtersStore";
@@ -7,11 +11,14 @@ import { groupSeats } from "../[slug]/SeasonSeatmap";
    section or offer. The event is not repeated on each line; it is said once, above them. */
 export type SeatLine = { key: string; title: string; note: string; amount: number; /** the place, for the big numerals on the confirmation */ seat?: { section: string; row: string; seats: string; count: number } };
 
-export function seatLinesOf(tickets: Array<Record<string, unknown>>): SeatLine[] {
+export function seatLinesOf(
+  tickets: Array<Record<string, unknown>>,
+  context?: CheckoutTicketUnitPriceContext,
+): SeatLine[] {
   const seated: TicketGroup[] = [];
   const ga = new Map<string, { n: number; amount: number }>();
   for (const t of tickets) {
-    const price = Number(t.cost || t.price || 0);
+    const price = checkoutTicketUnitPrice(t, context);
     if (t.generalAdmission) {
       const k = String(t.sectionName || t.offerName || "General admission");
       const e = ga.get(k) ?? { n: 0, amount: 0 };

@@ -80,6 +80,8 @@ function eventSport(event: {
 export function packageSport(pkg?: SportPackage | null) {
   const base = pkg?.category?.name || pkg?.sub_categories?.[0]?.name || null;
   if (!base || !String(base).trim()) return null;
+  /* Org-level Strapi category "sports" is not a schedule sport — keep the pass visible on venue tabs. */
+  if (normalizeFilterValue(base) === "sports") return null;
   return eventSport({
     name: pkg?.name,
     category: { name: base },

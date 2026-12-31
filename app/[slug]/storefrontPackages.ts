@@ -14,7 +14,7 @@ export type StorefrontPackage = {
   category?: { name?: string | null } | null;
   sub_categories?: Array<{ name?: string | null }> | null;
   attractions?: Array<{ name?: string | null }> | null;
-  venue?: { name?: string | null; timezone?: string | null } | null;
+  venue?: { name?: string | null; slug?: string | null; timezone?: string | null } | null;
   image?: ApiImage | null;
 };
 
@@ -56,6 +56,7 @@ export function mapStorefrontPackages(
       const listPrice = packageListPrice(pkg);
       const cover = pkg.image ? imageUrl(pkg.image, "") : undefined;
       const venueName = pkg.venue?.name?.trim();
+      const venueApiSlug = pkg.venue?.slug?.trim();
       return {
         sport: sport ?? null,
         title: String(pkg.name || "Season package").trim() || "Season package",
@@ -68,6 +69,7 @@ export function mapStorefrontPackages(
         unit: "season package",
         ...(cover ? { cover } : {}),
         ...(venueName ? { venues: [venueName] } : {}),
+        ...(venueApiSlug ? { venueSlugs: [venueApiSlug] } : {}),
       };
     });
 }

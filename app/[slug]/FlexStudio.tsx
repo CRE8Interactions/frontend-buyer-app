@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import NumberFlow from "@number-flow/react";
 import { ArrowCounterClockwise, ArrowRight, Armchair, CalendarCheck, MapPin } from "@phosphor-icons/react";
 import { DockBar, DockButton } from "@/components/ui/dock-bar";
@@ -16,8 +17,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { deckColour } from "@/lib/flex-deck";
 import { getFlexPack, placeFlexPackIntoCart } from "@/lib/api";
+import { cacheBrandingFromProductOrg } from "@/lib/cacheBrandingFromProductOrg";
 import { setLastKnown, useAuth } from "@/lib/auth";
+import { usePrefetchLogin } from "@/lib/usePrefetchLogin";
 import { setCheckoutLoaderItemCount, setStoredCart } from "@/lib/cart";
+import CheckoutHandoffOverlay from "@/components/molecules/CheckoutHandoffOverlay";
+import { navigateToCheckoutCart } from "@/lib/checkoutNavigation";
+import { currentReturnPath, navigateToLogin } from "@/lib/loginNavigation";
 import { rememberCheckoutFlexPackPath } from "@/lib/checkoutStartOver";
 import { formatEventWhen } from "@/lib/helpers";
 import { DEMO_EMAIL, DoneView, money } from "./Checkout";
@@ -41,8 +47,12 @@ function gamesOf(team: Team) {
 
 /* `selected` is the uuid of the pack the visitor came from; a team the API drew carries uuids and sells for real, the sample team stays a demo */
 export default function FlexStudio({ team, selected }: { team: Team; selected?: string }) {
+  const router = useRouter();
+  usePrefetchLogin();
   const { isAuthenticated, ready } = useAuth();
   const [buying, setBuying] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [handoffToCheckout, setHandoffToCheckout] = useState(false);
   const [error, setError] = useState("");
   const packs = useMemo(() => [...team.flex].sort((a, b) => a.count - b.count), [team.flex]);
   const best = packs.reduce<Pack | undefined>((a, p) => (!a || p.each < a.each ? p : a), undefined);
@@ -91,11 +101,11 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
   const buy = async () => {
     if (!pack) return;
     if (!live) { setScreen("checkout"); return; }
-    if (!ready || buying) return;
+    if (!ready || buying || loggingIn) return;
     if (!isAuthenticated) {
-      const from = window.location.pathname + window.location.search;
+      const from = currentReturnPath();
       setLastKnown(from);
-      window.location.href = `/login/?from=${encodeURIComponent(from)}`;
+      navigateToLogin(router, { from, onPending: () => setLoggingIn(true) });
       return;
     }
     setBuying(true); setError("");
@@ -103,24 +113,38 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
       const fp = await getFlexPack(pack.uuid as string);
       const d = fp.data as { id?: string | number; isSoldOut?: boolean } | { id?: string | number; isSoldOut?: boolean }[];
       const one = Array.isArray(d) ? d[0] : d;
-      if (!one?.id) { setError("Could not load this flex pack."); return; }
-      if (one.isSoldOut) { setError("This flex pack is sold out."); return; }
+      cacheBrandingFromProductOrg(
+        (one as { organization?: { slug?: string; branding?: { primaryColor?: string } } })
+          ?.organization,
+      );
+      if (!one?.id) {
+        setError("Could not load this flex pack.");
+        setBuying(false);
+        return;
+      }
+      if (one.isSoldOut) {
+        setError("This flex pack is sold out.");
+        setBuying(false);
+        return;
+      }
       const res = await placeFlexPackIntoCart(one.id);
       const c = res.data as { id?: string | number; cartId?: string | number };
       const cartId = c?.id ?? c?.cartId;
       if (cartId != null) {
         rememberCheckoutFlexPackPath(
           window.location.pathname + window.location.search,
+          team.slug,
         );
         setCheckoutLoaderItemCount(pack.count);
         setStoredCart(cartId, pack.count);
-        window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
+        setHandoffToCheckout(true);
+        await navigateToCheckoutCart(cartId, router);
         return;
       }
       setError("Cart could not be created. Please try again.");
+      setBuying(false);
     } catch {
       setError("Unable to add flex pack to cart.");
-    } finally {
       setBuying(false);
     }
   };
@@ -128,6 +152,8 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
     ? live
       ? buying
         ? "Adding…"
+        : loggingIn
+          ? "Log in…"
         : isAuthenticated
           ? `Get ${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`
           : "Log in to buy"
@@ -136,7 +162,7 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
   const buyContent = (
     <>
       {getLabel}
-      {buying ? null : <ArrowRight weight="bold" aria-hidden />}
+      {buying || loggingIn ? null : <ArrowRight weight="bold" aria-hidden />}
     </>
   );
 
@@ -291,7 +317,7 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
                 </div>
                 <NumberFlow value={price(pack)} locales="en-US" format={{ style: "currency", currency: "USD", minimumFractionDigits: price(pack) % 1 ? 2 : 0, maximumFractionDigits: 2 }} className="text-5xl font-medium leading-none tracking-tight tabular-nums" />
               </div>
-              <Button size="lg" className="hidden w-full min-[960px]:flex" onClick={buy} disabled={buying} pending={buying}>{buyContent}</Button>
+              <Button size="lg" className="hidden w-full min-[960px]:flex" onClick={buy} disabled={buying || loggingIn} pending={buying || loggingIn}>{buyContent}</Button>
               {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
               <Description>
                 {pack.priceIncludesTaxesAndFees ? "Taxes and fees included. " : "Taxes and fees added at checkout. "}
@@ -302,7 +328,8 @@ export default function FlexStudio({ team, selected }: { team: Team; selected?: 
         </section>
       )}
 
-      {pack && <DockBar title={pack.price} hint={`${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`} action={<DockButton onClick={buy} disabled={buying} pending={buying}>{buyContent}</DockButton>} />}
+      {pack && <DockBar title={pack.price} hint={`${pack.count} ${pack.count === 1 ? "voucher" : "vouchers"}`} action={<DockButton onClick={buy} disabled={buying || loggingIn} pending={buying || loggingIn}>{buyContent}</DockButton>} />}
+      {handoffToCheckout ? <CheckoutHandoffOverlay /> : null}
     </div>
   );
 }

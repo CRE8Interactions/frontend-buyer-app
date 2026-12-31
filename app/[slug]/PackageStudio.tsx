@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { CalendarCheck, MapPin, Ticket } from "@phosphor-icons/react";
 import Button from "@/components/atoms/Button";
@@ -14,6 +14,8 @@ import { checkoutDialogAccentStyle } from "@/lib/checkoutBranding";
 import { onColor } from "@/app/[slug]/teams";
 import { getPackageFE, placePackageIntoCart } from "@/lib/api";
 import { setCheckoutLoaderItemCount, setStoredCart } from "@/lib/cart";
+import CheckoutHandoffOverlay from "@/components/molecules/CheckoutHandoffOverlay";
+import { navigateToCheckoutCart } from "@/lib/checkoutNavigation";
 import {
   packageSeatmapStorefrontPath,
   rememberCheckoutPackageSeatmapPath,
@@ -145,12 +147,14 @@ export default function PackageStudio({
   packageId: string;
   backHref: string;
 }) {
+  const router = useRouter();
   const [pkg, setPkg] = useState<EventPackage | null>(null);
   const [hasSeatmap, setHasSeatmap] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [seatmapOpen, setSeatmapOpen] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
+  const [handoffToCheckout, setHandoffToCheckout] = useState(false);
   const [phase, setPhase] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [levels, setLevels] = useState<{ price: number; seats: number }[]>([]);
   const [origin, setOrigin] = useState({ x: 0, y: 0 });
@@ -343,6 +347,7 @@ export default function PackageStudio({
         const packageUuid = String(pkg.uuid ?? packageId);
         rememberCheckoutPackageSeatmapPath(
           packageSeatmapStorefrontPath(backHref, packageUuid),
+          team.slug,
         );
         setStoredCart(cartId, totalCount || selectedFromMap.length);
         setCheckoutLoaderItemCount(events.length || 1);
@@ -354,10 +359,12 @@ export default function PackageStudio({
           cartId: (res.data as { cartId?: string | number })?.cartId,
           sessionId: (res.data as { sessionId?: string })?.sessionId,
         });
-        window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
+        setHandoffToCheckout(true);
+        await navigateToCheckoutCart(cartId, router);
         return;
       }
       setSeatedError({ title: "Could not start checkout", message: "The cart could not be created. Please try again.", buttonText: "Close" });
+      setCheckingOut(false);
     } catch (err: unknown) {
       const message =
         err &&
@@ -373,7 +380,6 @@ export default function PackageStudio({
         message,
         buttonText: "Close",
       });
-    } finally {
       setCheckingOut(false);
     }
   };
@@ -482,6 +488,7 @@ export default function PackageStudio({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {handoffToCheckout ? <CheckoutHandoffOverlay /> : null}
     </>
   );
 }

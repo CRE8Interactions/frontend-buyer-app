@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { flexPackOrgSlug } from "../../../../[slug]/live-team";
 import { flexPackPageMetadata } from "@/lib/seo";
-import FlexPackPage from "../../../../[slug]/FlexPackPage";
 
 type Props = {
   params: Promise<{ slug: string; uuid: string }>;
@@ -8,10 +9,16 @@ type Props = {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, uuid } = await params;
-  return flexPackPageMetadata(uuid, `/venue/${slug}/flex-pack/${uuid}/`);
+  const orgSlug = await flexPackOrgSlug(uuid);
+  const canonical = orgSlug
+    ? `/${orgSlug}/flex-pack/${uuid}/`
+    : `/venue/${slug}/flex-pack/${uuid}/`;
+  return flexPackPageMetadata(uuid, canonical);
 }
 
 export default async function VenueFlexPackPage({ params }: Props) {
-  const { slug, uuid } = await params;
-  return <FlexPackPage uuid={uuid} backHref={`/venue/${slug}/`} />;
+  const { uuid } = await params;
+  const orgSlug = await flexPackOrgSlug(uuid);
+  if (!orgSlug) notFound();
+  redirect(`/${orgSlug}/flex-pack/${uuid}/`);
 }

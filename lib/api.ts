@@ -398,6 +398,9 @@ const packageFeCache = new Map<
 >();
 const PACKAGE_FE_CACHE_MS = 60_000;
 
+export const getPackage = (uuid: string) =>
+  instance.get(`/packages/get-package?uuid=${uuid}`);
+
 export const getPackageFE = (uuid: string): Promise<AxiosResponse> => {
   const cached = packageFeCache.get(uuid);
   if (cached && cached.expires > Date.now()) {

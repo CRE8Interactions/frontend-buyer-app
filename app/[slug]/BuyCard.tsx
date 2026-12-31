@@ -8,9 +8,10 @@ import { Description } from "@/components/ui/description";
 
 /* The buy card of a package or an access pass, the same card the flex packs use: the price first and large, what it covers in a dashed ledger, one action.
    Under 960px the action moves to the floating bar, so it is never below the fold. Nothing here is team-specific; the team colour arrives through the page's tokens. */
-export default function BuyCard({ kicker, price, rows = [], cta, onClick, disabled, error, priceNotes, note }: {
-  kicker: string; price: string; rows?: [string, string][]; cta: string; onClick: () => void; disabled?: boolean; error?: string; /** Lines under the price (fee add-ons or “included”) */ priceNotes?: string[]; note?: string;
+export default function BuyCard({ kicker, price, rows = [], cta, onClick, disabled, pending, error, priceNotes, note }: {
+  kicker: string; price: string; rows?: [string, string][]; cta: string; onClick: () => void; disabled?: boolean; pending?: boolean; error?: string; /** Lines under the price (fee add-ons or “included”) */ priceNotes?: string[]; note?: string;
 }) {
+  const busy = Boolean(disabled || pending);
   return (
     <>
       <Card variant="secondary" className="gap-4 p-4">
@@ -30,11 +31,11 @@ export default function BuyCard({ kicker, price, rows = [], cta, onClick, disabl
             {rows.map(([k, v]) => <div key={k} className="flex justify-between gap-4"><dt className="text-h-muted">{k}</dt><dd className="text-right font-semibold tabular-nums">{v}</dd></div>)}
           </dl>
         )}
-        <Button size="lg" className="hidden w-full min-[960px]:flex" onClick={onClick} disabled={disabled}>{cta}<ArrowRight weight="bold" aria-hidden /></Button>
+        <Button size="lg" className="hidden w-full min-[960px]:flex" onClick={onClick} disabled={busy} pending={pending}>{cta}{!pending ? <ArrowRight weight="bold" aria-hidden /> : null}</Button>
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {note && <Description>{note}</Description>}
       </Card>
-      <DockBar title={price} hint={kicker} action={<DockButton onClick={onClick} disabled={disabled}>{cta}<ArrowRight weight="bold" aria-hidden /></DockButton>} />
+      <DockBar title={price} hint={kicker} action={<DockButton onClick={onClick} disabled={busy} pending={pending}>{cta}{!pending ? <ArrowRight weight="bold" aria-hidden /> : null}</DockButton>} />
     </>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import AppShell from "@/components/templates/AppShell";
 import BackChip from "@/components/molecules/BackChip";
@@ -12,7 +13,12 @@ import Button from "@/components/atoms/Button";
 import { ArrowRight } from "@/components/atoms/icons";
 import { getFlexPack, placeFlexPackIntoCart } from "@/lib/api";
 import { useAuth, setLastKnown } from "@/lib/auth";
+import { usePrefetchLogin } from "@/lib/usePrefetchLogin";
 import { setCheckoutLoaderItemCount, setStoredCart } from "@/lib/cart";
+import { cacheBrandingFromProductOrg } from "@/lib/cacheBrandingFromProductOrg";
+import CheckoutHandoffOverlay from "@/components/molecules/CheckoutHandoffOverlay";
+import { navigateToCheckoutCart } from "@/lib/checkoutNavigation";
+import { currentReturnPath, navigateToLogin } from "@/lib/loginNavigation";
 import { rememberCheckoutFlexPackPath } from "@/lib/checkoutStartOver";
 import {
   formatCurrency,
@@ -48,11 +54,15 @@ export default function FlexPackDetailClient({
   uuid: string;
   backHref: string;
 }) {
+  const router = useRouter();
   const { isAuthenticated, ready } = useAuth();
+  usePrefetchLogin();
   const [flexPack, setFlexPack] = useState<FlexPack | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [buying, setBuying] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [handoffToCheckout, setHandoffToCheckout] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +71,9 @@ export default function FlexPackDetailClient({
         if (cancelled) return;
         const data = res.data;
         const pack = Array.isArray(data) ? data[0] : data;
-        setFlexPack((pack as FlexPack) ?? null);
+        const next = (pack as FlexPack) ?? null;
+        setFlexPack(next);
+        cacheBrandingFromProductOrg(next?.organization);
       })
       .catch(() => {
         if (!cancelled) setError("Could not load this flex pack.");
@@ -75,14 +87,14 @@ export default function FlexPackDetailClient({
   }, [uuid]);
 
   const goLogin = () => {
-    const from = window.location.pathname + window.location.search;
+    const from = currentReturnPath();
     setLastKnown(from);
-    window.location.href = `/login/?from=${encodeURIComponent(from)}`;
+    navigateToLogin(router, { from, onPending: () => setLoggingIn(true) });
   };
 
   const buy = async () => {
     if (!flexPack) return;
-    if (!ready) return;
+    if (!ready || buying || loggingIn) return;
     if (!isAuthenticated) {
       goLogin();
       return;
@@ -99,17 +111,19 @@ export default function FlexPackDetailClient({
       if (cartId != null) {
         rememberCheckoutFlexPackPath(
           window.location.pathname + window.location.search,
+          flexPack.organization?.slug,
         );
         const vouchers = Number(flexPack.gameTickets || 0) || 1;
         setCheckoutLoaderItemCount(vouchers);
         setStoredCart(cartId, vouchers);
-        window.location.href = `/checkout/?cartId=${encodeURIComponent(String(cartId))}`;
+        setHandoffToCheckout(true);
+        await navigateToCheckoutCart(cartId, router);
         return;
       }
       setError("Cart could not be created. Please try again.");
+      setBuying(false);
     } catch {
       setError("Unable to add flex pack to cart.");
-    } finally {
       setBuying(false);
     }
   };
@@ -133,6 +147,8 @@ export default function FlexPackDetailClient({
     ? "Sold out"
     : buying
       ? "Adding…"
+      : loggingIn
+        ? "Log in…"
       : isAuthenticated
         ? "Add to cart"
         : "Log in to buy";
@@ -254,8 +270,8 @@ export default function FlexPackDetailClient({
                 <div className="flex justify-between gap-4"><dt className="text-ink2">Vouchers</dt><dd className="font-semibold tabular-nums">{count}</dd></div>
                 {windowLabel && <div className="flex justify-between gap-4"><dt className="text-ink2">Valid</dt><dd className="text-right font-semibold">{windowLabel}</dd></div>}
               </dl>
-              <Button onClick={buy} disabled={buying || flexPack.isSoldOut} pending={buying} className="mt-6 w-full disabled:cursor-not-allowed disabled:opacity-40">
-                {label} {!flexPack.isSoldOut && !buying && <ArrowRight />}
+              <Button onClick={buy} disabled={buying || loggingIn || flexPack.isSoldOut} pending={buying || loggingIn} className="mt-6 w-full disabled:cursor-not-allowed disabled:opacity-40">
+                {label} {!flexPack.isSoldOut && !buying && !loggingIn && <ArrowRight />}
               </Button>
               {error && (
                 <p className="mt-4 text-[14px] text-destructive" role="alert">
@@ -266,6 +282,7 @@ export default function FlexPackDetailClient({
           </div>
         )}
       </div>
+      {handoffToCheckout ? <CheckoutHandoffOverlay /> : null}
     </AppShell>
   );
 }

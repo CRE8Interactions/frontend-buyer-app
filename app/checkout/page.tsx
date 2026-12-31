@@ -30,9 +30,16 @@ import {
   removePromoCode,
   resolveFundraisingCampaign,
 } from "@/lib/api";
-import { checkoutAccentColor } from "@/lib/checkoutBranding";
+import {
+  checkoutAccentColor,
+  checkoutLogo,
+  saveCheckoutAccentSnapshot,
+} from "@/lib/checkoutBranding";
 import { resolveCheckoutBranding } from "@/lib/fetchCheckoutBranding";
-import type { CachedBranding } from "@/lib/orgBrandingCache";
+import {
+  cachedBrandingForCheckout,
+  type CachedBranding,
+} from "@/lib/orgBrandingCache";
 import { buildProcessOrderRequest } from "@/lib/checkoutProcessOrder";
 import { CHECKOUT_HOLD_SECONDS } from "@/lib/checkoutHold";
 import {
@@ -100,6 +107,7 @@ import {
   type LedgerCart,
   type LedgerRow,
 } from "@/lib/checkoutLedger";
+import { checkoutTicketUnitPrice } from "@/lib/checkoutTicketFees";
 import {
   formatCurrency,
   formatEventWhen,
@@ -107,7 +115,14 @@ import {
   isCartExpiredResponse,
   isCartGoneResponse,
 } from "@/lib/helpers";
+import {
+  checkoutTabTitle,
+  holdDocumentTitle,
+  type PurchaseTabTitleSource,
+} from "@/lib/checkoutDocumentTitle";
+import { enrichCheckoutCartOrg } from "@/lib/enrichCheckoutCartOrg";
 import { parseFlexPackPrice } from "@/lib/flexPackFees";
+import { checkoutTotalDueFinePrint } from "@/lib/checkoutTotalDueDetail";
 import { setLastKnown, useAuth } from "@/lib/auth";
 import { clearStoredCart, countCartItems, getStoredCart, setStoredCart } from "@/lib/cart";
 import { complimentaryCheckoutSuccessUrl } from "@/lib/complimentaryCheckout";
@@ -277,6 +292,7 @@ function CheckoutPaymentForm({
   optInMessage,
   connectedAccountId = null,
   stripeUsesConnectedAccount = false,
+  onPaymentSucceeded,
 }: {
   intentId: string;
   clientSecret: string;
@@ -294,6 +310,7 @@ function CheckoutPaymentForm({
   showMarketingOptIn?: boolean;
   organizationName?: string | null;
   optInMessage?: string | null;
+  onPaymentSucceeded?: (paymentIntentId: string) => void;
 }) {
   const dark = useSiteDark();
   const stripe = useStripe();
@@ -453,6 +470,8 @@ function CheckoutPaymentForm({
       }
       sessionStorage.setItem("order", JSON.stringify({ id: cart.id }));
       saveCheckoutLedgerSnapshot(intentId, cart as LedgerCart);
+      onPaymentSucceeded?.(intentId);
+      if (piId && piId !== intentId) onPaymentSucceeded?.(piId);
       return { ok: true };
     } catch (err: unknown) {
       if (isCartExpiredResponse(err)) {
@@ -479,6 +498,7 @@ function CheckoutPaymentForm({
     stripe,
     connectedAccountId,
     stripeUsesConnectedAccount,
+    onPaymentSucceeded,
   ]);
 
   useEffect(() => {
@@ -900,8 +920,8 @@ function CheckoutPage() {
 
       const idKey = String(cartId);
 
-      const applyWarmToState = (warm: CheckoutWarmSnapshot) => {
-        const cartData = warm.cart as CartData;
+      const applyWarmToState = async (warm: CheckoutWarmSnapshot) => {
+        const cartData = await enrichCheckoutCartOrg(warm.cart as CartData);
         setCart(cartData);
         cartRef.current = cartData;
         const itemCount = countCartItems(
@@ -935,13 +955,15 @@ function CheckoutPage() {
         warm: CheckoutWarmSnapshot,
         withTrack: boolean,
       ) => {
-        const { cartData, eventData } = applyWarmToState(warm);
+        const { cartData, eventData } = await applyWarmToState(warm);
         if (!isAuthenticated && !isGuestEligibleCart(cartData as GuestCheckoutCart)) {
           sendToLogin();
           return;
         }
+        const sessionHit = cachedBrandingForCheckout(cartData);
+        if (sessionHit) setSessionBranding(sessionHit);
         void resolveCheckoutBranding(cartData).then((branding) => {
-          if (!cancelled) setSessionBranding(branding);
+          if (!cancelled && branding) setSessionBranding(branding);
         });
         if (withTrack) {
           fireCheckoutTrackOnce(cartId, cartData, eventData);
@@ -974,7 +996,8 @@ function CheckoutPage() {
       try {
         const warm = readCheckoutWarm(cartId);
         if (warm) {
-          const cartData = warm.cart as CartData;
+          let cartData = warm.cart as CartData;
+          cartData = await enrichCheckoutCartOrg(cartData);
 
           if (isComplimentaryWebsiteCart(cartData as GuestCheckoutCart)) {
             clearCheckoutWarm();
@@ -988,7 +1011,10 @@ function CheckoutPage() {
 
         const res = await getCart(cartId);
         if (cancelled) return;
-        const cartData = res.data as CartData | null;
+        let cartData = res.data as CartData | null;
+        if (cartData) {
+          cartData = await enrichCheckoutCartOrg(cartData);
+        }
         if (!cartData?.id) {
           clearStoredCart();
           setLoadError("No cart found. Please select tickets again.");
@@ -1025,8 +1051,10 @@ function CheckoutPage() {
         setEvent(eventData ?? null);
         eventRef.current = eventData ?? null;
 
+        const sessionHit = cachedBrandingForCheckout(cartData);
+        if (sessionHit) setSessionBranding(sessionHit);
         void resolveCheckoutBranding(cartData).then((branding) => {
-          if (!cancelled) setSessionBranding(branding);
+          if (!cancelled && branding) setSessionBranding(branding);
         });
 
         fireCheckoutTrackOnce(cartId, cartData, eventData);
@@ -1166,6 +1194,17 @@ function CheckoutPage() {
     cart?.package?.name ||
     event?.name ||
     "Your order";
+
+  useEffect(() => {
+    const source: PurchaseTabTitleSource | null = cart
+      ? {
+          ...cart,
+          event: (event ?? cart.event) as PurchaseTabTitleSource["event"],
+        }
+      : null;
+    return holdDocumentTitle(checkoutTabTitle(source));
+  }, [cart, event]);
+
   const when = cart?.access_pass_template
     ? cart.access_pass_template.venue?.name ||
       cart.access_pass_template.organization?.name ||
@@ -1196,9 +1235,7 @@ function CheckoutPage() {
   );
   const holdSeconds = cart ? CHECKOUT_HOLD_SECONDS : undefined;
   const dark = useSiteDark();
-  const logo =
-    sessionBranding?.logoSrc ||
-    imageUrl(org?.branding?.logo ?? org?.image, "/blocktickets-logo.svg");
+  const logo = checkoutLogo(org, sessionBranding);
 
   const elementsOptions = useMemo(
     () =>
@@ -1234,13 +1271,19 @@ function CheckoutPage() {
         title: cart.flex_pack.name || "Flex pack",
         note: `${vouchers} vouchers, any game`.trim(),
         amount: parseFlexPackPrice(cart.flex_pack),
+        unitCount: vouchers > 0 ? vouchers : undefined,
+        unitLabels: { one: "voucher", other: "vouchers" },
       }];
     }
     const out: Line[] = [];
     const seated: TicketGroup[] = [];
     const ga = new Map<string, { n: number; amount: number }>();
+    const ticketPriceContext = {
+      am_pricing_objects: cart.am_pricing_objects,
+      feeCart: cart,
+    };
     for (const t of cart.tickets ?? []) {
-      const price = Number(t.cost || t.price || 0);
+      const price = checkoutTicketUnitPrice(t, ticketPriceContext);
       if (t.generalAdmission) {
         const k = String(t.sectionName || t.offerName || "General admission");
         const e = ga.get(k) ?? { n: 0, amount: 0 };
@@ -1268,6 +1311,29 @@ function CheckoutPage() {
   const total = summary?.total ?? baseTotal;
   const ledger = summary?.rows ?? (checkoutCart ? ledgerOf(checkoutCart, donationPricing.totalCharge, null) : []);
 
+  const persistCheckoutAccent = useCallback(
+    (paymentIntentId: string) => {
+      if (!checkoutCart) return;
+      const flexOrg = checkoutCart.flex_pack as
+        | { organization?: { slug?: string; name?: string } }
+        | undefined;
+      saveCheckoutAccentSnapshot(paymentIntentId, {
+        primaryColor: color,
+        logoSrc:
+          sessionBranding?.logoSrc ??
+          (logo.includes("blocktickets-logo") ? null : logo),
+        name: org?.name ?? flexOrg?.organization?.name ?? sessionBranding?.name,
+        orgSlug: flexOrg?.organization?.slug ?? sessionBranding?.slug ?? null,
+      });
+    },
+    [checkoutCart, color, logo, org, sessionBranding],
+  );
+
+  useEffect(() => {
+    if (!intentId) return;
+    persistCheckoutAccent(intentId);
+  }, [intentId, persistCheckoutAccent]);
+
   return (
     <CheckoutStates
       state={loading ? "loading" : loadError ? "error" : "ready"}
@@ -1291,7 +1357,10 @@ function CheckoutPage() {
         holdTimerCopy={checkoutHoldTimerCopy(cartForMessaging)}
         sceneExpiredCopy={checkoutSceneExpiredCopy(cartForMessaging)}
         productTitle={eventTitle} productNote={[org?.name?.trim(), when].filter(Boolean).join(" · ")} logo={logo}
-        lines={lines} total={total}
+        lines={lines}
+        total={total}
+        totalDueFinePrint={checkoutTotalDueFinePrint(cart?.flex_pack ?? null)}
+        flexPackForUnitPrice={cart?.flex_pack ?? null}
         onPaid={() => router.push(`/checkout/checkout-success/?intentId=${encodeURIComponent(intentId)}`)}
         real={{
           ledger,
@@ -1326,6 +1395,7 @@ function CheckoutPage() {
                   optInMessage={marketingOrg?.opt_in_message}
                   connectedAccountId={paymentConnectedAccountId}
                   stripeUsesConnectedAccount={typeof stripeAccountContext === "string"}
+                  onPaymentSucceeded={persistCheckoutAccent}
                 />
               </Elements>
             ) : (

@@ -163,6 +163,20 @@ describe("checkoutStartOver", () => {
     expect(checkoutSceneExpiredCopy(pass).action).toBe("Buy access pass again");
   });
 
+  it("uses remembered team product URL on cancel even after visiting a venue storefront", () => {
+    sessionStorage.setItem("bt:checkoutVenueSlug", "meridian-centre");
+    rememberCheckoutFlexPackPath(
+      "/niagara-icedogs/flex-pack/5c956187/",
+      "niagara-icedogs",
+    );
+    const cart = {
+      flex_pack: { uuid: "5c956187", gameTickets: 4 },
+    };
+    expect(checkoutStartOverPath(cart)).toBe(
+      "/niagara-icedogs/flex-pack/5c956187/",
+    );
+  });
+
   it("uses a generic securing caption before cart shape is known", () => {
     expect(checkoutSecuringLabelPending()).toBe("Securing checkout");
   });
